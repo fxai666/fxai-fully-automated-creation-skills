@@ -29,7 +29,13 @@ def load_shots(run_file):
     spec = importlib.util.spec_from_file_location("run_ep", run_file)
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)          # __name__ != "__main__"，main 不执行 → 不提交、不渲染
-    return m.shots, m
+    # run 脚本镜头变量名大小写不统一（shots / SHOTS），两种都收。
+    shots = getattr(m, "shots", None)
+    if shots is None:
+        shots = getattr(m, "SHOTS", None)
+    if shots is None:
+        raise AttributeError("run 脚本里找不到镜头列表（shots / SHOTS）：%s" % run_file)
+    return shots, m
 
 
 def shot_names(board_md):
@@ -149,17 +155,19 @@ def _negative_block():
 
 
 def _with_triggers(shot):
-    """按 drama_pipeline 的同一规则补出触发词行——交付文档要与提交 H3 的提示词一致。
+    """按 drama_pipeline 的同一规则补出触发词行 + 摘要末尾禁字幕短句——交付文档要与提交 H3 的提示词一致。
 
-    `build_workflow` 提交时会自动注入触发词，run 脚本里的 shots 看不到那一行；
-    本文件是「提示词真值」交付物，必须把同一行补出来，否则人复核时会以为没挂。
-    取不到 drama_pipeline 时退回原始提示词（不报错，只是这一行不出现）。
+    `build_workflow` 提交时会自动注入触发词、并在「摘要」段末尾追加「不要生成字幕。」
+    （竖屏防 H3 自绘字幕，技能规范硬规则），run 脚本里的 shots 看不到这两处；
+    本文件是「提示词真值」交付物，必须把同一规则补出来，否则人复核时会以为没挂。
+    取不到 drama_pipeline 时退回原始提示词（不报错，只是这些行不出现）。
     """
     try:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import drama_pipeline as D
-        return D.inject_trigger_words(shot.get("prompt", ""),
-                                      D.resolve_trigger_words(shot))
+        p = D.inject_trigger_words(shot.get("prompt", ""),
+                                   D.resolve_trigger_words(shot))
+        return D.ensure_summary_no_subtitle(p)
     except Exception:
         return shot.get("prompt", "")
 
@@ -192,9 +200,14 @@ def build_doc(shots, ep_dir, w1="", board=None, width=1280, height=768, audio_mo
 
     neg = _negative_block()
     if neg:
-        L += ["# 负向约束段（每镜自动追加，不属于六段）", "",
-              "`build_workflow` 提交时（`suppress_subtitles` 默认开）会在每条镜头提示词末尾自动追加下面这一块，"
-              "**不写在本文件的六段里、也不用手动抄进 run 脚本**（抄了就重复两遍）：",
+        L += ["# 禁字幕（竖屏双层抑制，每镜自动追加）", "",
+              "`build_workflow` 提交时（`suppress_subtitles` 默认开）自动做两层，"
+              "**都不用手抄进 run 脚本**（抄了就重复两遍）：",
+              "",
+              "1. **摘要段最后一句**：每镜「摘要」正文末尾自动追加一行 `不要生成字幕。`——"
+              "竖屏 H3 容易在画面里自绘字幕 / 乱码字，在任务类型摘要里直接压一次。"
+              "下方每镜的「摘要」代码块已按提交真值补出这一行。",
+              "2. **整条提示词末尾负向约束段**：独立的 `negative_constraints` 小段：",
               "",
               "```text", neg.strip(), "```", "",
               "**范围只到「字幕 + 乱码文字」为止**，扩写成「任何文字 / 文本 / 标题」会把"

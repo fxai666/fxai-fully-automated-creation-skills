@@ -33,6 +33,10 @@ import sys
 SK = pathlib.Path(__file__).resolve().parents[1]   # 技能根（本技能目录的上一级）
 sys.path.insert(0, str(SK / "fxai-slide-video"))
 import slides                                            # noqa: E402
+_HERE = pathlib.Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
+import cover_layout as CL                                # noqa: E402
 
 TITLE = '"Smiley Sans","Microsoft YaHei",sans-serif'
 BODY = '"Microsoft YaHei","PingFang SC",sans-serif'
@@ -587,12 +591,11 @@ def _uri(p):
 CSS_VERT_TITLE = """
 .bg{object-position:50% 0%}   /* 顶部对齐：竖图转 3:4 / 1:1 时先保头顶 */
 .veilL{position:absolute;{{VEILPOS}};top:0;bottom:0;width:{{vlw}}%;
-  background:linear-gradient({{GRAD}},rgba(3,6,12,.93) 0%,rgba(3,6,12,.89) 21%,
-             rgba(3,6,12,.50) 44%,rgba(3,6,12,.14) 68%,rgba(3,6,12,0) 86%)}
+  background:linear-gradient({{GRAD}},{{VEIL_STOPS}})}
 .veilT{position:absolute;left:0;right:0;top:0;height:15%;
-  background:linear-gradient(180deg,rgba(3,6,12,.66),rgba(3,6,12,0))}
+  background:linear-gradient(180deg,rgba(3,6,12,{{MASK_ALPHA_T}}),rgba(3,6,12,0))}
 .veilB{position:absolute;left:0;right:0;bottom:0;height:26%;
-  background:linear-gradient(0deg,rgba(3,6,12,.95) 22%,rgba(3,6,12,0))}
+  background:linear-gradient(0deg,rgba(3,6,12,{{MASK_ALPHA_B}}) 22%,rgba(3,6,12,0))}
 .kick{position:absolute;{{ANCHOR}}:{{lx}}px;top:{{kicktop}}px;font-family:{{BODY}};
   font-size:{{ks}}px;letter-spacing:.42em;color:{{GOLD}};font-weight:600;
   text-shadow:0 2px 10px rgba(0,0,0,.75)}
@@ -624,14 +627,11 @@ CSS_VERT_LAND = """
   -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 7%,#000 93%,transparent 100%);
   mask-image:linear-gradient(90deg,transparent 0,#000 7%,#000 93%,transparent 100%)}
 .hero img{height:100%;width:auto;display:block}
-.tint{position:absolute;inset:0;background:
-  linear-gradient({{GRAD}},rgba(3,6,12,.90) 0%,rgba(3,6,12,.80) 30%,
-                  rgba(3,6,12,.30) 48%,rgba(3,6,12,.16) 64%,
-                  rgba(3,6,12,.55) 82%,rgba(3,6,12,.90) 100%)}
+.tint{position:absolute;inset:0;background:linear-gradient({{GRAD}},{{TINT_STOPS}})}
 .veilT{position:absolute;left:0;right:0;top:0;height:15%;
-  background:linear-gradient(180deg,rgba(3,6,12,.66),rgba(3,6,12,0))}
+  background:linear-gradient(180deg,rgba(3,6,12,{{MASK_ALPHA_T}}),rgba(3,6,12,0))}
 .veilB{position:absolute;left:0;right:0;bottom:0;height:26%;
-  background:linear-gradient(0deg,rgba(3,6,12,.95) 22%,rgba(3,6,12,0))}
+  background:linear-gradient(0deg,rgba(3,6,12,{{MASK_ALPHA_B}}) 22%,rgba(3,6,12,0))}
 .kick{position:absolute;left:{{lx}}px;top:{{kicktop}}px;font-family:{{BODY}};
   font-size:{{ks}}px;letter-spacing:.42em;color:{{GOLD}};font-weight:600;
   text-shadow:0 2px 10px rgba(0,0,0,.75)}
@@ -678,7 +678,11 @@ def _vert_title_land(bg, t1, sub="", w=1920, h=1080, en="", kick="", brand="",
     compact = h < 520
     vals = dict(SRC=_uri(bg), BLUR=round(62 * f), BODY=BODY,
                 GOLD=gold, PAPER=paper, **_side_vars(side),
-                lx=round(w * 0.050), kicktop=round(h * 0.075),
+                TINT_STOPS=CL.rgba_stops(CL.TINT_STOPS, CL.TINT_POS),
+                VEIL_STOPS=CL.rgba_stops(CL.VEIL_STOPS, CL.VEIL_POS),
+                MASK_ALPHA_T=round(CL.TEXT_MASK_ALPHA * 0.7, 2),
+                MASK_ALPHA_B=round(CL.TEXT_MASK_ALPHA, 2),
+                lx=CL.TEXT_EDGE_PX, kicktop=round(h * 0.075),
                 entop=round(h * 0.140), ttop=round(h * 0.205),
                 ks=max(10, round(19 * f)), es=max(11, round(25 * f)),
                 ts=max(28, round(132 * f)), ss=max(12, round(28 * f)),
@@ -713,7 +717,10 @@ def _vert_title(bg, t1, sub="", w=1080, h=1920, en="", kick="", brand="",
     compact = h < 520          # 公众号首图那种小图：多一行就糊，只留 kick + 标题
     css = (CSS_VERT_TITLE
            .replace("{{vlw}}", str(vlw))
-           .replace("{{lx}}", str(round(w * 0.050)))
+           .replace("{{VEIL_STOPS}}", CL.rgba_stops(CL.VEIL_STOPS, CL.VEIL_POS))
+           .replace("{{MASK_ALPHA_T}}", str(round(CL.TEXT_MASK_ALPHA * 0.7, 2)))
+           .replace("{{MASK_ALPHA_B}}", str(round(CL.TEXT_MASK_ALPHA, 2)))
+           .replace("{{lx}}", str(CL.TEXT_EDGE_PX))
            .replace("{{kicktop}}", str(round(h * 0.055)))
            .replace("{{entop}}", str(round(h * 0.092)))
            .replace("{{ttop}}", str(round(h * 0.136)))

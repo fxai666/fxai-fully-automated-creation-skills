@@ -27,7 +27,11 @@ import os, re, sys, json, argparse, subprocess, difflib
 # 路径支持用户级全局部署配置 fxai_global.json 覆盖（安装时由 setup_env.py 写入
 # ~/.workbuddy/fxai_global.json），无则回退默认（向后兼容）。
 _this = os.path.dirname(os.path.abspath(__file__))
-_SKILLS = os.path.dirname(os.path.dirname(_this))  # 技能包根目录（定位兄弟技能 fxai-mv-pipeline）
+_SKILLS = os.path.dirname(os.path.dirname(_this))  # 技能包根目录
+_COMMON = os.path.join(_SKILLS, "fxai-common")
+if _COMMON not in sys.path:
+    sys.path.insert(0, _COMMON)
+import subtitle_style as _sub_style   # ASS 字号/样式唯一真相源（竖 32 / 横 38）
 _GLOBAL_CFG_PATH = os.environ.get(
     "FXAI_GLOBAL_CONFIG",
     os.path.join(os.path.expanduser("~"), ".workbuddy", "fxai_global.json"))
@@ -190,7 +194,7 @@ def _norm_chars(t):
     return _cn_number_to_digits("".join(c for c in t if c not in _PUNCT))
 
 
-# 单条字幕的上限，**按画面方向分档**（字号随分辨率变，MV 的 ass_header 就是这么算的）：
+# 单条字幕的上限，**按画面方向分档**（字号固定竖 32 / 横 38，不随分辨率变）：
 #   竖屏 768x1280 / 字号 32 → 一行约 20 字 → 4.0 秒 / 16 字（16 字≈3.8 秒，与语速匹配）
 #   横屏 1280x768  / 字号 38 → 一行约 28 字 → 6.0 秒 / 24 字（24 字≈5.8 秒）
 # 横屏档位比竖屏更宽（24 字 / 6.0 秒）。
@@ -692,46 +696,13 @@ def ffmpeg_bin_name():
     return FFMPEG
 
 
-def _mv_ass_header(w, h):
-    """复用 MV 的 ass_header（fxai-mv-pipeline/lyrics_align.py）—— 字幕样式唯一真相源。
-
-    MV 默认款 = 薄荷青：微软雅黑加粗 + 柔和描边 2.5
-    + 半透明投影 1.2 + 字距 0.8，字号 ∝ 短边（横 0.050 / 竖 0.042）、下边距 ∝ 高。
-    MV 改了这边自动同步；导入不到才用下面的等价本地实现兜底。
-    """
-    try:
-        mv_dir = os.path.join(_SKILLS, "fxai-mv-pipeline")
-        if mv_dir not in sys.path:
-            sys.path.insert(0, mv_dir)
-        from lyrics_align import ass_header as _mv_header
-        return _mv_header(w, h)
-    except Exception:
-        return _ass_header_local(w, h)
-
-
-def _ass_header_local(w, h):
-    """MV 样式的本地等价实现（导入不到 lyrics_align 时的兜底，参数与 MV 保持一致）。"""
-    w, h = int(w) if w else 1280, int(h) if h else 768
-    land = w >= h
-    fs = max(20, int(round(min(w, h) * (0.050 if land else 0.042))))
-    mv = max(24, int(round(h * 0.078)))
-    return (
-        "[Script Info]\n"
-        "ScriptType: v4.00+\n"
-        "PlayResX: %d\nPlayResY: %d\nWrapStyle: 0\n\n" % (w, h)
-        + "[V4+ Styles]\n"
-        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
-        "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
-        "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
-        "Style: Default,Microsoft YaHei,%d,&H00F5FBE8,&H000000FF,&H003A3F0E,&H50000000,"
-        "1,0,0,0,100,100,0.8,0,1,2.5,1.2,2,30,30,%d,1\n\n" % (fs, mv)
-        + "[Events]\n"
-        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Text\n"
-    )
-
-
 def ass_header(w, h):
-    return _mv_ass_header(w, h)
+    """ASS 表头统一从 fxai-common/subtitle_style.py 生成（全技能同标准）。
+
+    薄荷青默认款：微软雅黑加粗 + 描边 2.5 + 投影 1.2 + 字距 0.8；
+    字号固定竖 32 / 横 38，PlayResX/Y 写视频真实分辨率。
+    """
+    return _sub_style.ass_header(w, h, style=_sub_style.DEFAULT_STYLE)
 
 
 def build(segs, karaoke, header=None):

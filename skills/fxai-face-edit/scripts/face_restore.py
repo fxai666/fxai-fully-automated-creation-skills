@@ -5,9 +5,9 @@
 # 链路：源视频 → 分段 → FxAiFaceRestoreLiteV2 逐段精修（全脸）→ 合并 → 保存成片
 # 工作流：fxai-workflow/face-restore-lite.json（占位符版，任务 "facerestore" / 模型 "lite"）
 #
-# 与 face_edit.py 的分工：
-#   face_edit.py   → 云端 FaceFusion REST（换脸 / 对嘴 / 单张老照片 / 抠像）
-#   face_restore.py→ 本机 ComfyUI 分段工作流（整片视频逐段精修，长片首选，本机不计费）
+# 本机两条链的分工：
+#   face_restore.py → 本机 ComfyUI 分段工作流（整片视频逐段精修，只修脸、不改身份与服装）
+#   char_swap.py    → 本机 ComfyUI 分段角色替换（换脸 / 换人 / 换装，换什么由提示词口径决定）
 #
 # 提交 / 等终态 / 取产物全部走公共层 comfy_client.submit_workflow：
 #   它按 prompt_id 定向监听 `fxai:task_saved` 广播，事件本身带 url（`video/<子目录>|文件名`），

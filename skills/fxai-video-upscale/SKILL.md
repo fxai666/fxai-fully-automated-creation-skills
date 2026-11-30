@@ -52,7 +52,7 @@ python "$U" 源视频.mp4 --width 1080 --height 1920  # ffprobe 读不到尺寸�
 ## 指针（跨技能依赖）
 
 - ComfyUI 地址、占位符注入、等终态、断点续跑、仙宫云开关机 → `fxai-workflow`（`SKILL.md` + `comfy_client.py`）。
-- 人脸精修 / 换脸 / 整片角色替换 / 云端换脸与唇形同步 → `fxai-face-edit`（超分完之后另外跑）。
+- 人脸精修 / 换脸 / 整片角色替换（含只换脸） → `fxai-face-edit`（超分完之后另外跑）。
 - 规范体检、产物落点、项目清单与记忆 → `fxai-standard`（`references/01-产出铁律.md`）。
 - 渲染中查进度（`shot_query.py now`）→ `fxai-standard` 01 册「渲染中查进度」。
 

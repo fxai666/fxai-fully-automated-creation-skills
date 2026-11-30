@@ -19,14 +19,14 @@ import sv_layout          # 项目存储格式的唯一执行点：目录怎么�
 # 上中下分栏（旧名「栏目图文」）的整套参数：字幕压进中区下沿、中区缓慢推近做呼吸感。
 # shell=True 标记「带壳版式」：sub_bottom 是竖屏画布算出来的值，横屏时由 sv_media 按中区槽位重算。
 _SZ_SPLIT = {"anim": False, "fade": 0.15, "speed": 1.05,
-             "zoom": 0.05, "sub_bottom": 455, "sub_size": 46,
+             "zoom": 0.05, "sub_bottom": 455,
              "sub_color": "#FFD84D", "trans": "push_left", "trans_dur": 0.55, "shell": True}
 
 # 左中右分栏：竖屏画布中槽满高贴边（上下零边距）、横屏画布中槽是 16:9 横带，两翼竖排文字。
 # 🔴 zoom 必须为 0 —— 竖屏中槽已是满高，推近会把上下裁掉，直接毁掉「视频上下百分之百显示」。
 # 字幕压在中槽底部安全区（中槽宽约 62%，字幕居中不会盖到两翼）。
 _SZ_TRIO = {"anim": False, "fade": 0.15, "speed": 1.05,
-            "zoom": 0.0, "sub_bottom": 96, "sub_size": 44,
+            "zoom": 0.0, "sub_bottom": 96,
             "sub_color": "#FFD84D", "trans": "push_left", "trans_dur": 0.55, "shell": True}
 
 PRESETS = {
@@ -110,8 +110,6 @@ def main():
                     help="换页淡入淡出时长(秒)：>0 则每页视频首尾淡到黑，实现黑场换页过渡（音频不淡）")
     ap.add_argument("--sub-bottom", type=int, default=None,
                     help="字幕距画面底部像素（栏目图文压进中区下沿，preset 已给 455）")
-    ap.add_argument("--sub-size", type=int, default=None,
-                    help="字幕字号（栏目图文媒体区矮，preset 给 46）")
     ap.add_argument("--sub-color", default=None,
                     help="字幕主色 #RRGGBB（栏目图文的黄字黑边，preset 给 #FFD84D）")
     ap.add_argument("--zoom", type=float, default=None,
@@ -168,7 +166,7 @@ def main():
 
     # 预设打底；显式给的参数优先覆盖
     _p = PRESETS.get(a.preset or "", {})
-    _u_bottom, _u_size = a.sub_bottom, a.sub_size    # 用户显式给的值，横屏修正不许碰
+    _u_bottom = a.sub_bottom                          # 用户显式给的值，横屏修正不许碰
     if _p.get("anim"):
         a.anim = True
     if a.rec:
@@ -179,8 +177,6 @@ def main():
         a.speed = _p.get("speed")
     if a.sub_bottom is None:
         a.sub_bottom = _p.get("sub_bottom")
-    if a.sub_size is None:
-        a.sub_size = _p.get("sub_size")
     if a.sub_color is None:
         a.sub_color = _p.get("sub_color")
     if a.zoom is None:
@@ -191,20 +187,18 @@ def main():
         a.trans_dur = _p.get("trans_dur")
 
     # preset 里那套字幕位置是 768×1280 默认档的竖屏值（455 会掉进下带、96 会掉出中槽）：
-    # 画布一变（竖屏高清 / 横屏 / 自定尺寸）就交回 sv_media 按中区槽位重算，字号按画布高度等比缩。
-    # 只改 preset 来源的值，用户显式给的 --sub-bottom / --sub-size 一个字都不动。
+    # 画布一变（竖屏高清 / 横屏 / 自定尺寸）就交回 sv_media 按中区槽位重算。
+    # 字号固定横 38 / 竖 32（公共模块），不随画布比例缩放；只改 preset 来源的 --sub-bottom。
     if not (a.w == 768 and a.h == 1280):
         if _u_bottom is None and a.sub_bottom and (_p.get("shell") or a.sub_bottom > a.h * 0.4):
             print("[size] 非默认画布：preset 字幕位置 %d 是 768 档竖屏值，改由中区槽位推算" % a.sub_bottom,
                   flush=True)
             a.sub_bottom = None
-        if _u_size is None and a.sub_size and a.sub_size > 40:
-            a.sub_size = max(24, int(round(a.sub_size * a.h / 1280.0)))
     if a.preset:
         print("[preset] %s → anim=%s fade=%s speed=%s zoom=%s trans=(%s/%.2fs) "
-              "sub=(bottom=%s size=%s color=%s)"
+              "sub=(bottom=%s color=%s)"
               % (a.preset, a.anim, a.fade, a.speed, a.zoom, a.trans,
-                 a.trans_dur or 0.0, a.sub_bottom, a.sub_size, a.sub_color), flush=True)
+                 a.trans_dur or 0.0, a.sub_bottom, a.sub_color), flush=True)
 
     # 🔴 项目存储格式唯一入口（sv_layout.py）：一个项目 = 一个独立文件夹。
     #    成品 / 文案 / 字幕 / 清单直接放项目根；成组的配图进 配图/、音频进 音频/。
@@ -377,8 +371,6 @@ def main():
     sys.argv = ["sv_media.py", "--project", a.project, "--fade", str(a.fade)]
     if a.sub_bottom is not None:
         sys.argv += ["--sub-bottom", str(int(a.sub_bottom))]
-    if a.sub_size is not None:
-        sys.argv += ["--sub-size", str(int(a.sub_size))]
     if a.sub_color:
         sys.argv += ["--sub-color", str(a.sub_color)]
     if a.zoom:

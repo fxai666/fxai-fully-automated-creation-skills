@@ -32,6 +32,7 @@ import sys
 _HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
 import video_size as VS         # noqa: E402
+import cover_layout as CL       # noqa: E402
 
 # 取自 `10` 册尺寸表：宽高必须是 32 的整数倍（1080 会被向下取整成 1056）
 GEN_PIXELS = {
@@ -60,14 +61,18 @@ def _side_words(side):
     if side == "right":
         return dict(text="右侧", corner="右上角", foot="底部居右",
                     foot_corner="右下角", subject="偏左",
-                    empty="画面右侧是连续纯净的空景，占整幅约三成，颜色均匀、纹理极少，"
-                          "作为文字区；人物与主要物体全部安排在左侧",
-                    band="色带只覆盖画面右侧约三成宽度", deco="主标题右侧紧贴")
+                    empty="画面右侧靠边缘留出一条窄的纯净空景作文字区，文字紧贴右边缘、"
+                          "距右边缘固定约%d像素，空景颜色均匀、纹理极少；"
+                          "人物与主要物体全部安排在左侧" % CL.TEXT_EDGE_PX,
+                    band="色带极淡、只薄薄铺在紧贴右边缘的窄条文字区，能透出背后景物",
+                    deco="主标题右侧紧贴")
     return dict(text="左侧", corner="左上角", foot="底部居左",
                 foot_corner="左下角", subject="偏右",
-                empty="画面左侧是连续纯净的空景，占整幅约三成，颜色均匀、纹理极少，"
-                      "作为文字区；人物与主要物体全部安排在右侧",
-                band="色带只覆盖画面左侧约三成宽度", deco="主标题左侧紧贴")
+                empty="画面左侧靠边缘留出一条窄的纯净空景作文字区，文字紧贴左边缘、"
+                      "距左边缘固定约%d像素，空景颜色均匀、纹理极少；"
+                      "人物与主要物体全部安排在右侧" % CL.TEXT_EDGE_PX,
+                band="色带极淡、只薄薄铺在紧贴左边缘的窄条文字区，能透出背后景物",
+                deco="主标题左侧紧贴")
 
 
 def _short(s, limit=14):
@@ -103,13 +108,15 @@ def _vert_title_texts(t, side, w, h):
     """竖排贴边样式：竖排主标 + 竖线装饰 + 眉标 + 副标 + 底栏。"""
     p = _side_words(side)
     lines = [
-        '画面%s留白区，一条自上而下的竖排主标，用米白色宋体大字写"%s"，'
+        '画面%s边缘、距%s边缘固定约%d像素处，一条自上而下的竖排主标，'
+        '用米白色宋体大字写"%s"，'
         '每个字竖排成一列，字号占画面高度的八分之一，字距均匀，笔画清晰端正；'
-        % (p["text"], t["title"]),
+        % (p["text"], p["text"], CL.TEXT_EDGE_PX, t["title"]),
         '%s一条细金色竖线作为装饰线，与主标等高，线宽约两个字宽的十分之一；'
         % p["deco"],
-        '文字区垫一层自上而下渐深的深蓝黑半透明色带，让米白字与金色字在天空上清晰可读，'
-        '%s，不遮住人物；' % p["band"],
+        '文字区只垫一层极淡的深蓝黑半透明色带，黑色浓度约 %.2f（约七成透明、能清楚看见'
+        '背后的台灯与设备景物），靠米白字的清晰度而非压黑背景来保证可读，'
+        '%s，不遮住人物；' % (CL.TEXT_MASK_ALPHA, p["band"]),
     ]
     if t["badge"]:
         lines.append('画面%s一枚小字眉标，金色粗黑体横排一行写"%s"，'
@@ -145,7 +152,10 @@ def _generic_texts(t, side, w, h, hint):
     if t["footer"]:
         lines.append('画面%s用%s写"%s"，字号最小，作为底栏署名；'
                      % (p["foot_corner"], hint.get("foot_font", "金色小字"), t["footer"]))
-    lines.append(hint.get("container", "文字下方垫半透明深色色块，让字在复杂背景上清晰可读。"))
+    lines.append(hint.get("container",
+                          "文字下方只垫一层极淡的半透明色带（黑色浓度约 %.2f、约七成透明），"
+                          "保留背景细节，靠文字自身的描边与清晰度保证可读，不压黑背景。"
+                          % CL.TEXT_MASK_ALPHA))
     return lines
 
 
@@ -172,7 +182,8 @@ LAYOUTS = {
         title_pos="画面上方", title_font="白色粗黑体一行大字",
         badge_style="右侧编号圆点", sub_font="浅米白小字", foot_font="浅灰小字")),
     "still": dict(cn="剧照压底", hint=dict(
-        title_pos="画面下方暗区", title_font="白色粗黑体三行大字",
+        title_pos="下方、距底边固定%d像素处" % CL.TEXT_EDGE_PX,
+        title_font="白色粗黑体三行大字",
         badge_style="顶部胶囊", sub_font="浅米白小字", foot_font="浅灰小字")),
 }
 

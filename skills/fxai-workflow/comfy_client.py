@@ -757,8 +757,11 @@ def submit_workflow(wf_path, params, optional_keys=None, validate=True, tag="run
 
 # 角色参考图（自有角色，肖像来源限定本技能自带的 000/001）。注意：这两个是【服务端相对路径】（fxai/image/ 下的 rel，
 # 不是本机路径）。路径格式与取值判据见 fxai-standard/references/10-资源引用路径规范.md。
-REF_WOMAN = "avatar/000.png"
-REF_MAN = "avatar/001.png"
+# 2026-11-29 支持全局配置覆盖：~/.workbuddy/fxai_global.json 的 avatar_ref.woman/man
+# 读不到时回退到技能自带默认 000/001（保持向后兼容）。
+_AVATAR_REF = CFG.get("avatar_ref", {}) if isinstance(CFG, dict) else {}
+REF_WOMAN = _AVATAR_REF.get("woman", "avatar/000.png")
+REF_MAN = _AVATAR_REF.get("man", "avatar/001.png")
 
 # =========================================================================
 # 项目资产目录 —— 硬规则（2026-11-14 用户要求固化到程序里）
@@ -878,7 +881,7 @@ def resolve_asset_subdir(subdir=None, start=None):
     return sd or "charview"
 
 
-MAX_EDGE = 1300 # 生视频「最大边长」封顶固定值（1300，不可改）；生图保持 1080×1920 不动。
+MAX_EDGE = int(_cfg("video_max_edge", 1300)) # 生视频「最大边长」封顶（全局配置 video_max_edge，默认 1300；生图保持 1080×1920 不动）。
 
 # 视频目标分辨率（1080×1920 竖屏全高清）：
 SIZE = {

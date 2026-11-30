@@ -10,6 +10,7 @@ if _VC_ROOT not in _sys.path:
     _sys.path.insert(0, _VC_ROOT)
 import video_encode as _venc
 import relay_plan as _relay      # 场景续接自动判定（fxai-common）
+import subtitle_style as _sub_style   # ASS 固定字号/样式唯一真相源（竖 32 / 横 38）
 # <<< 交付码率统一出口 <<<
 import json
 import os
@@ -234,21 +235,6 @@ def audit_shot_speech(shots, rate=None, breath=None):
 
 
 # ------------------------- 字幕策略 -------------------------
-# ① 生成阶段在提示词末尾追加「负面约束段」，压掉画面里的自动字幕；
-# ② 字幕条走后期烧录（复用 fxai-lyric-subtitle），以台词为唯一真值，ASR 只给时间戳。
-#
-# 本段只收一件事：画面里多出来的文字（叠加字幕条 + 乱码字形）。这两者是同一种失败——H3 的文字渲染能力不足。
-# H3 为 guidance-distilled 检查点，无独立 negative_prompt 参数，本段按普通文本参与生成，条目按一行最小化；
-# 时代感、画风、道具、构图写进六段正文，用正向锁定（写「只有什么 / 是什么」）。
-# 人物画质不写否定句：身份靠主体定义「<Subject N> 是 <Picture M> 中的<身份词>。」+ <Subject N> 稳定 ID 正向锁死
-# （铁律 17：不写外貌句、不照抄 role prompt，写了反而覆盖参考图），
-# 「脸别变形 / 手指数量正确」这类否定句对画质类失败没有约束力，反把「变形」「多余手指」当概念喂进去。  # std:allow
-#
-# 措辞口径两条（2026-10-23 修订）：
-#   ① 用现代口语祈使句，不用文言单字「勿」。官方提示词的负面行是口语式（引号内为官方原句：
-#      「不要添加字幕」/「无软溶解」）；「勿」是低频单字，模型读得懂，但遵从度不如常用词稳定。  # std:allow
-#   ② 一条只说一件事，不换语言再说一遍。中英并列在自然语言通道里不是双保险，是重复指令
-#      （H3 铁律：同一件事只写一次，重复会摊薄权重），混英文还会往提示词里多引入一种语言信号。
 NEGATIVE_CONSTRAINTS_BLOCK = (
     "\n\nnegative_constraints:\n"
     "- 画面上不要出现叠加的字幕条、对白字幕，也不要出现乱码文字或扭曲不清的字形。"  # std:allow
@@ -261,6 +247,29 @@ NO_HUMANS_BLOCK = (
     "\n\nnegative_constraints:\n"
     "- 本片角色全部是拟人化动物（橘猫、德国牧羊犬、仓鼠等），画面里不要出现人类、真人、人物剪影或人群。"  # std:allow
 )
+
+# ---------- 摘要段末尾禁字幕短句 ----------
+SUMMARY_NO_SUBTITLE_LINE = "不要生成字幕。"  # std:allow
+_SUMMARY_NO_SUBTITLE_RE = re.compile("不要生成字幕|不要出现字幕|不要添加字幕|不生成字幕")
+_SUMMARY_HEAD_RE = re.compile(r"^[ \t]*(?:摘要|summary)[ \t]*[:：]?[ \t]*$", re.M)
+
+
+def ensure_summary_no_subtitle(prompt):
+    if not prompt or _SUMMARY_NO_SUBTITLE_RE.search(prompt):
+        return prompt
+    m = _SUMMARY_HEAD_RE.search(prompt)
+    if not m:
+        return prompt
+    tail = prompt[m.end():]
+    nxt = _SEC_HEAD_RE.search(tail)
+    body = tail[:nxt.start()] if nxt else tail
+    rest = tail[nxt.start():] if nxt else ""
+    lead = re.match(r"[ \t]*\r?\n", body)
+    lead = lead.group(0) if lead else "\n"
+    core = body.strip()
+    if not core:
+        return prompt
+    return prompt[:m.end()] + lead + core + SUMMARY_NO_SUBTITLE_LINE + "\n" + rest
 
 # 负面提示词候选值（模板暴露 negative 字段时注入；build_workflow 默认 None，不自动喂）。
 # 字幕类 + 乱码类通用；人类类只配 no_humans=True 的宠物版，真人出镜的项目传 None。
@@ -1075,6 +1084,7 @@ def build_lines_data(shots, suppress_subtitles=True, no_humans=False, dynamic_ac
             if _tw:
                 prompt = inject_trigger_words(prompt, _tw)
         if suppress_subtitles:
+            prompt = ensure_summary_no_subtitle(prompt)
             prompt = prompt + NEGATIVE_CONSTRAINTS_BLOCK
         if no_humans:
             prompt = prompt + NO_HUMANS_BLOCK
@@ -1209,6 +1219,17 @@ def build_workflow(shots,
         allow_audio=str(audio_mode or "系统生成") != "系统生成")
 
     # 2) 生成控制器：尺寸/帧率 + 结束索引=-1（核心）
+    # 视频最大边长封顶：全局配置 video_max_edge（默认 1300），经公共层 C.MAX_EDGE 统一。
+    # 所有视频管线共用这一个上限，禁止裸奔 1080×1920 超规格提交（长边 1920 是 1300 的 2.2 倍像素量，
+    # 16G 卡会巨慢且可能炸片）。按长边等比缩放 + 对齐基数下取整，保持宽高比不变。
+    _cap = int(getattr(C, "MAX_EDGE", 1300))
+    if max(int(width), int(height)) > _cap:
+        _scale = _cap / float(max(int(width), int(height)))
+        width, height = int(int(width) * _scale), int(int(height) * _scale)
+        _base = int(wf["993"]["inputs"].get("长宽对齐基数", 32) or 32)
+        width = max(_base, (int(width) // _base) * _base)
+        height = max(_base, (int(height) // _base) * _base)
+        print("[分辨率封顶] 视频最大边长 %d，等比缩放后 %d×%d" % (_cap, width, height))
     ctl = wf["993"]["inputs"]
     ctl["宽度"] = width
     ctl["高度"] = height
@@ -1550,8 +1571,11 @@ def _ffprobe_path():
     return _resolve_bin("ffprobe.exe")
 
 
-SUBTITLE_STYLE = ("FontName=Microsoft YaHei,FontSize=18,PrimaryColour=&HFFFFFF,"
-                  "OutlineColour=&H000000,Outline=2,Bold=1")
+# ---- 字幕固定字号（唯一真相源：fxai-common/subtitle_style.py）----
+# 竖屏 32 / 横屏 38，固定两档；ASS 表头、字号、PlayRes 全由公共模块生成。
+# 旧写法 SRT + force_style='FontSize=NN' 已作废（SRT 无 PlayRes，libass 按 288 基准放大）。
+SUBTITLE_FIXED_SIZE = _sub_style.SUBTITLE_FIXED_SIZE
+SUBTITLE_STYLE = None  # 仅兼容旧调用签名；传任意值都忽略，字号一律取公共模块固定档
 
 
 def fetch_merged_url(pid):
@@ -1579,13 +1603,55 @@ def extract_audio(raw, out):
     print(f"[验收] 音轨已抽 -> {out}")
 
 
-def burn_subtitles_local(raw, srt, out, style=SUBTITLE_STYLE, denoise=False):
-    """libass 烧录（传 srt 的 basename + cwd=输出目录，规避 ffmpeg 把路径冒号误当滤镜分隔符）。
-    denoise=True 时叠加轻度去噪（视频 hqdn3d + 音频 afftdn），需 ffmpeg 带对应滤镜
-    （本环境 full_build 自带，软件目录 ffmpeg 即此版本）。
+def _srt2ass_script():
+    """定位 fxai-lyric-subtitle/scripts/srt2ass.py（SRT→ASS 固定档转换）。"""
+    p = os.path.join(os.path.dirname(SKILL_DIR), "fxai-lyric-subtitle", "scripts", "srt2ass.py")
+    if not os.path.isfile(p):
+        raise RuntimeError("找不到 srt2ass.py，无法按固定字号转换字幕：" + p)
+    return p
+
+
+def _video_w_h(path):
+    """ffprobe 读视频真实宽高，返回 (w, h)；ASS 的 PlayRes 必须等于它。"""
+    probe = _resolve_bin("ffprobe.exe")
+    out = subprocess.check_output(
+        [probe, "-v", "error", "-select_streams", "v:0",
+         "-show_entries", "stream=width,height", "-of", "csv=p=0", path]).decode().strip()
+    w, h = [int(x) for x in out.split(",")[:2]]
+    return w, h
+
+
+def srt_to_fixed_ass(srt, video, out_ass=None):
+    """SRT → ASS，PlayRes = 视频真实分辨率，字号写死竖 32 / 横 38（不按比例、不缩放）。
+
+    这是字幕字号的唯一入口：任何烧录前都必须先过这里，杜绝 SRT+force_style 的比例放大。
+    返回 (ass_path, fontsize)。
     """
-    srt_name = os.path.basename(srt)
-    vf = f"subtitles={srt_name}:force_style='{style}'"
+    script = _srt2ass_script()
+    w, h = _video_w_h(video)
+    land = w >= h
+    size = "%dx%d" % (w, h)
+    out_ass = out_ass or os.path.splitext(srt)[0] + ".ass"
+    # 短剧沿用白字黑边预设；字号/PlayRes 与 MV、SRT 同标准，由公共模块写死。
+    subprocess.run([sys.executable, script, srt, out_ass, "--size", size,
+                    "--style", "white"], check=True)
+    txt = open(out_ass, encoding="utf-8").read()
+    fs = _sub_style.assert_fixed_header(txt, w, h)
+    print(f"[字幕字号] 固定档 {fs}（{'横屏' if land else '竖屏'}）｜PlayRes {size}｜不按比例")
+    return out_ass, fs
+
+
+def burn_subtitles_local(raw, srt, out, style=None, denoise=False):
+    """libass 烧录（字幕字号写死固定档，绝不按分辨率比例缩放）。
+
+    流程：SRT → ASS（PlayRes=真实分辨率，字号竖 32 / 横 38）→ 烧 ASS。
+    ASS 与输出同目录 + cwd=输出目录 + 文件名相对，规避 Windows 盘符冒号被当滤镜分隔符。
+    style 参数保留仅为兼容旧调用，已忽略（旧 SRT+force_style 是比例缩放根因，已作废）。
+    denoise=True 时叠加轻度去噪（视频 hqdn3d + 音频 afftdn）。
+    """
+    ass_path, _fs = srt_to_fixed_ass(srt, raw, os.path.splitext(out)[0] + ".ass")
+    ass_name = os.path.basename(ass_path)
+    vf = f"subtitles=filename={ass_name}"          # ASS 自带 PlayRes，force_style 已弃用
     if denoise:
         vf += ",hqdn3d=2:1:3:3"
     cmd = [_ffmpeg_path(), "-y", "-i", raw,
@@ -1596,7 +1662,7 @@ def burn_subtitles_local(raw, srt, out, style=SUBTITLE_STYLE, denoise=False):
     print(f"[烧录] 完成 -> {out}" + ("（已叠加去噪）" if denoise else ""))
 
 
-def acceptance_burn(project_root, ep, shots, title_hint=None, style=SUBTITLE_STYLE, denoise=False):
+def acceptance_burn(project_root, ep, shots, title_hint=None, style=None, denoise=False):
     """短剧验收+烧录一体化（镜头锚定对齐，不依赖 MV 三段式补齐 distribute_by_char）。
     流程：读 ep{N}_pid.txt -> 查 merged 令牌 -> HTTP 下载 -> ffprobe 验收 -> 段映射 ->
     抽音轨 -> gen_subtitle_aligned.align_standard 镜头锚定词级对齐 -> libass 烧录 -> 写回 manifest。

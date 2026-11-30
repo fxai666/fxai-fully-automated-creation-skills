@@ -25,6 +25,7 @@ _VC_ROOT = _os.path.normpath(_os.path.join(
 if _VC_ROOT not in _sys.path:
     _sys.path.insert(0, _VC_ROOT)
 import video_encode as _venc
+import subtitle_style as _sub_style   # ASS 字号/样式唯一真相源（全技能通用）
 # <<< 交付码率统一出口 <<<
 import os
 import re
@@ -503,55 +504,18 @@ def _ass_time(t):
     return "%d:%02d:%05.2f" % (h, m, s)
 
 
-# 字幕配色预设
-# primary=主字色，outline=描边色，back=阴影色（半透明黑通用）
-STYLE_PRESETS = {
-    "white": {"label": "A 经典白",
-              "primary": "&H00FFFFFF", "outline": "&H00181A1C"},
-    "cream": {"label": "B 奶油暖黄（温馨/怀旧向）",
-              "primary": "&H00C8E9FF", "outline": "&H00102846"},
-    "mint": {"label": 'C 薄荷青（默认款）',
-             "primary": "&H00F5FBE8", "outline": "&H003A3F0E"},
-    "gold": {"label": "D 香槟金（大气/副歌感）",
-             "primary": "&H00A8E4FF", "outline": "&H000E3246"},
-    "sakura": {"label": "E 樱粉（甜美/情感）",
-               "primary": "&H00EAE0FF", "outline": "&H002E1E3C"},
-    "ice": {"label": "F 冰蓝（清冷/空灵）",
-            "primary": "&H00FFF1DF", "outline": "&H00462818"},
-}
-DEFAULT_STYLE = "mint"  # 用户从 A-F 中选定薄荷青为全局默认
+# 字幕配色预设 / 固定字号 / ASS 表头：全部复用公共模块，MV 侧只做引用。
+# 唯一真相源：fxai-common/subtitle_style.py（竖 32 / 横 38，不随分辨率缩放）。
+STYLE_PRESETS = _sub_style.STYLE_PRESETS
+DEFAULT_STYLE = _sub_style.DEFAULT_STYLE
 
 
 def ass_header(w=1280, h=768, style=DEFAULT_STYLE):
-    """生成 ASS 头。★ PlayResX/Y 必须等于**视频实际分辨率**：
+    """生成 ASS 头：直接委托公共模块，保证 MV / SRT / 短剧 / 字幕技能同标准。
 
-竖屏时若用错误的横屏画布，libass 按错误画布算坐标，字幕位置与字号全错（飘到画面外/压在人物脸上）。
-
-★ 样式规范（MV 通用款）：
-  - 微软雅黑加粗 + 配色见 STYLE_PRESETS（描边比纯黑柔和）
-    + 半透明柔和投影（BackColour alpha 0x50）+ 字距 0.8；
-  - 横屏字号加大一档：字号 ∝ 短边，横屏 0.056、竖屏 0.048；
-  - 事件行 Text 为纯歌词文本，不挂内联特效标签（如 \\fad）——本机 libass 会把内联标签当字面文本烧出来。
-"""
-
-    w, h = int(w) if w else 1280, int(h) if h else 768
-    st = STYLE_PRESETS.get(style or DEFAULT_STYLE, STYLE_PRESETS[DEFAULT_STYLE])
-    land = w >= h
-    fs = max(20, int(round(min(w, h) * (0.056 if land else 0.048))))
-    mv = max(24, int(round(h * 0.078)))  # 下边距 ∝ 高（768→60，1280→100）
-    return (
-        "[Script Info]\n"
-        "ScriptType: v4.00+\n"
-        "PlayResX: %d\nPlayResY: %d\nWrapStyle: 0\n\n" % (w, h)
-        + "[V4+ Styles]\n"
-        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
-        "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
-        "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
-        "Style: Default,Microsoft YaHei,%d,%s,&H000000FF,%s,&H50000000,"
-        "1,0,0,0,100,100,0.8,0,1,2.5,1.2,2,30,30,%d,1\n\n" % (fs, st["primary"], st["outline"], mv)
-        + "[Events]\n"
-        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Text\n"
-    )
+    PlayResX/Y 必须传视频真实分辨率；字号固定竖 32 / 横 38；事件行 Text 写纯文本。
+    """
+    return _sub_style.ass_header(w, h, style=style)
 
 
 ASS_HEADER = ass_header(1280, 768)  # 兼容旧调用
@@ -610,7 +574,8 @@ def write_subtitles(items, out_dir, out_name="字幕", karaoke=False,
 
 ★ 超长句（> max_line_sec）自动切成两拍显示：歌词文本不变，只是分两行、各占对应时长，
   解决「一行字幕挂十几秒」的观感问题。
-★ video_size=(w,h)：ASS 的 PlayResX/Y 与字号按**视频真实分辨率**生成（竖屏必备）。
+★ video_size=(w,h)：ASS 的 PlayResX/Y 写**视频真实分辨率**（竖屏必备）；
+  字号固定竖 32 / 横 38，不随分辨率缩放（公共模块 subtitle_style.py）。
 ★ 器乐/间奏占位（「（器乐，无词）」等）自动跳过，不上屏（见 _is_inst_placeholder）。
 """
 

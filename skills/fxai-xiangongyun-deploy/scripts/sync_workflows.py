@@ -42,14 +42,34 @@ def swap_banner_bytes(text: bytes, src: str, dst: str) -> bytes:
 
 SECRET_NAME = "xianggongyun.json"
 DEFAULT_REMOTE = "/root/ComfyUI/user/default/workflows"
-# 发布版排除名单：源目录下这个 txt，一行一个文件名，# 开头为注释。
-# 名单里的工作流只在本地保留，不推线上（与 repo_sync.py 共用同一份名单）。
+# 发布版排除名单：一行一个文件名，# 开头为注释。
+# 口径（2026-11-29 用户定）：名单是「发布配置」，固定放发布技能 config/ 下，与 workflows 目录里的工作流 json 分开放；
+# 老位置（源目录 / 其上级）仍兼容读取并提示迁移。
 EXCLUDE_FILE = "发布版排除名单.txt"
+EXCLUDE_CANONICAL = os.path.join(
+    os.path.expanduser("~"), ".workbuddy", "skills",
+    "fxai-workflow-publish", "config", EXCLUDE_FILE)
+
+
+def exclude_path(src: str) -> str:
+    """按 环境变量 → 发布技能 config → 老位置 的顺序找名单；都没有返回空串。"""
+    env = os.environ.get("FXAI_EXCLUDE_FILE")
+    if env and os.path.isfile(env):
+        return env
+    if os.path.isfile(EXCLUDE_CANONICAL):
+        return EXCLUDE_CANONICAL
+    for legacy in (os.path.join(src, EXCLUDE_FILE),
+                   os.path.join(os.path.dirname(os.path.abspath(src)), EXCLUDE_FILE)):
+        if os.path.isfile(legacy):
+            print("  ⚠ 排除名单还在老位置：%s" % legacy)
+            print("    请迁到 %s（发布配置与工作流分开放）" % EXCLUDE_CANONICAL)
+            return legacy
+    return ""
 
 
 def load_exclude(src: str) -> set:
-    path = os.path.join(src, EXCLUDE_FILE)
-    if not os.path.exists(path):
+    path = exclude_path(src)
+    if not path:
         return set()
     names = set()
     with open(path, encoding="utf-8") as fh:

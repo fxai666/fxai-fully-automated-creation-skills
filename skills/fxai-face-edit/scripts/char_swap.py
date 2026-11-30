@@ -6,10 +6,10 @@
 # 工作流：fxai-workflow/h3-char-swap-api.json（占位符版，任务 "charswap" / 模型 "h3"）
 # 来源：作者存档《凤希AI-H3角色替换循环分段V1》
 #
-# 与同目录另两个入口的分工：
-#   face_edit.py    → 云端 FaceFusion REST（单张图换脸 / 对嘴 / 老照片 / 抠像）
+# 与同目录另一入口的分工：
 #   face_restore.py → 本机分段精修（只修脸，不改人物身份与服装）
-#   char_swap.py    → 本机分段换人（整片人物身份 + 服装 + 发型一起换，保留原片动作与运镜）
+#   char_swap.py    → 本机分段角色替换（换什么由提示词口径决定：
+#                     06 默认换整个人 / 11 只换脸 / 08 换人+换景 / 10 只换主体）
 #
 # 提交 / 等终态 / 取产物全部走公共层 comfy_client.submit_workflow。
 # =====================================================================
@@ -90,7 +90,7 @@ def read_prompt(prompt=""):
         prompt = prompt[1:]
         if not os.path.isfile(prompt):
             raise ValueError("提示词文件不存在：%s" % prompt)
-    elif os.path.isfile(prompt):
+    if os.path.isfile(prompt):
         with open(prompt, encoding="utf-8") as f:
             text = f.read().strip()
         if not text:
