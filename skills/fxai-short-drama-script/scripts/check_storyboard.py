@@ -6,7 +6,7 @@
     python check_storyboard.py --root <项目根> --min-seconds 60 --pattern "*完整分镜脚本.md"
 
 检查: 每集文件存在 / 镜头数 / 序号连续 / 总时长 >= 阈值 / 资产清单与技术注意小节 /
-      第1镜时长>0(3秒钩子在位) / 中英混排 / 头部规格行。
+      第1镜时长>0(3秒钩子在位) / 中英混排 / 头部规格行 / 因果链四段。
 退出码: 0=全绿或仅 WARN; 1=有 ERROR(先修完再进渲染)。
 """
 import argparse
@@ -30,6 +30,7 @@ HEAD_RE = re.compile(r"^>\s*\*\*(主场景|核心剧情|规格)", re.M)
 # 已知的技术英文代号，不算中英混排
 TECH_WORDS = {"H3", "shots", "srt", "mp4", "pid", "tts", "server_index",
               "shortdrama", "json", "subdir", "rel", "ffprobe", "merged", "raw"}
+CAUSAL_RE = re.compile(r"^>\s*\*\*因果链\*\*[：:]\s*因=(.+?)\s*→\s*承=(.+?)\s*→\s*转=(.+?)\s*→\s*收=(.+?)\s*$", re.M)
 
 
 def load(path):
@@ -100,6 +101,11 @@ def check_file(path, min_seconds):
             issues.append("第1镜时长为0（3秒钩子不在位）")
     if not HEAD_RE.search(src):
         warns.append("缺头部信息块（主场景/阵容/核心剧情/规格）")
+    causal = CAUSAL_RE.search(src)
+    if not causal:
+        issues.append("缺因果链行（因/承/转/收）")
+    elif any(not g.strip() for g in causal.groups()):
+        issues.append("因果链四段有空段")
     for rx, name in ((ASSET_RE, "「资产清单」"), (NOTE_RE, "「技术注意」")):
         if not rx.search(src):
             (warns if loose else issues).append(f"缺{name}小节")
