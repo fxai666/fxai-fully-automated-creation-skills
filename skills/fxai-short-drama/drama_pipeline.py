@@ -102,6 +102,72 @@ def episode_seconds(shots):
     return sum(int(s.get("duration", 0)) for s in shots)
 
 
+# ------------------------- 段内多镜：碎镜合并硬门禁 -------------------------
+# 2026-12-01 用户定：相邻两镜合计 ≤10s，且同场景 → 必须合并成一个生成段、用段内切镜
+# （`[Shot 2] At MM:SS.mmm, the camera cuts to …`）完成，不许拆成两个 3s/4s 的碎镜。
+# 规则原文见 fxai-h3-video-prompt/references/03-中文对白镜头.md §5.7.1。
+SEGMENT_MAX_SECONDS = 10           # H3 单段上限
+FRAGMENT_SECONDS = 4               # ≤4s 视为碎镜（单独成段一律算违规）
+
+
+def _shot_scene_key(s):
+    """取该镜的场景标识：优先 scene 字段，其次 images 最后一张（人物在前、场景在后）。"""
+    if not isinstance(s, dict):
+        return ""
+    for k in ("scene", "场景图", "场景"):
+        v = s.get(k)
+        if v:
+            return str(v).strip()
+    imgs = s.get("images") or []
+    if isinstance(imgs, str):
+        imgs = [x.strip() for x in imgs.split(",") if x.strip()]
+    if len(imgs) >= 2:
+        return str(imgs[-1]).strip()
+    return ""
+
+
+def audit_segment_merge(shots, max_seconds=SEGMENT_MAX_SECONDS, fragment=FRAGMENT_SECONDS):
+    """校验「碎镜必须合并」：返回违规说明列表（空 = 通过）。
+
+    两条判据（任一命中即违规）：
+      ① 单镜时长 ≤ fragment（4s）——3s/4s 的碎镜不允许单独成段；
+      ② 相邻两镜**同场景**且时长合计 ≤ max_seconds（10s）——本可以合并成一段段内切镜。
+    换场景 / 换人物组合不判违规（那是两场戏，本来就该分两段）。
+    """
+    bad = []
+    n = len(shots)
+    for i, s in enumerate(shots):
+        d = int(s.get("duration") or 0)
+        if d <= fragment:
+            bad.append(
+                "第%d镜只有 %ds（≤%ds 碎镜）——必须与相邻同场景镜合并成一个生成段，"
+                "段内用 `[Shot 2] At MM:SS.mmm, the camera cuts to …` 切镜"
+                % (i + 1, d, fragment))
+    for i in range(n - 1):
+        a, b = shots[i], shots[i + 1]
+        da, db = int(a.get("duration") or 0), int(b.get("duration") or 0)
+        if da + db > max_seconds:
+            continue
+        ka, kb = _shot_scene_key(a), _shot_scene_key(b)
+        if not ka or ka != kb:
+            continue          # 换场景，本来就该分两段
+        bad.append(
+            "第%d、%d镜同场景（%s）且合计 %ds ≤%ds——必须合并成一个生成段、段内切镜，"
+            "不许拆成两个 %ds/%ds 的碎镜（规则见 03-中文对白镜头.md §5.7.1）"
+            % (i + 1, i + 2, ka.split("/")[-1], da + db, max_seconds, da, db))
+    return bad
+
+
+def check_segment_merge(shots, max_seconds=SEGMENT_MAX_SECONDS, fragment=FRAGMENT_SECONDS):
+    """audit_segment_merge 的抛错版：不通过直接 raise，禁止提交渲染。"""
+    bad = audit_segment_merge(shots, max_seconds=max_seconds, fragment=fragment)
+    if bad:
+        raise ValueError(
+            "碎镜合并门禁不通过（%d 项）——相邻同场景镜合计 ≤%ds 必须合并成一段段内切镜：\n  - %s"
+            % (len(bad), max_seconds, "\n  - ".join(bad)))
+    return True
+
+
 def check_episode_duration(shots, min_seconds=MIN_EPISODE_SECONDS):
     """规划阶段校验单集总时长下限，不达标直接抛错——必须在 build_workflow 之前调用。
 
@@ -1118,6 +1184,7 @@ def build_workflow(shots,
                    dynamic_action_check=True,
                    auto_triggers=True,
                    h3_format_gate=True,
+                   segment_merge_gate=True,
                    negative_prompt=None,
                    world_constraint=None,
                    min_episode_seconds=None,
@@ -1170,6 +1237,14 @@ def build_workflow(shots,
             "把该句挪到更长的区间，或按 speech_seconds() 重算该段时长。"
             % (len(_speech_bad), SPEECH_CHARS_PER_SECOND, SPEECH_BREATH_SECONDS,
                "\n  ".join(_speech_bad)))
+
+    # 🔴 碎镜合并硬门禁（2026-12-01 用户定，不可绕过）：
+    #   单镜 ≤4s 算碎镜；相邻两镜同场景且合计 ≤10s 也必须合并。
+    #   合并方式不是「把两句台词塞进一个 [Shot 1]」，而是段内切镜：
+    #   `[Shot 2] At MM:SS.mmm, the camera cuts to …`（03-中文对白镜头.md §5.7.1）。
+    if segment_merge_gate:
+        check_segment_merge(shots)
+        print("[碎镜门禁] ✅ 无 3-4s 碎镜、无「同场景合计 ≤10s」的未合并相邻镜")
 
     # H3 六段式提示词格式门禁（2026-11-14 固化，2026-11-23 改为**白名单式** + 六段逐段校验，硬）：
     #   判定方式：每段一份模板结构（白名单），只有整段/整行匹配模板才放行，不靠穷举禁止项。

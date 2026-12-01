@@ -17,7 +17,7 @@
 默认走 normal；只有明确要提交平台才用 --template compliance。手动单独调用，不挂常规产线。
 
 公共件（只调不复写）：
-  fxai-video-upscale/scripts/video_upscale.py   2× 超分（10 秒标准分段，仅 compliance）
+  fxai-video-upscale/scripts/video_upscale.py   2× 超分（10 秒平均分段/目标模型=超分，仅 compliance）
   fxai-lyric-subtitle/scripts/srt2ass.py        SRT -> ASS（字号走 subtitle_style 固定档）
   fxai-common/video_encode.py                   交付编码 + 码率验收
   fxai-common/aigc_mark.py                      隐式标识 embed/verify
@@ -53,7 +53,7 @@ import cover as _cover        # 本技能内的封面模块（定图；拼片头
 _SRT2ASS = os.path.join(_SKILLS, "fxai-lyric-subtitle", "scripts", "srt2ass.py")
 _WF_STD10 = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                         "relayvsr_std10.json")
-SEG_SECONDS = 10.0   # 标准模式 / 10 秒分段（实测最快且接缝连续）
+SEG_SECONDS = 10.0   # 10 秒平均分段（实测最快且接缝连续）；目标模型=超分 写在 relayvsr_std10.json 节点108
 DEFAULT_TEMPLATE = "normal"
 TEMPLATES = {
     "normal": "普通字幕成片",
@@ -290,7 +290,7 @@ def post_process(video, srt, out, width=None, height=None, fps=None,
         "模板": tpl_name,
         "输入母版": video, "字幕SRT": srt,
         "源尺寸": "%dx%d" % (src_w, src_h),
-        "超分": ("RelayVSR 2x，标准模式 / 10 秒分段 → %dx%d" %
+        "超分": ("RelayVSR 2x，目标模型=超分 / 10 秒平均分段 → %dx%d" %
                  (src_w * scale, src_h * scale)) if kind == "compliance" else "不做（普通模板保持原画质）",
         "缩回": ("Lanczos → %dx%d" % (width, height)) if kind == "compliance"
                 else "不做（保持源 %dx%d）" % (src_w, src_h),
@@ -313,7 +313,7 @@ def post_process(video, srt, out, width=None, height=None, fps=None,
 
     # 1) 超分（仅 compliance；normal 直接用源片）
     if kind == "compliance":
-        print("[视频后期处理/%s] ① RelayVSR 2× 超分（10 秒标准分段）…" % tpl_name, flush=True)
+        print("[视频后期处理/%s] ① RelayVSR 2× 超分（目标模型=超分 / 10 秒平均分段）…" % tpl_name, flush=True)
         up = _submit_upscale(video, tmp, timeout=timeout)
         up_w, up_h = _video_wh(up)
         print("[视频后期处理/%s] 超分产物 %dx%d：%s" % (tpl_name, up_w, up_h, up), flush=True)
@@ -438,7 +438,7 @@ def post_process(video, srt, out, width=None, height=None, fps=None,
 
 
 def _submit_upscale(video, out_dir, timeout=14400):
-    """提交 2× 超分（自带 10 秒标准分段工作流），返回本地成片绝对路径。"""
+    """提交 2× 超分（自带 10 秒平均分段 / 目标模型=超分 工作流），返回本地成片绝对路径。"""
     pw, ph = _up.probe_size(video)
     if not (pw and ph):
         pw, ph = 960, 544

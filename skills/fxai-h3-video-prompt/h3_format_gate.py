@@ -193,6 +193,13 @@ _PRESERVED_AUDIO = re.compile("^<Audio (\\d+)>: (fully_copy|reference|partially_
 _SUBJ_TAIL_WHITELIST = re.compile(r"^(?:\s*\(S\d+\)|\s*[\u4e00-\u9fa5A-Za-z0-9]|\s*$)")
 
 _AT_RE = re.compile("At \\d{2}:\\d{2}\\.\\d{3}")
+
+# 段内多镜（2026-12-01 用户定，见 references/03-中文对白镜头.md §5.7.1）：
+# `[Shot 2] At 00:03.000, the camera cuts to …` 是一拍合法内容，官方 §5.1 的切镜写法。
+_SHOT_CUT_RE = re.compile(
+    r"^\[Shot \d+\]\s+At \d{2}:\d{2}\.\d{3},\s*"
+    r"(?:the camera cuts to|the shot cuts to|the shot transitions to|the shot changes to|the shot switches to)",
+    re.I)
 _D_TAG_RE = re.compile("<d>")
 
 # ---------------------------------------------------------------- 动作拍：程度 / 情态修饰的语法形态
@@ -902,7 +909,8 @@ def _audit_detail(i, body, ctx):
                 continue
             if (PARADIGMS["详细描述"]["dialogue_beat"].match(_l)
                     or PARADIGMS["详细描述"]["action_beat"].match(_l)
-                    or _beat_intro.match(_l)):
+                    or _beat_intro.match(_l)
+                    or _SHOT_CUT_RE.match(_l)):
                 continue
             bad.append("镜%d 「详细描述」这一拍不符合范式「%s」——"
                        "每拍只能是「主体 + 做什么 + 对谁」的动作拍，或「At + 主体 (Sx) + 说：<d>」的台词拍；"
@@ -911,16 +919,22 @@ def _audit_detail(i, body, ctx):
 
     # 🔴 通用范式槽位①「取景」+ 原则③「能拍出来才算」（2026-11-26 定，所有镜头通用）：
     # 动作落在手 / 膝 / 脚上（递、接过、放进、攥、捧、手心、跪、磕头），
-    # 景别却是近景 / 特写，而 [Shot 1] 里没交代取景范围——这个部位就在框外，
+    # 景别却是近景 / 特写，而那一镜里没交代取景范围——这个部位就在框外，
     # 动作写多少遍都不会出现，跪着和站着也分不出来。
-    _shot_line = ""
+    # 2026-12-01：改为**按 [Shot N] 分段各自校验**（段内多镜每镜景别不同，不能拿 [Shot 1] 的景别管整段）。
+    _HAND_ACT = ("递", "接过", "放进", "攥", "捧", "手心", "掌心", "跪", "磕头")
+    _shot_blocks = []
     for _l in _lines:
         if _l.startswith("[Shot"):
-            _shot_line = _l
-            break
-    _HAND_ACT = ("递", "接过", "放进", "攥", "捧", "手心", "掌心", "跪", "磕头")
-    _hit_act = [w for w in _HAND_ACT if w in body_text]
-    if _shot_line and _hit_act:
+            _shot_blocks.append([_l])
+        elif _shot_blocks:
+            _shot_blocks[-1].append(_l)
+    for _blk in _shot_blocks:
+        _shot_line = _blk[0]
+        _blk_text = "\n".join(_blk)
+        _hit_act = [w for w in _HAND_ACT if w in _blk_text]
+        if not _hit_act:
+            continue
         _sz = re.search("(?<!中)近景|特写", _shot_line)
         if _sz:
             # 特写本来就以手为主体（手心特写、手伸枕头底下）——只要写了「手」就算框住了。
