@@ -21,7 +21,7 @@ agent_created: true
 ## 前置与关键约束（必读）
 1. **ffmpeg 带 libass（`subtitles` 滤镜）**：用 gyan full build（含 subtitles/drawtext），凤希AI伴侣自带即带；conda 自带 ffmpeg 未编 libass 时中文成**豆腐块（tofu）**。路径读 `~/.workbuddy/fxai_global.json` 的 `software_install_dir`（默认目录名 `<盘>:\fxai`），按 `<软件安装目录>/ffmpeg/ffmpeg.exe` 定位，缺则回退 PATH。自查：`ffmpeg -hide_banner -filters 2>/dev/null | grep -iE "subtitles|libass"`。
 2. **`subtitles` 滤镜写显式 `filename=` + 相对路径**：`.ass` 与输出同目录、`cwd` 切到该目录执行，避开 Windows 盘符 `C\:/` 转义。**ASS 用 UTF-8 无 BOM**（`open(path,"w",encoding="utf-8")`）。
-3. **字幕样式 = MV 默认款（薄荷青），唯一真相源 `fxai-common/subtitle_style.py` 的 `ass_header()`**：MV、SRT 转换、短剧、slide-video 全部 import 复用，字号固定竖 32 / 横 38，任一处改公共模块全链路同步。默认：`Microsoft YaHei` **加粗**、主字色 `&H00F5FBE8`、描边 `&H003A3F0E`、宽 2.5、投影 1.2、字距 0.8、下边距 ∝ 高度。`STYLE_PRESETS` 六款 A~F（白/奶油暖黄/薄荷青/香槟金/樱粉/冰蓝），`DEFAULT_STYLE="mint"`。**PlayResX/Y 必须等于视频真实分辨率**（ffprobe 自动读）。🔴 **字号固定两档：横屏 38 / 竖屏 32，写死不按比例**——代码统一走 `fxai-common/subtitle_style.py`，任何按分辨率算字号的写法都已删除。事件行 Text 用纯文本（`\fad` 等内联标签会当字面烧）。
+3. **字幕样式 = MV 默认款（薄荷青），唯一真相源 `fxai-common/subtitle_style.py` 的 `ass_header()`**：MV、SRT 转换、短剧、slide-video 全部 import 复用，字号取离散档横 38 / 竖屏短边 <960→32、≥960→48，任一处改公共模块全链路同步。默认：`Microsoft YaHei` **加粗**、主字色 `&H00F5FBE8`、描边 `&H003A3F0E`、宽 2.5、投影 1.2、字距 0.8、下边距 ∝ 高度。`STYLE_PRESETS` 六款 A~F（白/奶油暖黄/薄荷青/香槟金/樱粉/冰蓝），`DEFAULT_STYLE="mint"`。**PlayResX/Y 必须等于视频真实分辨率**（ffprobe 自动读）。🔴 **字号离散档：横屏 38 / 竖屏短边 <960→32、≥960→48，不按比例**——代码统一走 `fxai-common/subtitle_style.py`，任何连续缩放或外部覆盖的写法都已删除。事件行 Text 用纯文本（`\fad` 等内联标签会当字面烧）。
 4. **逐字卡拉OK需字级对齐**：whisper 只给**句级**时间戳，逐字变色要 whisperx / whisper-timestamped。无字级对齐时二选一：平均 `\k` 卡拉OK 或降级**普通字幕**（整句显示不变色，默认选它）。`\k` 单位是**厘秒**（1/100s），每字 `per=round((end-start)*100/n)`。
 
 ## 流水线
@@ -41,7 +41,7 @@ agent_created: true
 
 按真实分辨率**自动选档**（`sub_limits()`），覆盖用 `--sub-max-sec` / `--sub-max-chars`。长句**优先按标点断**（。！？；，、：…—），其次按字数硬断；时间按字数比例分配。**画面上不显示标点**（标点只参与断句）。
 
-🔴 **两档固定，不按比例、不随手调**：竖屏 32 / 横屏 38 就是终值，不因为「这次字看着小」改成 28 或 36。
+🔴 **档位固定，不按比例、不随手调**：横屏 38 / 竖屏短边 <960→32、≥960→48 就是终值；1080×1920 走 48 档，不是「字看着小」就临时改数。
 
 🔴 **字号只走 ASS，不用 SRT + `force_style` 的 `FontSize=`**：SRT 没有 PlayRes，libass 按 288 基准
 把字号放大 ×(视频高/288)——竖屏 1280 就是 ×4.44，`FontSize=28` 实际烧成 124px em（汉字 91px），
@@ -56,7 +56,7 @@ python "<技能>/scripts/srt2ass.py" in.srt out.ass --size 768x1280
 
 🔴 **SRT 转换与 MV / 短剧同标准**：`srt2ass.py` 的字号、表头、PlayRes 全部来自
 `fxai-common/subtitle_style.py`，没有 `--fontsize` 之类覆盖入口；`--style` 只换配色预设
-（默认薄荷青 `mint`，短剧白字传 `white`），字号永远固定竖 32 / 横 38。
+（默认薄荷青 `mint`，短剧白字传 `white`），字号取离散档横 38 / 竖屏短边 <960→32、≥960→48。
 
 ### ★ 文字来源：文案是唯一真相源，whisper 给时间
 

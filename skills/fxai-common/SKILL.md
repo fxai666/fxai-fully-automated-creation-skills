@@ -13,7 +13,7 @@ description: fxai 全系列技能共用的底层公共件（**公共目录，不
 | `fxai_common.py` | 函数实现，被别的技能 import；**不用通读**，只在改公共函数或排障时查对应函数 |
 | `video_tone.py` | **分段视频的影调/接缝对齐**（纯后处理，不依赖 8188）。拼段前段间跳色、画面发灰时用；算法与 `FxAiToneMatch` / `FxAiSeamColorMatch` 同口径 |
 | `video_encode.py` | **最终交付成片编码**：按「上限 2000 kbps」（目标 1900）取参数、两遍编码、只判上界的码率验收。规格见 `fxai-standard/references/12-交付视频编码规格.md` |
-| `subtitle_style.py` | **ASS 字幕样式与固定字号的唯一真相源**：竖 32 / 横 38 写死，`ass_header()` 生成表头，`assert_fixed_header()` 门禁。MV / SRT 转换 / 字幕技能 / 短剧 / slide-video 全依赖它 |
+| `subtitle_style.py` | **ASS 字幕样式与字号档位的唯一真相源**：横屏 38、竖屏短边 <960→32 / ≥960→48（离散档，2026-12-01 改），`ass_header()` 生成表头，`assert_fixed_header()` 门禁。MV / SRT 转换 / 字幕技能 / 短剧 / slide-video 全依赖它 |
 | `aigc_mark.py` | **所有最终交付视频的 AIGC 隐式标识**：`embed()` 写入 + `verify()` 回读验收 + 命令行验收门。字段规范见 `fxai-standard/references/01-产出铁律.md`「成片品牌标识」 |
 | `deliver_check.py` | **交付前自检**：素材 ASCII 名 / 分段目录布局 / 页面图片绝对路径 / ffmpeg 收尾与滤镜顺序 / 成片命名与时长 / AIGC 标识 / 码率，一条命令跑完。函数清单见 01 册 |
 | `env_guard.py` | 换机器/给客户装时的环境守卫：缺「凤希AI伴侣」打下载指引、缺 pip 小包自动补。**只在这两种场景读**：① 技能要在新机器上跑起来 ② 改安装引导文案/下载链接 |

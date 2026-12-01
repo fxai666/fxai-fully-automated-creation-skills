@@ -88,6 +88,7 @@ PRODUCERS = {
     "fxai-slide-video": "slide",
     "fxai-weixin-gzh-publisher": "wechat",
     "fxai-video-upscale": "other",
+    "fxai-video-postprocess": "other",
 }
 EPISODIC = ("drama", "anime")
 
@@ -176,6 +177,7 @@ BITRATE_TARGETS = {
     "fxai-ad-video": ("scripts/ad_assemble.py",),
     "fxai-video-editing": ("scripts/build_highlight.py",),
     "fxai-common": ("rework.py",),
+    "fxai-video-postprocess": ("scripts/post_process.py",),
 }
 
 

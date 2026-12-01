@@ -288,13 +288,51 @@ def _cover_prompt_niandai(pd):
             % (main_prompt, title, category or "年代 · 成长", one_liner or "一个渴望外挂的人", season_text))
 
 
+def _cover_prompt_family_ethics(pd):
+    """模板三·现代家庭伦理剧（cover_style='family_ethics'）：母亲居中靠后、女儿与男子分列左右，三人同框。
+    人物外貌从 project_def.characters[].prompt 派生；剧名/分类/卖点/规格四层文字由生图模型画入。
+    role 传 3 张参考图，提示词必须含 <image1>/<image2>/<image3>（编号 = 参考图顺序）。"""
+    title = (pd.get("title_short") or pd.get("title") or "未命名短剧").strip()
+    ch = pd.get("characters", {}) or {}
+    season_text = _season_text(pd)
+    hook = (pd.get("cover_hook_short") or pd.get("cover_hook") or pd.get("one_liner") or "").strip()
+    hook = hook[:14] if len(hook) > 14 else (hook or "重生复仇 看清人心")
+    category = pd.get("category") or "女频 · 重生 · 家庭伦理"
+
+    def _p(k, fb):
+        return (ch.get(k, {}) or {}).get("prompt", "") or fb
+
+    mother = _p("lintao", "55岁中国女子，银灰齐耳短发，藏青色西装披肩，白衬衫，手腕一只玉镯，神情冷静克制，正脸朝向镜头")
+    daughter = _p("shuhe", "26岁中国女子，黑色长直发，红色衬衫，米色长裙，神情天真，正脸朝向镜头")
+    man = _p("luqingye", "28岁中国男子，白西装，袖口一点蓝色颜料，眼镜，眉眼清秀，正脸朝向镜头")
+    return ("竖版现代家庭伦理漫剧电影海报，一张排版完整的中文海报，2D国漫半写实厚涂风格，女频短剧质感。"
+            "<image1> 是画面中间靠后的母亲：%s；"
+            "<image2> 是画面左侧偏前的女儿：%s；"
+            "<image3> 是画面右侧偏前的男子：%s。"
+            "三人站在画面下方三分之一处，母亲在后、女儿与男子分列左右，正脸受光均匀、五官清晰自然，"
+            "背景是林家客厅的沙发、茶几、台灯与窗光。"
+            "画面上方三分之二留出深色朦胧的负空间用于压标题，负空间里由上至下排四层海报文字："
+            "最顶部居中是分类徽章，小字写\"%s\"；"
+            "其下是主标，用最大的金色渐变（上亮下暗）魏碑书法体居中写剧名\"%s\"，每个字笔画完整、清晰可读；"
+            "主标下方是副标，金色大字居中写卖点\"%s\"；"
+            "画面最底部往上约百分之十五处是底栏，月白色小字居中写规格\"%s\"（避开底部边缘安全禁区）。"
+            "字号层级明确：主标最大、副标次之、徽章与底栏为小字；主标金色渐变，其余文字月白色，"
+            "所有文字带深色描边保证可读。所有中文必须清晰可读、笔画完整、无错字无乱码。"
+            "冷青灰调为底、窗外柔光暖黄是唯一暖光源，强明暗对比、体积光、浅景深、电影级调色、胶片颗粒质感。"
+            "画面里除上述四层海报文字外保持干净，不叠加任何额外可读字符。"
+            % (mother, daughter, man, category, title, hook, season_text))
+
+
 def _series_cover_prompt(pd):
     """全剧作品封面生图提示词——按题材路由到模板（见下路由表）：
       · 古装/权谋/武侠   → 模板一·古装权谋（cover_style='guwu'，缺省）
       · 现代/年代/农村   → 模板二·农村年代剧（cover_style='niandai'）
+      · 现代家庭伦理     → 模板三·三人同框（cover_style='family_ethics'）
     project_def['cover_style'] 显式指定；缺省回退古装（模板一）。
-    角色参考图由 _series_cover_role 同步路由。"""
+    角色参考图由 _series_cover_role 同步路由。新增题材须在此登记，否则会静默走错模板。"""
     style = (pd.get("cover_style") or "guwu").strip().lower()
+    if style == "family_ethics":
+        return _cover_prompt_family_ethics(pd)
     if style in ("niandai", "xiangcun", "nongcun", "xiandai"):
         return _cover_prompt_niandai(pd)
     return _cover_prompt_guwu(pd)
@@ -302,11 +340,14 @@ def _series_cover_prompt(pd):
 
 def _series_cover_role(pd):
     """全剧封面参考图——按模板路由：
+      模板三（家庭伦理）→ 三人同框（server_index 0/1/2，母亲/女儿/男子）；
       模板二（年代剧）→ 主角单张（server_index 0 角色图，role 单图）；
       模板一（古装）→ 男女主双图（沿用 _series_role_refs）。"""
     style = (pd.get("cover_style") or "guwu").strip().lower()
+    sub = pd.get("server_subdir")
+    if style == "family_ethics" and sub:
+        return ",".join("%s/%03d.png" % (sub, i) for i in (0, 1, 2))
     if style in ("niandai", "xiangcun", "nongcun", "xiandai"):
-        sub = pd.get("server_subdir")
         if sub:
             for _k, v in (pd.get("characters", {}) or {}).items():
                 if (v or {}).get("server_index") == 0:

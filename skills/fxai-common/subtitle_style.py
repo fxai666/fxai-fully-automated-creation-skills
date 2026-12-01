@@ -2,7 +2,8 @@
 """ASS 字幕样式与固定字号 —— 全技能唯一真相源。
 
 规范出处：fxai-lyric-subtitle/SKILL.md「单条字幕的上限（按画面方向分档）」
-   竖屏 32 / 横屏 38，固定两档；PlayResX/Y = 视频真实分辨率；字号 = 真实像素。
+   竖屏按短边分档：704 宽→32、1080 宽→48；横屏 38。PlayResX/Y = 视频真实分辨率；字号 = 真实像素。
+   2026-12-01 用户定：竖屏 1080×1920 用 48（原固定 32 在新分辨率下字显小），改档只改本模块。
 
 🔴 全技能共用本模块：MV（fxai-mv-pipeline）、内嵌字幕（fxai-lyric-subtitle，
    含 SRT→ASS 的 srt2ass.py）、短剧（fxai-short-drama）、幻灯片视频
@@ -10,13 +11,15 @@
 
 历史坑：SRT 没有 PlayRes，libass 按 288 基准放大 ×(视频高/288)，竖屏 1280
 就是 ×4.44，force_style 里写 28 实际烧成 124px em，是「字幕巨大」的根因。
-旧「字号 ∝ 短边（横 0.056 / 竖 0.048、横 0.050 / 竖 0.042）」也是同一类错误，
-已彻底删除。唯一允许的档位就是下面的两张固定值。
+旧「字号 ∝ 短边（横 0.056 / 竖 0.048、横 0.050 / 竖 0.042）」连续比例算法已彻底删除。
+2026-12-01 起改为**离散档位**：竖屏按短边分 704→32 / 1080→48 两档、横屏 38，
+仍禁止任何连续缩放或外部覆盖；档位只在本模块登记，全技能同步。
 """
 import re
 
-# 固定两档，写死不按比例、不随分辨率缩放
-SUBTITLE_FIXED_SIZE = {"vertical": 32, "landscape": 38}
+# 离散档位：竖屏短边两档（704→32 / 1080→48）、横屏一档 38；不按比例、不接受覆盖
+SUBTITLE_FIXED_SIZE = {"vertical": 32, "vertical_hd": 48, "landscape": 38}
+VERTICAL_HD_MIN_SHORT = 960  # 短边 ≥960（如 1080×1920）走 48 档；704×1280 / 768×1280 走 32 档
 
 # 字幕配色预设（BGR 顺序的 ASS 颜色）；颜色可换，字号档位不许换
 STYLE_PRESETS = {
@@ -41,15 +44,18 @@ def is_landscape(w, h):
 
 
 def fixed_font_size(w, h):
-    """按画面方向取固定档；与分辨率大小无关，只区分横/竖。"""
-    return SUBTITLE_FIXED_SIZE["landscape" if is_landscape(w, h) else "vertical"]
+    """按画面方向 + 竖屏短边取离散档位；横屏恒 38，竖屏短边 ≥960 取 48、否则 32。"""
+    if is_landscape(w, h):
+        return SUBTITLE_FIXED_SIZE["landscape"]
+    short = min(int(w), int(h))
+    return SUBTITLE_FIXED_SIZE["vertical_hd" if short >= VERTICAL_HD_MIN_SHORT else "vertical"]
 
 
 def ass_header(w=1280, h=768, style=None):
     """生成 ASS 文件头（字幕样式唯一出口）。
 
     - PlayResX/Y 必须传视频真实分辨率，否则 libass 按错误画布算坐标。
-    - Fontsize 取 fixed_font_size(w, h)：竖 32 / 横 38，不随分辨率缩放。
+    - Fontsize 取 fixed_font_size(w, h)：横屏 38 / 竖屏短边 <960→32、≥960→48（离散档，不按比例）。
     - MarginV ∝ 高只是**下边距**定位，与字号无关（768→60，1280→100）。
     - 事件行 Text 写纯文本，不挂 \\fad 等内联特效标签（本机 libass 会当字面烧出）。
     """

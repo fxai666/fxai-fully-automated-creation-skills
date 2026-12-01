@@ -24,7 +24,7 @@ from drama_pipeline import (build_workflow, submit_workflow, wait_for_merged,
                             sync_project_to_comfyui, save_manifest, project_asset_path,
                             estimate_minutes, check_comfyui, load_project_def,
                             server_subdir_of, gen_project_assets, render_episode,
-                            acceptance_burn)
+                            acceptance_raw)
 
 # ---------- 1) 本集角色/场景定义（按项目填写）----------
 CHAR_VIEWS = {
@@ -142,5 +142,7 @@ if __name__ == "__main__":
     if not merged:
         print("⚠️ 渲染超时，请检查 ComfyUI 队列。")
         sys.exit(1)
-    # 验收+烧录：drama_pipeline.acceptance_burn(project_root, ep, shots, title_hint="集名")
-    print("渲染完成。后续验收烧录请调用：acceptance_burn(project_root, %d, shots, title_hint='集名')" % args.ep)
+    # 默认落盘（2026-12-01 用户定）：只收无字幕母版，字幕/烧录/封面/上线后期一律不跑
+    # 用法：acceptance_raw(project_root, ep) -> 无字幕母版；目检后手动走「fxai-video-postprocess」
+    #       默认普通字幕成片；明确上线才加 --template compliance
+    print("短剧生成完毕。请调 acceptance_raw 落盘并人工目检；后期手动走「fxai-video-postprocess」（默认普通版，上线加 --template compliance）。")

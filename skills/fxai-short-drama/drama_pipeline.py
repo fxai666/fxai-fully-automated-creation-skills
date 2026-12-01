@@ -10,7 +10,7 @@ if _VC_ROOT not in _sys.path:
     _sys.path.insert(0, _VC_ROOT)
 import video_encode as _venc
 import relay_plan as _relay      # 场景续接自动判定（fxai-common）
-import subtitle_style as _sub_style   # ASS 固定字号/样式唯一真相源（竖 32 / 横 38）
+import subtitle_style as _sub_style   # ASS 字号/样式唯一真相源（横 38 / 竖屏短边<960→32、≥960→48）
 # <<< 交付码率统一出口 <<<
 import json
 import os
@@ -249,8 +249,9 @@ NO_HUMANS_BLOCK = (
 )
 
 # ---------- 摘要段末尾禁字幕短句 ----------
-SUMMARY_NO_SUBTITLE_LINE = "不要生成字幕。"  # std:allow
-_SUMMARY_NO_SUBTITLE_RE = re.compile("不要生成字幕|不要出现字幕|不要添加字幕|不生成字幕")
+SUMMARY_NO_SUBTITLE_LINE = "此场景不需要生成字幕和字幕条。"  # std:allow（2026-12-01 去「文字」：只点名字幕/字幕条两类）
+_SUMMARY_NO_SUBTITLE_RE = re.compile(
+    "此场景不需要生成|此画面不需要生成|不要生成字幕|不要出现字幕|不要添加字幕|不生成字幕")
 _SUMMARY_HEAD_RE = re.compile(r"^[ \t]*(?:摘要|summary)[ \t]*[:：]?[ \t]*$", re.M)
 
 
@@ -1190,7 +1191,18 @@ def build_workflow(shots,
                 "H3 六段式格式门禁加载失败（%s）——门禁是硬性提交前置，加载不了不许提交渲染。"
                 "检查 %s/h3_format_gate.py"
                 % (str(e)[:120], os.path.join(SKILL_DIR, "..", "fxai-h3-video-prompt")))
-        _fmt_bad = audit_short_drama_six_segment(shots)
+        # 🔴 角色名 / 称呼全局硬拦（2026-11-30 用户定）：项目角色真名从项目配置读入，
+        # 门禁模块本身不硬编码任何项目的角色名；<d> 台词内按真值保留。
+        _forbidden_names = None
+        try:
+            _proj_cfg = os.path.join(ep_dir or os.getcwd(), "_fxai_project.json")
+            if os.path.isfile(_proj_cfg):
+                with open(_proj_cfg, encoding="utf-8") as _f:
+                    _cfg = json.load(_f)
+                _forbidden_names = _cfg.get("names") or _cfg.get("角色名")
+        except Exception:
+            _forbidden_names = None
+        _fmt_bad = audit_short_drama_six_segment(shots, forbidden_names=_forbidden_names)
         for msg in _fmt_bad:
             print("[格式门禁] ✗ %s" % msg)
         if _fmt_bad:
@@ -1572,7 +1584,7 @@ def _ffprobe_path():
 
 
 # ---- 字幕固定字号（唯一真相源：fxai-common/subtitle_style.py）----
-# 竖屏 32 / 横屏 38，固定两档；ASS 表头、字号、PlayRes 全由公共模块生成。
+# 横屏 38 / 竖屏短边<960→32、≥960→48 离散档；ASS 表头、字号、PlayRes 全由公共模块生成。
 # 旧写法 SRT + force_style='FontSize=NN' 已作废（SRT 无 PlayRes，libass 按 288 基准放大）。
 SUBTITLE_FIXED_SIZE = _sub_style.SUBTITLE_FIXED_SIZE
 SUBTITLE_STYLE = None  # 仅兼容旧调用签名；传任意值都忽略，字号一律取公共模块固定档
@@ -1622,7 +1634,7 @@ def _video_w_h(path):
 
 
 def srt_to_fixed_ass(srt, video, out_ass=None):
-    """SRT → ASS，PlayRes = 视频真实分辨率，字号写死竖 32 / 横 38（不按比例、不缩放）。
+    """SRT → ASS，PlayRes = 视频真实分辨率，字号取离散档横 38 / 竖屏短边<960→32、≥960→48（不按比例）。
 
     这是字幕字号的唯一入口：任何烧录前都必须先过这里，杜绝 SRT+force_style 的比例放大。
     返回 (ass_path, fontsize)。
@@ -1644,7 +1656,7 @@ def srt_to_fixed_ass(srt, video, out_ass=None):
 def burn_subtitles_local(raw, srt, out, style=None, denoise=False):
     """libass 烧录（字幕字号写死固定档，绝不按分辨率比例缩放）。
 
-    流程：SRT → ASS（PlayRes=真实分辨率，字号竖 32 / 横 38）→ 烧 ASS。
+    流程：SRT → ASS（PlayRes=真实分辨率，字号横 38 / 竖屏短边<960→32、≥960→48）→ 烧 ASS。
     ASS 与输出同目录 + cwd=输出目录 + 文件名相对，规避 Windows 盘符冒号被当滤镜分隔符。
     style 参数保留仅为兼容旧调用，已忽略（旧 SRT+force_style 是比例缩放根因，已作废）。
     denoise=True 时叠加轻度去噪（视频 hqdn3d + 音频 afftdn）。
@@ -1662,8 +1674,134 @@ def burn_subtitles_local(raw, srt, out, style=None, denoise=False):
     print(f"[烧录] 完成 -> {out}" + ("（已叠加去噪）" if denoise else ""))
 
 
+def enforce_subtitle_limits(srt_path, max_sec=None, max_chars=None, min_sec=0.6):
+    """🔴 字幕单条上限门禁：
+
+    竖屏 4.0 秒 / 16 字，横屏 6.0 秒 / 24 字（fxai-lyric-subtitle.SKILL.md 的唯一真相源）。
+    长句委托 split_for_subtitle 按字数切分，时间按字数比例分配；字数少但原句长的条按语义
+    中点递归二分，直到全片合规。幂等：已合规的 SRT 原样保留。写盘前自检，超限直接抛错不落盘。
+    """
+    _lyric = os.path.join(os.path.dirname(SKILL_DIR), "fxai-lyric-subtitle", "scripts")
+    if _lyric not in sys.path:
+        sys.path.insert(0, _lyric)
+    from gen_lyric_subtitle import split_for_subtitle  # noqa: WPS433（延迟导入，避免技能缺失时全模块不可用）
+
+    sec, mcs = (float(max_sec), int(max_chars)) if (max_sec and max_chars) else (4.0, 16)
+
+    def _t(x):
+        h, m, s = x.strip().replace(",", ".").split(":")
+        return int(h) * 3600 + int(m) * 60 + float(s)
+
+    def _fmt(x):
+        h = int(x // 3600)
+        m = int((x % 3600) // 60)
+        s = x - h * 3600 - m * 60
+        return ("%02d:%02d:%06.3f" % (h, m, s)).replace(".", ",")
+
+    txt = open(srt_path, encoding="utf-8").read().strip()
+    segs = []
+    for block in txt.split("\n\n"):
+        lines = [l for l in block.strip().split("\n") if l.strip()]
+        if len(lines) < 3:
+            continue
+        a, z = lines[1].split("-->")
+        segs.append((_t(a), _t(z), "".join(lines[2:])))
+    if not segs:
+        raise RuntimeError("[字幕门禁] SRT 为空：" + srt_path)
+
+    cut = split_for_subtitle(segs, max_sec=sec, max_chars=mcs)
+
+    def _bisect(items):
+        out = []
+        for a, b, c in items:
+            d = b - a
+            n = len(c)
+            if d <= sec + 1e-6 or n < 2:
+                out.append((a, b, c))
+                continue
+            best = None
+            for k in range(1, n):
+                t = a + d * k / n
+                if t - a <= sec + 1e-6 and b - t <= sec + 1e-6 and t - a >= min_sec and b - t >= min_sec:
+                    # 优先在语义停顿处切，其次靠近字数中点
+                    cand = (0 if c[k - 1] in "，。！？、；： " else 1, abs(k - n / 2.0), k, t)
+                    if best is None or cand < best:
+                        best = cand
+            if best is None:
+                out.append((a, b, c))  # 无法再切（条本身≤min_sec 的极端情况），交给下方自检报错
+                continue
+            k, t = best[2], best[3]
+            out += _bisect([(a, t, c[:k]), (t, b, c[k:])])
+        return out
+
+    fixed = _bisect([(a, b, c) for a, b, c, _ in cut])
+    bad = []
+    for i, (a, b, c) in enumerate(fixed, 1):
+        if b - a > sec + 1e-6:
+            bad.append("第%d条 %.2fs 超 %.1fs：%s" % (i, b - a, sec, c[:16]))
+        if b - a < min_sec - 1e-6:
+            bad.append("第%d条 %.2fs 不足 %.1fs：%s" % (i, b - a, min_sec, c[:16]))
+        if len(c) > mcs:
+            bad.append("第%d条 %d字 超 %d字：%s" % (i, len(c), mcs, c[:16]))
+        if i > 1 and a < fixed[i - 2][1] - 1e-6:
+            bad.append("第%d条与前条重叠" % i)
+    if bad:
+        raise RuntimeError("[字幕门禁] 切分后仍不合格，拒绝烧录：\n  " + "\n  ".join(bad))
+    body = "\n\n".join("%d\n%s --> %s\n%s" % (i, _fmt(a), _fmt(b), c)
+                       for i, (a, b, c) in enumerate(fixed, 1)) + "\n"
+    changed = len(fixed) != len(segs)
+    open(srt_path, "w", encoding="utf-8").write(body)
+    print("[字幕门禁] 单条上限 %.1fs/%d字：%d -> %d 条%s"
+          % (sec, mcs, len(segs), len(fixed), "（已切分）" if changed else "（原样合规）"))
+    return fixed
+
+
+def acceptance_raw(project_root, ep, title_hint=None):
+    """默认落盘（2026-12-01 用户定）：只下载合并裸片 + 验收 + 写 manifest，到此为止。
+
+    🔴 不生成 SRT、不烧字幕、不叠封面、不做上线后期。产物是画面干净的**无字幕母版**，
+    供人工目检 / 单镜返修。后期手动调用「fxai-video-postprocess」技能的默认「普通字幕成片」模板；
+    明确要提交平台才显式用「上线合规处理」模板；字幕对齐也在那一侧按需做。
+
+    返回裸片绝对路径。
+    """
+    pid_file = os.path.join(project_root, f"ep{ep}_pid.txt")
+    pid = open(pid_file, encoding="utf-8").read().strip()
+    if not pid:
+        raise RuntimeError(f"未读到 prompt_id：{pid_file}")
+    print("[prompt_id]", pid)
+
+    merged_url = fetch_merged_url(pid)
+    if not merged_url or "merged" not in merged_url:
+        raise RuntimeError(f"未拿到 merged url（渲染可能未完成或超时）：{merged_url}")
+    print("[查得] merged url =", merged_url)
+
+    raw = os.path.join(project_root, f"fxai_ep{ep}_raw.mp4")
+    C._download(merged_url, raw)
+    print("[下载] 完成 ->", raw)
+    verify_video(raw)
+
+    mpath = os.path.join(project_root, "scenes_manifest.json")
+    m = json.load(open(mpath, encoding="utf-8")) if os.path.exists(mpath) else {}
+    m[f"ep{ep}_prompt_id"] = pid
+    m["merged_url"] = merged_url
+    m[f"ep{ep}_raw"] = os.path.basename(raw)
+    m["updated"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    json.dump(m, open(mpath, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    print("[归档] scenes_manifest.json 已更新（merged_url / ep%d_raw）" % ep)
+
+    print("\n== 合并成片已落盘（无字幕母版，短剧侧到此为止）==")
+    print("成片:", raw)
+    print("请人工目检每个分镜是否合格；不合格走单镜返修后重新落盘。")
+    print("后期手动单独跑：默认「fxai-video-postprocess / 普通字幕成片」出普通版（烧字幕 + 封面铺片头 10 帧）；明确要提交平台才加 --template compliance 出上线版。")
+    return raw
+
+
 def acceptance_burn(project_root, ep, shots, title_hint=None, style=None, denoise=False):
     """短剧验收+烧录一体化（镜头锚定对齐，不依赖 MV 三段式补齐 distribute_by_char）。
+
+    🔴 显式后期链路，默认不跑（2026-12-01 用户定）：短剧生成完毕默认只调 acceptance_raw。
+    仅在人工明确要求「在短剧侧烧字幕」时才调用本函数；上线成品走「fxai-video-postprocess」技能。
     流程：读 ep{N}_pid.txt -> 查 merged 令牌 -> HTTP 下载 -> ffprobe 验收 -> 段映射 ->
     抽音轨 -> gen_subtitle_aligned.align_standard 镜头锚定词级对齐 -> libass 烧录 -> 写回 manifest。
     - shots: 本集镜头列表（含 duration + <d> 台词），用于段映射与镜头锚定对齐。
@@ -1708,6 +1846,10 @@ def acceptance_burn(project_root, ep, shots, title_hint=None, style=None, denois
     if _srt_bad:
         raise RuntimeError("[字幕门禁] SRT 含标点，拒绝烧录：\n  " + "\n  ".join(_srt_bad))
     print("[字幕门禁] ✅ 无标点")
+
+    # 🔴 单条时长/字数上限门禁（2026-11-30 补）：长句按竖屏档 4.0s/16字自动切分
+    enforce_subtitle_limits(srt, max_sec=4.0, max_chars=16)
+    print("[字幕门禁] ✅ 单条 ≤4.0s / ≤16 字")
 
     if title_hint:
         final = os.path.join(project_root, f"成片_ep{ep}_{title_hint}_sub.mp4")

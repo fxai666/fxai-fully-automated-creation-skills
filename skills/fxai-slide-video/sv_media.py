@@ -11,7 +11,7 @@ _VC_ROOT = _os.path.normpath(_os.path.join(
 if _VC_ROOT not in _sys.path:
     _sys.path.insert(0, _VC_ROOT)
 import video_encode as _venc
-import subtitle_style as _sub_style   # ASS 固定字号唯一真相源（竖 32 / 横 38）
+import subtitle_style as _sub_style   # ASS 字号唯一真相源（横 38 / 竖屏短边<960→32、≥960→48）
 # <<< 交付码率统一出口 <<<
 import subprocess, pathlib, re, json, os, sys, datetime, shutil
 
@@ -220,7 +220,7 @@ def strip_punct(t):
 
 SUB_MARGIN_V = None   # 字幕距底像素；None = 用默认（round(80*H/1280)）。
                       # 上中下分栏要把字幕压进中区下沿，由 --sub-bottom 设定。
-# 字幕字号本地不设档：一律取公共模块固定档（横 38 / 竖 32），不随分辨率缩放。
+# 字幕字号本地不设档：一律取公共模块离散档（横 38 / 竖屏短边<960→32、≥960→48），不按比例缩放。
 SUB_FONT = None       # 字幕字体名（ASS Fontname）；None = 微软雅黑。
                       # 🔴 与画面标题用同一族时传同名（如 "SimHei"）——壳是黑体、字幕是雅黑，
                       # 两套字一眼能看出不统一（用户 2026-10-25 指出）。
@@ -247,7 +247,7 @@ def write_caption_items(items, out_dir, name="字幕", margin_v=None):
                                             _ts(en, True).replace(".", ","), strip_punct(tx)))
     (out_dir / f"{name}.srt").write_text("\n".join(srt), encoding="utf-8")
 
-    fs = _sub_style.fixed_font_size(W, H)   # 全技能通用固定档：横 38 / 竖 32
+    fs = _sub_style.fixed_font_size(W, H)   # 全技能通用离散档：横 38 / 竖屏短边<960→32、≥960→48
     mv = margin_v if margin_v is not None else SUB_MARGIN_V
     if mv is None:
         mv = max(20, round(80 * H / 1280.0))
@@ -267,7 +267,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-# 字幕配色沿用薄荷青款（fxai-common/subtitle_style.py）；字号固定横 38 / 竖 32，不随分辨率缩放。
+# 字幕配色沿用薄荷青款（fxai-common/subtitle_style.py）；字号离散档横 38 / 竖屏短边<960→32、≥960→48，不按比例缩放。
 Style: Default,{SUB_FONT or "Microsoft YaHei"},{fs},{pc},&H000000FF,{oc},&H50000000,1,0,0,0,100,100,0.8,0,1,{outline},1.2,2,30,30,{mv},1
 
 [Events]

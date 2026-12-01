@@ -34,7 +34,7 @@
    "包含尾部段": "fxai_include_tail",
    "是否平均分段": "fxai_average_segment",
    "平均分段时长": "fxai_duration",
-   "目标模型": "MiniMax"
+   "目标模型": "超分"
   },
   "class_type": "FxAiVideoSegmenterV1",
   "_meta": {

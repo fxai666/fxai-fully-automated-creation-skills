@@ -505,7 +505,7 @@ def _ass_time(t):
 
 
 # 字幕配色预设 / 固定字号 / ASS 表头：全部复用公共模块，MV 侧只做引用。
-# 唯一真相源：fxai-common/subtitle_style.py（竖 32 / 横 38，不随分辨率缩放）。
+# 唯一真相源：fxai-common/subtitle_style.py（横 38 / 竖屏短边<960→32、≥960→48，不按比例缩放）。
 STYLE_PRESETS = _sub_style.STYLE_PRESETS
 DEFAULT_STYLE = _sub_style.DEFAULT_STYLE
 
@@ -513,7 +513,7 @@ DEFAULT_STYLE = _sub_style.DEFAULT_STYLE
 def ass_header(w=1280, h=768, style=DEFAULT_STYLE):
     """生成 ASS 头：直接委托公共模块，保证 MV / SRT / 短剧 / 字幕技能同标准。
 
-    PlayResX/Y 必须传视频真实分辨率；字号固定竖 32 / 横 38；事件行 Text 写纯文本。
+    PlayResX/Y 必须传视频真实分辨率；字号取离散档横 38 / 竖屏短边<960→32、≥960→48；事件行 Text 写纯文本。
     """
     return _sub_style.ass_header(w, h, style=style)
 
@@ -575,7 +575,7 @@ def write_subtitles(items, out_dir, out_name="字幕", karaoke=False,
 ★ 超长句（> max_line_sec）自动切成两拍显示：歌词文本不变，只是分两行、各占对应时长，
   解决「一行字幕挂十几秒」的观感问题。
 ★ video_size=(w,h)：ASS 的 PlayResX/Y 写**视频真实分辨率**（竖屏必备）；
-  字号固定竖 32 / 横 38，不随分辨率缩放（公共模块 subtitle_style.py）。
+  字号取离散档横 38 / 竖屏短边<960→32、≥960→48，不按比例缩放（公共模块 subtitle_style.py）。
 ★ 器乐/间奏占位（「（器乐，无词）」等）自动跳过，不上屏（见 _is_inst_placeholder）。
 """
 

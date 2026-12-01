@@ -31,7 +31,7 @@ _SKILLS = os.path.dirname(os.path.dirname(_this))  # 技能包根目录
 _COMMON = os.path.join(_SKILLS, "fxai-common")
 if _COMMON not in sys.path:
     sys.path.insert(0, _COMMON)
-import subtitle_style as _sub_style   # ASS 字号/样式唯一真相源（竖 32 / 横 38）
+import subtitle_style as _sub_style   # ASS 字号/样式唯一真相源（横 38 / 竖屏短边<960→32、≥960→48）
 _GLOBAL_CFG_PATH = os.environ.get(
     "FXAI_GLOBAL_CONFIG",
     os.path.join(os.path.expanduser("~"), ".workbuddy", "fxai_global.json"))
@@ -194,7 +194,7 @@ def _norm_chars(t):
     return _cn_number_to_digits("".join(c for c in t if c not in _PUNCT))
 
 
-# 单条字幕的上限，**按画面方向分档**（字号固定竖 32 / 横 38，不随分辨率变）：
+# 单条字幕的上限，**按字号档位分档**（横 38 / 竖屏短边<960→32、≥960→48，离散档不按比例）：
 #   竖屏 768x1280 / 字号 32 → 一行约 20 字 → 4.0 秒 / 16 字（16 字≈3.8 秒，与语速匹配）
 #   横屏 1280x768  / 字号 38 → 一行约 28 字 → 6.0 秒 / 24 字（24 字≈5.8 秒）
 # 横屏档位比竖屏更宽（24 字 / 6.0 秒）。
@@ -700,7 +700,7 @@ def ass_header(w, h):
     """ASS 表头统一从 fxai-common/subtitle_style.py 生成（全技能同标准）。
 
     薄荷青默认款：微软雅黑加粗 + 描边 2.5 + 投影 1.2 + 字距 0.8；
-    字号固定竖 32 / 横 38，PlayResX/Y 写视频真实分辨率。
+    字号取离散档横 38 / 竖屏短边<960→32、≥960→48，PlayResX/Y 写视频真实分辨率。
     """
     return _sub_style.ass_header(w, h, style=_sub_style.DEFAULT_STYLE)
 
