@@ -46,6 +46,8 @@
 | 缺失 | 缺行或缺段 = ERROR，不许进渲染 |
 | 例外 | 无原文来源的原创集：四段仍必填，内容按本集剧情写 |
 
+`scripts/check_adaptation.py` 判据：承接句未逐字见于原文或剧本、旁白晚于锚点、真值源有而剧本无、跨集引用落空 = ERROR；规划时码短于台词量 = WARN。
+
 ## 提交前自检（run_*.py 固定写法，在 `from drama_pipeline import ...` 之前）
 
 ```python

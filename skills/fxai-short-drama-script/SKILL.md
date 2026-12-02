@@ -15,6 +15,9 @@ agent_created: true
 | `references/storyboard-template.md` | project_def/角色库/场景库/分镜模板/镜头六要素/打斗取词/写作禁令/目录命名——**立项与写分镜前读** |
 | `references/h3-link.md` | 分镜→shots 规则/与 fxai-short-drama 接口——**移交渲染前读** |
 | `scripts/check_storyboard.py` | 验收脚本；写完跑 `python scripts/check_storyboard.py --root`，不读源码 |
+| `scripts/check_adaptation.py` | 原文转剧本验收；写完跑 `python scripts/check_adaptation.py --root <项目根> --source <原文全文.txt>` |
+| `scripts/check_compliance.py` | 小说转剧本合规验收；写完跑 `python scripts/check_compliance.py --root <项目根>` |
+| `references/compliance-rules.md` | 合规规范：标记行格式/词表/判据/豁免/更新方式——**写剧本前读，法规更新时改** |
 | `references/check-rules.md` | 老写法/验收判据/常驻误报/解析规则/提交前自检/后台长跑/六段式交付——**验收报错或改判据时读** |
 | `PACKAGE.md` | 打包清单/对外交付说明 |
 
@@ -47,16 +50,25 @@ agent_created: true
 
 ---
 
-## 二之一、原文转剧本因果链严格规范（硬判据）
+## 二之一、原文转剧本因果链（脚本判据）
 
-适用于小说正文 / 现成剧本转逐集分镜。每集头部写一行 `> **因果链**：因=… → 承=… → 转=… → 收=…`，四段齐全、每段非空。
+每集头部写三行机器标记：
+`> **因果链**：因=… → 承=… → 转=… → 收=…`
+`> **承接句**：原文逐字句 || 剧本落地句 | …`
+`> **旁白锚**：台词句 @转折镜序号`
 
-1. 原文承接句、反应句、问句逐字保留；压缩时保留对象与前提，不许删到后一句无对象。
-2. 解释性旁白与内心话放在它解释的转折当刻，不许挪到结果之后，不许重复台词。
-3. 后续事件的台词、道具、授权不许提前；记账授权先给，再写账。
-4. 新增解读句不许与原文人物动机冲突。
-5. 集间引用按原文时点核对，前集未发生的台词不在本集回收。
-6. 验收 `scripts/check_storyboard.py` 检查因果链行存在与四段完整；缺一条 = ERROR。
+验收：`python scripts/check_adaptation.py --root <项目根> --source <原文全文.txt>`
+判据在脚本内：承接句未逐字见于原文或剧本、旁白晚于锚点、真值源有而剧本无、跨集引用落空，任一 = ERROR；规划时码短于台词量只报 WARN，由分镜层拆镜。
+
+---
+
+## 二之二、小说转剧本合规（脚本判据，改编时执行）
+
+每集头部因果链行之后写一行：
+`> **合规**：题材=一般|特殊；AI=是|否；标识=有|无；集名=<本集集名>`
+
+验收：`python scripts/check_compliance.py --root <项目根>`
+判据在脚本内：禁载内容 7 组、负面清单 8 类命中镜头画面/台词、单集与全剧击打超 1 处、AI 剧无提示标识、集名重复 = ERROR；特殊题材关键词 = WARN。词表与豁免口径见 `references/compliance-rules.md`，法规更新直接改词表，文件名不带版本。
 
 ---
 

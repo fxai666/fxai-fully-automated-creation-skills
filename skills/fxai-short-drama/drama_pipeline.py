@@ -168,6 +168,47 @@ def check_segment_merge(shots, max_seconds=SEGMENT_MAX_SECONDS, fragment=FRAGMEN
     return True
 
 
+def audit_shot_numbering(shots):
+    """校验镜头序号：no 字段须为整数、从 1 起、连续、无重复无缺号。返回违规说明列表。"""
+    bad = []
+    nums = []
+    for i, s in enumerate(shots):
+        raw = s.get("no")
+        if not isinstance(raw, int) or isinstance(raw, bool):
+            bad.append("第%d 个镜头缺 no 或 no 不是整数：%r" % (i + 1, raw))
+            nums.append(None)
+        else:
+            nums.append(raw)
+    valid = [n for n in nums if n is not None]
+    if len(valid) != len(set(valid)):
+        dup = sorted({n for n in valid if valid.count(n) > 1})
+        bad.append("镜号重复：%s" % dup)
+    known = [n for n in nums if n is not None]
+    if known:
+        expected = list(range(1, len(known) + 1))
+        if sorted(known) != expected:
+            missing = sorted(set(expected) - set(known))
+            extra = sorted(set(known) - set(expected))
+            bad.append("镜号必须从 1 连续到 %d：实际 %s（缺号 %s，越界 %s）"
+                       % (len(known), known, missing or "无", extra or "无"))
+        for i, n in enumerate(known):
+            if n != i + 1:
+                bad.append("第%d 个镜头的 no=%d，应为 %d（镜号须按出现顺序连续）" % (i + 1, n, i + 1))
+                break
+    return bad
+
+
+def check_shot_numbering(shots):
+    """audit_shot_numbering 的抛错版：不通过直接 raise，禁止提交渲染。"""
+    bad = audit_shot_numbering(shots)
+    if bad:
+        raise ValueError(
+            "镜号连续性门禁不通过（%d 项）：\n  - %s\n"
+            "镜号 no 必须从 1 起、按出现顺序连续、无重复无缺号；合并/删镜后请重排。"
+            % (len(bad), "\n  - ".join(bad)))
+    return True
+
+
 def check_episode_duration(shots, min_seconds=MIN_EPISODE_SECONDS):
     """规划阶段校验单集总时长下限，不达标直接抛错——必须在 build_workflow 之前调用。
 
@@ -1185,6 +1226,7 @@ def build_workflow(shots,
                    auto_triggers=True,
                    h3_format_gate=True,
                    segment_merge_gate=True,
+                   shot_number_gate=True,
                    negative_prompt=None,
                    world_constraint=None,
                    min_episode_seconds=None,
@@ -1245,6 +1287,11 @@ def build_workflow(shots,
     if segment_merge_gate:
         check_segment_merge(shots)
         print("[碎镜门禁] ✅ 无 3-4s 碎镜、无「同场景合计 ≤10s」的未合并相邻镜")
+
+    # 镜号连续性硬门禁：no 从 1 起连续、无重复无缺号（合并/删镜后必须重排）
+    if shot_number_gate:
+        check_shot_numbering(shots)
+        print("[镜号门禁] ✅ no 从 1 起连续到 %d，无重复无缺号" % len(shots))
 
     # H3 六段式提示词格式门禁（2026-11-14 固化，2026-11-23 改为**白名单式** + 六段逐段校验，硬）：
     #   判定方式：每段一份模板结构（白名单），只有整段/整行匹配模板才放行，不靠穷举禁止项。
@@ -1684,6 +1731,17 @@ def verify_video(raw):
     return float(dur), "audio" in streams
 
 
+def probe_video_size(raw):
+    """读成片实际分辨率，返回 (宽, 高)。命名中的分辨率以成片实测为准，不用 project_def.canvas 目标规格。"""
+    ffprobe = _ffprobe_path()
+    out = subprocess.check_output(
+        [ffprobe, "-v", "error", "-select_streams", "v:0",
+         "-show_entries", "stream=width,height", "-of", "csv=p=0", raw]
+    ).decode().strip().splitlines()[0]
+    w, h = [int(x) for x in out.split(",")[:2]]
+    return w, h
+
+
 def extract_audio(raw, out):
     subprocess.run([_ffmpeg_path(), "-y", "-i", raw, "-vn",
                     "-acodec", "pcm_s16le", "-ar", "44100", "-ac", "1", out], check=True)
@@ -1831,6 +1889,29 @@ def enforce_subtitle_limits(srt_path, max_sec=None, max_chars=None, min_sec=0.6)
     return fixed
 
 
+def resolve_episode_dir(project_root, ep):
+    """定位第 ep 集的目录（形如 ``1、回家``）。找不到直接报错，不静默退回系列根。"""
+    import glob as _glob
+    pd_path = os.path.join(project_root, "project_def.json")
+    if os.path.exists(pd_path):
+        try:
+            pd = json.load(open(pd_path, encoding="utf-8"))
+            for item in (pd.get("episodes") or []):
+                label = item.get("dir") or item.get("folder") or item.get("name") if isinstance(item, dict) else item
+                if label and re.match(r"^%d[、.]" % ep, str(label)):
+                    path = os.path.join(project_root, str(label))
+                    if os.path.isdir(path):
+                        return path
+        except Exception:
+            pass
+    for path in sorted(_glob.glob(os.path.join(project_root, "%d、*" % ep))):
+        if os.path.isdir(path):
+            return path
+    raise RuntimeError(
+        "找不到第 %d 集的目录（期望形如 '%d、集名'）：%s。母版必须放集目录，禁止落到系列根。"
+        % (ep, ep, project_root))
+
+
 def acceptance_raw(project_root, ep, title_hint=None):
     """默认落盘（2026-12-01 用户定）：只下载合并裸片 + 验收 + 写 manifest，到此为止。
 
@@ -1851,16 +1932,21 @@ def acceptance_raw(project_root, ep, title_hint=None):
         raise RuntimeError(f"未拿到 merged url（渲染可能未完成或超时）：{merged_url}")
     print("[查得] merged url =", merged_url)
 
-    raw = os.path.join(project_root, f"fxai_ep{ep}_raw.mp4")
-    C._download(merged_url, raw)
-    print("[下载] 完成 ->", raw)
-    verify_video(raw)
+    ep_dir = resolve_episode_dir(project_root, ep)
+    stage = os.path.join(ep_dir, f"fxai_ep{ep}_raw.mp4")
+    C._download(merged_url, stage)
+    print("[下载] 完成 ->", stage)
+    verify_video(stage)
+    w, h = probe_video_size(stage)
+    raw = os.path.join(ep_dir, f"母版_{w}x{h}.mp4")
+    os.replace(stage, raw)
+    print("[命名] 母版按实测分辨率归位 ->", raw)
 
     mpath = os.path.join(project_root, "scenes_manifest.json")
     m = json.load(open(mpath, encoding="utf-8")) if os.path.exists(mpath) else {}
     m[f"ep{ep}_prompt_id"] = pid
     m["merged_url"] = merged_url
-    m[f"ep{ep}_raw"] = os.path.basename(raw)
+    m[f"ep{ep}_raw"] = os.path.relpath(raw, project_root).replace("\\", "/")
     m["updated"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     json.dump(m, open(mpath, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
     print("[归档] scenes_manifest.json 已更新（merged_url / ep%d_raw）" % ep)

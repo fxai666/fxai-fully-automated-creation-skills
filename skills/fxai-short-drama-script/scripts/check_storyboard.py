@@ -24,6 +24,7 @@ LOOSE_RES = [
 ]
 # 表格型（老项目把分镜写成 markdown 表）：须有含 Ns 的列，序号取首个「镜号」列
 TABLE_ROW_RE = re.compile(r"^\|(.*)\|\s*$")
+TABLE_TIME_RE = re.compile(r"^(\d+):(\d+)\s*-\s*(\d+):(\d+)$")
 ASSET_RE = re.compile(r"^#{1,3}\s*(资产清单|资产清单表|参考图素材管理)", re.M)
 NOTE_RE = re.compile(r"^#{1,3}\s*(本集技术注意|技术注意|反真人措施|反.*措施)", re.M)
 HEAD_RE = re.compile(r"^>\s*\*\*(主场景|核心剧情|规格)", re.M)
@@ -47,6 +48,13 @@ def parse_table(src):
         cells = [c.strip() for c in m.group(1).split("|")]
         dur = next((int(re.match(r"(\d+)", c).group(1)) for c in cells
                     if re.fullmatch(r"\d+\s*s", c)), None)
+        if dur is None:
+            for c in cells:
+                match = TABLE_TIME_RE.match(c.strip())
+                if match:
+                    dur = (int(match.group(3)) * 60 + int(match.group(4))
+                           - int(match.group(1)) * 60 - int(match.group(2)))
+                    break
         seq = None
         for c in cells:
             nums = re.findall(r"\d+", c)

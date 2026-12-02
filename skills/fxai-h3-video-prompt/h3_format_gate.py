@@ -81,6 +81,13 @@ PARADIGMS = {
     },
 }
 
+# 句首时间状语 `At MM:SS.mmm,` 后的合法主语类（汉语句式：时间状语 + 主语 + 谓语）。
+# 人物主语 `<Subject N>`（可带 (Sx) 别名 / 「画外」前缀），或叙述主语（画面 / 镜头 /
+# 视线 / 画外 等可作主语的名词短语）。连词、副词、语气词都不是主语，一律不在此列。
+_SUBJECT_CORE = (r"(?:(?:画外\s*)?<Subject\s*\d+\s*>"
+                 r"|(?:画面|镜头|相机|摄像机|两眼|目光|视线|眼神|画外|画面外|音频|香灰))")
+_REST_SUBJECT_RE = re.compile(r"^" + _SUBJECT_CORE)
+
 # ---------------------------------------------------------------- 段① 主体定义
 
 _IDENT_WHITELIST = (
@@ -268,7 +275,7 @@ _META_NEG_RE = re.compile(
     r"|(?:无需|不必|不用|不要再|不要画|不要生成|不要出现|禁止|严禁)(?:任何)?"
     r"(?:<Subject|人物|画面|字幕|文字|定格)"
 )
-# 台词 `</d>。` 后同一行还有文字 → 必须另起 `At MM:SS.mmm, 紧接着，<Subject N> …` 行。
+# 台词 `</d>。` 后同一行还有文字 → 必须另起 `At MM:SS.mmm, <Subject N> …` 行（状语后直接接主语）。
 _D_TAIL_ACTION_RE = re.compile("</d>。\\s*(?=\\S)")
 
 _SPEECH_INTENT_RE = re.compile("(默念|念叨|念出|念那句|说|画外说|开口|低声|画外|内心|画面外传来|心声)")
@@ -821,20 +828,7 @@ def _audit_detail(i, body, ctx):
                        "必须写成 `</d>。`，句号之后再写动作 / 下一句台词"
                        % (i, " ".join(tail.split())[:8]))
 
-    # 🔴 通用范式槽位⑤「收尾拍」（2026-11-26 定，所有镜头通用）：
-    # 台词行后面不许紧跟以 `<Subject N>` 起头的裸动作行——即使独立成行、`</d>。` 收得干净，
-    # H3 仍会把它接着当台词念出来（whisper 词级时间轴实证）。
-    # 合法写法：并进台词行的引导句，或让这一行以场景副词起头。
     _lines = [l.strip() for l in body_text.split("\n") if l.strip()]
-    for _j, _l in enumerate(_lines):
-        if "<d>" not in _l:
-            continue
-        _nx = _lines[_j + 1] if _j + 1 < len(_lines) else ""
-        if re.match("At \\d{2}:\\d{2}\\.\\d{3},\\s*<Subject \\d+>", _nx) and "<d>" not in _nx:
-            bad.append("镜%d 「详细描述」台词行后面紧跟了一条以 `<Subject N>` 起头的裸动作行"
-                       "（%s…）——违反通用范式槽位⑤「收尾拍」：H3 会把它当台词接着念出来。"
-                       "把这个动作并进台词行的引导句，或让这一行以场景副词起头"
-                       % (i, _nx[:26]))
 
     # 🔴 元描述 / 否定式强调（2026-11-28 用户定）：H3 无负向字段，
     # 否定式定格强调、全称量词 + 「都在动」会被当画面内容执行、还会被念进对白。
@@ -854,7 +848,7 @@ def _audit_detail(i, body, ctx):
                    % (i, _m.group(0)))
 
     # 🔴 台词行 `</d>。` 后同一行不得再接动作（2026-11-28 用户定，《带问题来》镜2 实测）。
-    # 句号是台词硬边界，后续动作必须另起 `At MM:SS.mmm, 紧接着，<Subject N> …` 行。
+    # 句号是台词硬边界，后续动作必须另起 `At MM:SS.mmm, <Subject N> …` 行（状语后直接接主语）。
     for _l in _lines:
         if "<d>" not in _l:
             continue
@@ -862,8 +856,24 @@ def _audit_detail(i, body, ctx):
         if _m:
             _tail = _l[_m.end():].strip()
             bad.append("镜%d 「详细描述」台词行 `</d>。` 后同一行还接着写动作「%s…」——"
-                       "必须另起一行 `At MM:SS.mmm, 紧接着，<Subject N> ……` 并给新时刻"
+                       "必须另起一行 `At MM:SS.mmm, <Subject N> ……` 并给新时刻"
                        % (i, _tail[:24]))
+
+    # 🔴 时间状语后直接接主语（2026-12-02 用户定，范式硬规则，按汉语句式判定）：
+    # `At MM:SS.mmm,` 是句首时间状语，其后必须是主语——人物主语 `<Subject N>`
+    # 或叙述主语（画面 / 镜头 / 视线 / 画外等可作主语的名词）。
+    # 状语与主语之间不得夹任何成分（连词 / 副词 / 语气词皆然）。
+    # 这是句式结构判据，不是词表：新增任何连接词都自动违规，无须维护列表。
+    for _l in _lines:
+        _m = re.match(r"^At \d{2}:\d{2}\.\d{3},\s*(.*)$", _l)
+        if not _m:
+            continue
+        _rest = _m.group(1).strip()
+        if not _REST_SUBJECT_RE.match(_rest):
+            bad.append("镜%d 「详细描述」时间状语 `At MM:SS.mmm,` 后没有直接接主语"
+                       "（当前是「%s…」）——状语后须直接接人物主语 `<Subject N>`"
+                       "或叙述主语（画面 / 镜头 / 视线 / 画外）；不得夹连词 / 副词等成分"
+                       % (i, _rest[:20]))
 
     # 🔴 通用范式槽位④「台词拍」（2026-11-26 定，所有镜头通用）：
     # 一句台词一行、行首 `At MM:SS.mmm,`、一行只放一句。
@@ -902,8 +912,9 @@ def _audit_detail(i, body, ctx):
     # 视线句、场景副词收尾拍、画外声音、镜头运镜句交给各自专项规则，不在这里重复拦。
     _shot_at = next((_k for _k, _l in enumerate(_lines) if _l.startswith("[Shot")), None)
     if _shot_at is not None:
+        # 合法起头 = 时间状语（可选）+ 主语类，与「时间状语后直接接主语」同一范式。
         _beat_intro = re.compile(
-            r"^(?:At \d{2}:\d{2}\.\d{3},\s*)?(?:两眼|目光|视线|眼神|紧接着|这时|随后|接着|然后|同时|画外|画面外|镜头|画面|相机|摄像机|香灰)")
+            r"^(?:At \d{2}:\d{2}\.\d{3},\s*)?" + _SUBJECT_CORE)
         for _l in _lines[_shot_at + 1:]:
             if not _l.strip():
                 continue
