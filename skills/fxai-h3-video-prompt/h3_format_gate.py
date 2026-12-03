@@ -27,7 +27,8 @@
   段⑥ 非叙事音乐 _audit_music
       白名单：非空；写「无 / N/A / 不使用」或命中音乐构件白名单词。
   跨段          _audit_cross_section
-      延续分析覆盖主体定义里每个 `<Subject N>`；摘要 / 详细描述不出现未定义主体。
+      延续分析覆盖主体定义里每个 `<Subject N>`；摘要 / 详细描述不出现未定义主体；
+      画外位置声明 `<Subject N> 在画面外。` 只在摘要站位句写一次，其他段重复写即拦。
 
 语言：正文默认允许中文；`allow_chinese=False` 时退回「四段正文须全英文、中文只进 <d>」。
 
@@ -75,7 +76,11 @@ PARADIGMS = {
     },
     "详细描述": {
         "formula": "风格句 → [Shot 1] 建场句（机位句带出场景） → 动作拍 / 台词拍逐拍（主体打头）",
-        "action_beat": re.compile(r"^(?:At \d{2}:\d{2}\.\d{3},\s*)?(?:画外\s*)?<Subject\s*\d+\s*>"),
+        # 🔴 建场句之后每一拍必须带 At 时刻（2026-12-02 用户定，范式硬规则）：
+        # 无 `At` 的裸主体动作行会被 H3 当成「对建场句里同一主体的追加静态描述」，
+        # 既不是独立时间轴拍，也容易被台词口型贴回画内人。位置声明行「<Subject N> 在画面外。」
+        # 不属动作拍，由范式校验单独放行（见下方 _OFFSCREEN_POS_RE）。
+        "action_beat": re.compile(r"^At \d{2}:\d{2}\.\d{3},\s*(?:画外\s*)?<Subject\s*\d+\s*>"),
         "dialogue_beat": re.compile(r"^At \d{2}:\d{2}\.\d{3},\s*<Subject\s*\d+\s*>\s*\(S\d+\).*(?:说|says?)[：:]\s*<d>", re.I),
         "modifier_before_subject": re.compile(r"([\u4e00-\u9fa5]{2,12}的)\s*<Subject\s*\d+\s*>"),
     },
@@ -278,17 +283,31 @@ _META_NEG_RE = re.compile(
 # 台词 `</d>。` 后同一行还有文字 → 必须另起 `At MM:SS.mmm, <Subject N> …` 行（状语后直接接主语）。
 _D_TAIL_ACTION_RE = re.compile("</d>。\\s*(?=\\S)")
 
+# 🔴 动作链硬规则（2026-12-02 用户定）：动作拍必须写成「先…再…最后收住」的可拍轨迹，
+# 不许把几个同时成立的状态用逗号并列当动作。镜头4曾写「瞳孔收缩，嘴唇抿成一条线，
+# 手指收紧，茶杯停在半空。」——四个静态定格并排，且紧跟在画外音台词行之后，
+# H3 把「嘴唇抿」贴回画内人嘴上，画外音变成画内人开口。门禁此前无此规则，漏检。
+_STATIC_STATE_RE = re.compile(
+    "(瞳孔(?:收缩|放大|一震)|双唇(?:闭合|抿)|嘴唇(?:抿|闭|抖)|"
+    "手指(?:收紧|攥紧)|茶杯(?:停在|悬在)|眼神(?:收住|沉下)|"
+    "呼吸(?:放平|停住)|下颌(?:绷紧)|眉头(?:拧起)|肩膀(?:绷紧))")
+_CHAIN_MARK_RE = re.compile(
+    "(先|再|随后|随即|接着|然后|最后|才|一.{0,4}就|把|往|向|"
+    "抬手|伸手|松手|放下|拿起|挪|移|转头|转身|走向|走|跑|推|拉|拍|"
+    "侧身|俯身|起身|垂下|睁开|合上|点了一下头)")
+
 _SPEECH_INTENT_RE = re.compile("(默念|念叨|念出|念那句|说|画外说|开口|低声|画外|内心|画面外传来|心声)")
 # 说话引导词统一用「说」字（2026-11-25 用户定）：所有发声说话处一律「说」，不用「道」。
 _BAD_DAO_RE = re.compile("道[：:]\\s*<d>|笑道[：:]|低声道[：:]|冷声道[：:]|大声道[：:]|说道[：:]|道[：:]")
 # 画外声音引导词（2026-11-25 两版并存，按实测效果选用）：
-#   他人在画外 → `<Subject N> (Sx) 画外说`（挂主体，说话人不在画内、无口型可贴）；
+#   他人在画外 → `<Subject N> (Sx) 画外音说`（2026-12-02 统一口径；挂主体，说话人不在画内、无口型可贴）；
 #   自己的心声 → 两套合法写法：
 #     ① `画面外传来…声音 (Sx)`（不挂主体）；
 #     ② 早点铺实测版 `At MM:SS.mmm, 画外 <Subject N> (Sx) 的心声，他嘴唇始终不动：<d>…`
 #        ——挂主体但必须在同一引导句里写「画外 + 嘴唇始终不动」，且画面描述写「嘴唇始终闭着」。
 #        只写「紧闭着嘴默默的说」不够，H3 仍会驱动口型（第5集镜7/17实测）。
-_VO_RE = re.compile("(画面外传来|画面外.*声音|画外传来|画外.*声音|在画面外说|画外说|画外\\s*<Subject\\s*\\d+>\\s*\\(S\\d+\\)\\s*的心声)")
+# 🔴 2026-12-02 用户定稿：画外说话统一写「画外音说」，旧 `在画面外说` / `画外说` 仅作兼容放行。
+_VO_RE = re.compile("(画面外传来|画面外.*声音|画外传来|画外.*声音|画外音说|在画面外说|画外说|画外\\s*<Subject\\s*\\d+>\\s*\\(S\\d+\\)\\s*的心声)")
 _VOICE_HEART_RE = re.compile("(画面外传来|画面外.*声音|画外传来|画外.*声音)[^。<d>]{0,24}声音\\s*\\(S\\d+\\)")
 # 早点铺实测心声版：挂主体 + 画外 + 硬写嘴唇不动；时间码与台词同一行。
 _VOICE_HEART_LZ_RE = re.compile(
@@ -703,7 +722,7 @@ def _audit_detail(i, body, ctx):
                 continue  # 合法的画外声音音色描述 + (Sx)
             bad.append("镜%d 「详细描述」出现裸别名 (S%s)——官方写法每次都写 `<Subject N>` 全称，"
                        "只有会开口说话的主体才带说话人编号，写成 `<Subject N> (S%s)`"
-                       "（可在出场句里提前声明）；他人在画外写「<Subject N> (S%s) 在画面外说」，"
+                       "（可在出场句里提前声明）；他人在画外写「<Subject N> (S%s) 画外音说」，"
                        "自己的心声写「画面外传来…声音 (S%s)」；`(Sx)` 是说话人编号，不是主体简写"
                        % (i, m.group(3), m.group(3), m.group(3), m.group(3)))
             continue
@@ -715,7 +734,7 @@ def _audit_detail(i, body, ctx):
                    % (i, kind, m.group(2), m.group(3), kind, m.group(2)))
 
     # 画外声音分两类：
-    #   ① 别人不在场景里（画外的娘 / 捎信人 / 爹说话）：`<Subject N> (Sx) 画外说`（挂主体无妨）。
+    #   ① 别人不在场景里（画外的娘 / 捎信人 / 爹说话）：`<Subject N> (Sx) 画外音说`（挂主体无妨）。
     #   ② 画面里的人自己的心声：两套合法写法——
     #      a) `画面外传来…声音 (Sx)`，不挂画内主体；
     #      b) 早点铺实测版：挂主体但同句必须写「画外 <Subject N> (Sx) 的心声，他嘴唇始终不动」，
@@ -733,7 +752,7 @@ def _audit_detail(i, body, ctx):
                    "「At MM:SS.mmm, 画外 <Subject N> (Sx) 的心声，他嘴唇始终不动：<d>…」" % i)
     for m in re.finditer("画外道|画面外道", body_text):
         bad.append("镜%d 「详细描述」用了旧画外术语「%s」——他人在画外说话统一写"
-                   "「<Subject N> (Sx) 在画面外说」（旧 `画外说` 兼容）" % (i, m.group(0)))
+                   "「<Subject N> (Sx) 画外音说」（旧 `在画面外说` / `画外说` 兼容）" % (i, m.group(0)))
 
     a_spk = (ctx or {}).get("audio_spk") or {}
     for m in re.finditer("<Subject (\\d+)>\\s*\\(S(\\d+)\\)", body_text):
@@ -812,7 +831,7 @@ def _audit_detail(i, body, ctx):
         en_says = bool(re.search(r"\bsays?\s*(?:gently|softly|calmly|quietly|warmly|firmly|politely|slowly|aloud)?\s*[：:]\s*$", lead, re.I))
         if not re.search("说[：:]$", lead) and not vo_ok and not en_says:
             bad.append("镜%d 「详细描述」台词前的引导词「…%s<d>」不合范式——"
-                       "必须以「说：」收尾（直接说 / 笑着说 / 低声说 / 在画面外说 / 画外说），"
+                       "必须以「说：」收尾（直接说 / 笑着说 / 低声说 / 画外音说 / 在画面外说 / 画外说），"
                        "或合法心声格式「画面外传来…声音 (Sx)：」，"
                        "或官方画外音「says in an off-screen voiceover:」；不得用「道」或其他动词"
                        % (i, lead[-16:]))
@@ -844,7 +863,7 @@ def _audit_detail(i, body, ctx):
         bad.append("镜%d 「详细描述」含元描述 / 否定式强调「%s」——违反「正向顺叙」范式："
                    "H3 无负向字段，这类句子会被当画面内容或被念进对白。只用肯定句按起→承→转→收"
                    "逐步叙述画面里实际出现/发生的事；背景动作逐类写正向，画外主体用肯定句"
-                   "「<Subject N> 在画面外。」点位置 + `在画面外说` + `At` 表达"
+                   "「<Subject N> 在画面外。」点位置 + `画外音说` + `At` 表达"
                    % (i, _m.group(0)))
 
     # 🔴 台词行 `</d>。` 后同一行不得再接动作（2026-11-28 用户定，《带问题来》镜2 实测）。
@@ -858,6 +877,63 @@ def _audit_detail(i, body, ctx):
             bad.append("镜%d 「详细描述」台词行 `</d>。` 后同一行还接着写动作「%s…」——"
                        "必须另起一行 `At MM:SS.mmm, <Subject N> ……` 并给新时刻"
                        % (i, _tail[:24]))
+
+    # 🔴 动作链硬规则（2026-12-02）：三条以上逗号并列的静态状态不算动作拍。
+    # 命中即在门禁拦截并指回「写在台词前的动作链」这一正确落点。
+    for _idx, _l in enumerate(_lines):
+        if "<d>" in _l or not PARADIGMS["详细描述"]["action_beat"].match(_l):
+            continue
+        _clauses = [c for c in re.split("[，,]", _l) if c.strip()]
+        if len(_clauses) < 3:
+            continue
+        if len(_STATIC_STATE_RE.findall(_l)) < 2 or _CHAIN_MARK_RE.search(_l):
+            continue
+        _prev = _lines[_idx - 1].strip() if _idx else ""
+        _where = "（紧跟台词行之后）" if "<d>" in _prev else ""
+        bad.append("镜%d 「详细描述」动作拍「%s…」%s是几个静态状态的逗号并列，不是动作链——"
+                   "必须按「先…再…最后收住」写成可拍出来的连续动作轨迹，写在台词行之前；"
+                   "不许把瞳孔 / 嘴唇 / 手指 / 道具的定格状态并排写"
+                   % (i, _l[:24], _where))
+
+    # 🔴 同一主体描述被画外位置行隔断（2026-12-02 用户定）：
+    # 没写 At 时间格式时，一个主体必须在连续的一段里描述完，不许拆成两段。
+    # 镜4/镜5 旧写法（已实测会触发口型贴回画内人）：
+    #   [Shot 1] …<Subject 1> 的脸和手同框…一片暖光。
+    #   <Subject 2> 在画面外。
+    #   <Subject 1> 瞳孔收缩，嘴唇抿成一条线…   ← 画外主体插进来后又回头写画内主体
+    # 正确落点：把这段动作并进 [Shot 1] 建场句里一处写完；确实要在不同时刻写，就给动作拍
+    # 单独带 `At MM:SS.mmm, <Subject N> …` 时间轴（时间格式允许同主体分拍）。
+    _offscreen_pos_re = re.compile(r"^<Subject\s*(\d+)\s*>\s*在画面外。?$")
+    _subj_token_re = re.compile(r"<Subject\s*(\d+)\s*>")
+    _timed_line_re = re.compile(r"^(?:\[Shot\s*\d+\]\s*)?At\s+\d{2}:\d{2}\.\d{3},")
+    for _idx, _l in enumerate(_lines):
+        _om = _offscreen_pos_re.match(_l)
+        if not _om:
+            continue
+        _off_n = int(_om.group(1))
+        _before = set()
+        for _p in _lines[:_idx]:
+            if _timed_line_re.match(_p):
+                continue
+            _before.update(int(x) for x in _subj_token_re.findall(_p))
+        _before.discard(_off_n)
+        if not _before:
+            continue
+        _hit = None
+        for _q in _lines[_idx + 1:]:
+            if _timed_line_re.match(_q):
+                continue
+            _after = set(int(x) for x in _subj_token_re.findall(_q))
+            _common = _before & _after
+            if _common:
+                _hit = (sorted(_common)[0], _q)
+                break
+        if _hit:
+            bad.append("镜%d 「详细描述」画外位置行 `<Subject %d> 在画面外。` 把主体 <Subject %d> "
+                       "的描述切断了——位置行后又回头写「%s…」。无 `At` 时间格式时一个主体必须"
+                       "在一处连续写完：把动作并进 `[Shot 1]` 建场句；若确实要在另一时刻写，"
+                       "给那一行加 `At MM:SS.mmm, <Subject N> …` 时间轴"
+                       % (i, _off_n, _hit[0], _hit[1][:22]))
 
     # 🔴 时间状语后直接接主语（2026-12-02 用户定，范式硬规则，按汉语句式判定）：
     # `At MM:SS.mmm,` 是句首时间状语，其后必须是主语——人物主语 `<Subject N>`
@@ -912,12 +988,43 @@ def _audit_detail(i, body, ctx):
     # 视线句、场景副词收尾拍、画外声音、镜头运镜句交给各自专项规则，不在这里重复拦。
     _shot_at = next((_k for _k, _l in enumerate(_lines) if _l.startswith("[Shot")), None)
     if _shot_at is not None:
-        # 合法起头 = 时间状语（可选）+ 主语类，与「时间状语后直接接主语」同一范式。
-        _beat_intro = re.compile(
-            r"^(?:At \d{2}:\d{2}\.\d{3},\s*)?" + _SUBJECT_CORE)
+        # 🔴 建场句之后每一拍必须带 At 时刻（2026-12-02 用户定，范式硬规则）：
+        # 用户口径「后面主要写按时间顺序，什么时间谁做什么事」——建场句之后的主体拍
+        # 一律带 `At MM:SS.mmm,`，无 At 的裸主体动作行会被 H3 当成对建场句同一主体的
+        # 追加静态描述（镜8 `<Subject 2> 眯起眼…` 实测：同一主体写了两次、口型贴回画内人）。
+        # 唯一例外：`<Subject N> (Sx)? 在画面外。` 是位置声明，不是动作拍，单独放行。
+        _beat_intro = re.compile(r"^At \d{2}:\d{2}\.\d{3},\s*" + _SUBJECT_CORE)
+        _OFFSCREEN_POS_RE = re.compile(
+            r"^<Subject\s*\d+\s*>(?:\s*\(S\d+\))?\s*在画面外。?$")
+        # 🔴 画面描写归建场句（2026-12-02 用户定，通用范式）：
+        # 建场句之后的每一拍只允许「什么时间、谁、做什么事」——主体动作拍 / 台词拍 /
+        # 带 At 时刻的镜头切拍。以「画面 / 镜头 / 闪回 / 背景」等叙述主语起头、却没有 At 时刻的
+        # 裸画面描写行（镜8「画面闪过半秒黑白：…」）一律拦：这属于建场句该写的画面内容，
+        # 写在一拍之后 H3 会当成新指令另起一段，和前面的动作/台词脱节。
+        _NARRATIVE_PATTERN = re.compile(
+            r"^(?:画面|镜头|相机|摄像机|闪回|背景|光线|光影|色调|场景|音频|画面外)")
         for _l in _lines[_shot_at + 1:]:
             if not _l.strip():
                 continue
+            # 画外位置声明行（可带 (Sx) 别名）是唯一允许无 At 的行
+            if _OFFSCREEN_POS_RE.match(_l):
+                continue
+            # 🔴 无 At 的裸主体动作行硬拦：建场句之后主体动作必须走时间轴
+            if (re.match(r"^(?:画外\s*)?<Subject\s*\d+\s*>", _l)
+                    and not re.match(r"^At \d{2}:\d{2}\.\d{3},", _l)):
+                bad.append("镜%d 「详细描述」有一行不带时刻的裸主体动作「%s…」——"
+                           "违反范式「建场句之后每拍都带 At」：这个主体若已在 `[Shot]` 建场句"
+                           "描述过，就把动作并进建场句一处写完；若要在另一时刻做，写成 "
+                           "`At MM:SS.mmm, <Subject N> …` 时间轴拍"
+                           % (i, _l[:24]))
+                continue
+            if (_NARRATIVE_PATTERN.match(_l)
+                    and not re.match(r"^At \d{2}:\d{2}\.\d{3},", _l)
+                    and not _SHOT_CUT_RE.match(_l)):
+                bad.append("镜%d 「详细描述」建场句之后有一行不带时刻的裸画面描写「%s…」——"
+                           "违反范式「画面归建场、后面只写时间轴拍」：把它并进 `[Shot]` 建场句"
+                           "一处写完；若确实要在另一时刻发生，就写成 `At MM:SS.mmm, 画面…`"
+                           % (i, _l[:24]))
             if (PARADIGMS["详细描述"]["dialogue_beat"].match(_l)
                     or PARADIGMS["详细描述"]["action_beat"].match(_l)
                     or _beat_intro.match(_l)
@@ -958,6 +1065,43 @@ def _audit_detail(i, body, ctx):
                            "违反通用范式槽位①「取景」：动作落在哪个部位，框就得带到那个部位。"
                            "改成中景，并在 [Shot 1] 里明写「画面从…带到膝盖、把两只手都框在画面里」"
                            % (i, _sz.group(0), "、".join(_hit_act)[:26]))
+
+    # 🔴 画外音镜的画内人取景（2026-12-02 用户定，实测硬规则）：
+    # 画外音台词会把口型贴回画面里那张清晰的脸。镜8「眼神特写 + 嘴完整入画」实测
+    # 台词期 4fps 抽帧嘴反复张开；换声源参考图无效（成片 md5 完全相同）。
+    # 唯一可靠解法：把画内取景收窄到「只取眼部、嘴和下巴出框」。
+    # 门禁：本镜含 `画外音说` 且 [Shot] 是特写/近景、正文写了「脸 / 眼神 / 双眼」在画内，
+    # 却没写「嘴…画框外 / 只取…眼 / 下巴…画外」这类收窄取景，就硬拦。
+    if "画外音说" in "\n".join(_lines):
+        _voiceover = True
+        _kinds_vo = (ctx or {}).get("subject_kind") or {}
+        for _blk in _shot_blocks:
+            _shot_line = _blk[0]
+            _blk_text = "\n".join(_blk)
+            # 只在画内真有真人主体时才管：空镜（照片 / 道具 / 场景）里的「影像眼神」
+            # 没有可被贴口型的真人脸，不适用本条；台词行里的画外声源不算画内主体。
+            _blk_visual = "\n".join(x for x in _blk if "<d>" not in x)
+            _blk_nums = {int(x) for x in re.findall(r"<Subject\s*(\d+)>", _blk_visual)}
+            if not any(_kinds_vo.get(n) not in _NON_VOCAL_KINDS for n in _blk_nums):
+                continue
+            _face_hit = re.search("脸(?:和|与)?|眼神|双眼|正脸|面(?:部|孔)", _blk_text)
+            if not _face_hit:
+                continue
+            _sz2 = re.search("近景|特写", _shot_line)
+            if not _sz2:
+                continue
+            # 豁免：茶杯 / 茶托 / 手掌 / 披肩布料挡住口鼻下半张脸，或侧脸 — 实测实体遮挡不会贴口型（镜4/5/15/8）。
+            _occluded = re.search(
+                "茶杯|茶托|手(?:掌|指)?(?:挡|捂|遮)|侧脸|侧影"
+                "|(?:披肩|织面|布料|衣领|纸|书|扇|花束)(?:竖起|挡|捂|遮|贴|举)"
+                "|(?:遮住|挡住|捂住).{0,18}(?:口|鼻|嘴|下半张脸|下半脸)", _blk_text)
+            _cropped = re.search("嘴(?:和|与)?下巴.*(?:画框外|框外|画外)|只取.{0,8}(?:眼|眉)|眼(?:部|睛).{0,10}(?:特写|大特写)", _blk_text)
+            if not _cropped and not _occluded:
+                bad.append("镜%d 「详细描述」是画外音镜（含 `画外音说`）且画内是「%s」写到了脸/眼神，"
+                           "但没把嘴收出画框、也没有实体遮住口鼻——实测 H3 会把画外音口型贴回这张清晰的正脸，台词期嘴反复张开。"
+                           "解法①：把 [Shot] 改成「眼部大特写，画面只取双眼与眉，嘴和下巴在画框外」；"
+                           "解法②：让道具实体「竖起遮住口鼻与下半张脸」（披肩/织面/书/扇等），只露眉眼"
+                           % (i, _sz2.group(0)))
 
     # 🔴 通用范式槽位③「动作拍」+ 原则③「能拍出来才算」（2026-11-26 定，所有镜头通用）：
     #
@@ -1141,10 +1285,10 @@ def _audit_cross_section(i, secs, ctx):
     #   a) 「画面外传来…声音 (Sx)」——不挂主体；
     #   b) 早点铺实测版「At MM:SS.mmm, 画外 <Subject N> (Sx) 的心声，他嘴唇始终不动：<d>…」；
     #   c) 2026-11-26 定稿首选：画外主体 + 独立参考图槽
-    #      「At MM:SS.mmm, <Subject N> (Sx) 在画面外说：<d>…</d>。」，且该 <Subject N> 在详细描述里
-    #      只出现在这一行（画面里没有他，他只是声源；图片另开一个 <Picture M> 槽）。
+    #      「At MM:SS.mmm, <Subject N> (Sx) 画外音说：<d>…</d>。」（2026-12-02 统一口径），
+    #      且该 <Subject N> 在详细描述里只出现在这一行（画面里没有他，他只是声源；图片另开一个 <Picture M> 槽）。
     def _offscreen_subject_voice(txt):
-        for _m in re.finditer("At \\d{2}:\\d{2}\\.\\d{3},\\s*<Subject (\\d+)>\\s*\\(S\\d+\\)\\s*(?:在画面外说|画外说)[：:]", txt):
+        for _m in re.finditer("At \\d{2}:\\d{2}\\.\\d{3},\\s*<Subject (\\d+)>\\s*\\(S\\d+\\)\\s*(?:画外音说|在画面外说|画外说)[：:]", txt):
             if len(re.findall("<Subject %s>" % _m.group(1), txt)) == 1:
                 return True
         return False
@@ -1153,12 +1297,39 @@ def _audit_cross_section(i, secs, ctx):
         if not (_VOICE_HEART_RE.search(detail) or _VOICE_HEART_LZ_RE.search(detail)
                 or _VOICEOVER_OFFICIAL_RE.search(detail) or _offscreen_subject_voice(detail)):
             bad.append("镜%d 摘要写了心声意图、正文也有台词，但没有用合法画外心声格式——"
-                       "首选「At MM:SS.mmm, <Subject N> (Sx) 在画面外说：<d>…</d>。」"
+                       "首选「At MM:SS.mmm, <Subject N> (Sx) 画外音说：<d>…</d>。」"
                        "（画外主体独立占一个图槽、画面里不出现它，2026-11-26 定稿）；"
                        "也可用「画面外传来…声音 (Sx)」不挂主体，或早点铺实测版"
                        "「At MM:SS.mmm, 画外 <Subject N> (Sx) 的心声，他嘴唇始终不动：<d>…」；"
                        "只写「紧闭着嘴默默的说」会被 H3 贴回嘴上念出来"
                        % i)
+
+    # 🔴 画外主体位置只在摘要写一次（2026-12-02 用户定稿，白名单式跨段校验）：
+    # 白名单只有一处合法位置声明——摘要站位句里的 `<Subject N> 在画面外。`
+    # （摘要没有画面坐标时用它代替坐标，_audit_summary 已放行）。
+    # 主体定义 / 延续分析 / 详细描述 / 整体音效 / 非叙事音乐里再写同一句，就是重复声明；
+    # 镜8 实测：摘要写了、详细描述又写一遍时口型贴回画内人；删掉详细描述那行后才通过。
+    # 合法句式白名单仅这两种（其余「画外音说」「画面外传来…声音」是台词格式，不是位置声明，不受此限）：
+    #   `<Subject N> 在画面外。` / `<Subject N> (Sx) 在画面外。`
+    # 位置声明必须以句号 / 空白 / 行尾收住；`…在画面外说：` 是台词引导句（旧格式兼容放行），
+    # 不是位置声明，不能算重复。
+    _POS_DECL_RE = re.compile(
+        r"<Subject\s*(\d+)\s*>(?:\s*\(S\d+\))?\s*在画面外(?=[。．.\s]|$)")
+    summary_off = {int(m.group(1)) for m in _POS_DECL_RE.finditer(summary)}
+    for _sec_name in ("主体定义", "延续分析", "详细描述", "整体音效", "非叙事音乐"):
+        _sec_txt = secs.get(_sec_name) or ""
+        for _pm in _POS_DECL_RE.finditer(_sec_txt):
+            _pn = int(_pm.group(1))
+            if _pn in summary_off:
+                bad.append("镜%d 「%s」重复写了画外位置声明「<Subject %d> 在画面外。」——"
+                           "摘要已经声明过，位置只在摘要站位句写一次；"
+                           "详细描述只写画内有什么、谁在做什么，不再写谁在画外"
+                           % (i, _sec_name, _pn))
+            else:
+                bad.append("镜%d 「%s」出现位置声明「<Subject %d> 在画面外。」，但摘要没有声明——"
+                           "白名单只允许摘要站位句写主体位置（`<Subject N> 在画面外。`），"
+                           "其他段一律不写"
+                           % (i, _sec_name, _pn))
     return bad
 
 

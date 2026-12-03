@@ -200,6 +200,7 @@ os.makedirs(OUT_DIR, exist_ok=True)
 # · mv-minimax-single.json = MiniMax Hailuo H3 单场景
 # · img-qwen21-process.json = 千问2.1 场景图
 # · music-yue2-api.json = Yue2 音乐生成
+# · music-yue2-cover-api.json = Yue2 音乐翻唱（参考音频抽 ABC 旋律，换风格/歌词重唱）
 # · vc-melband-vocalsep-api.json = Mel-Band RoFormer 人声分离
 
 # ---------- 模型注册表：任务 -> {模型slug: 工作流文件名} ----------
@@ -210,6 +211,8 @@ WORKFLOWS = {
     #           minimax3（MiniMax Music 3，支持男女对唱——人声性别/音色写在 Caption 的 Vocal Details）
     "music": {"sa3": "music-sa3-api.json", "yue2": "music-yue2-api.json",
               "minimax3": "music-minimax3-api.json"},
+    # 音乐翻唱（fxai-yue2-cover）：参考音频→SheetSage2 抽 ABC 旋律→Yue2 按新风格/歌词重唱
+    "songcover": {"yue2": "music-yue2-cover-api.json"},
     "charview4": {"qwen21": "img-qwen21-fourview.json"},
     "charview3": {"qwen21": "img-qwen21-threeview.json"},
     "scene": {"qwen21": "img-qwen21-process.json"},
@@ -800,7 +803,7 @@ SERVER_SUBDIR_WHITELIST = frozenset({
     "mv_sing", "mv_multi", "mv_single", "mv_multiref",
     "dh_sing", "dh_multi", "dh_single", "dh_multiref",
     # 音频 / 音乐
-    "audio_input", "vocal_input", "dh_audio", "音乐生成",
+    "audio_input", "vocal_input", "dh_audio", "音乐生成", "音乐翻唱",
 })
 
 _SERVER_SUBDIR_PATTERN_RE = re.compile(r"^(?:shortdrama_[a-z0-9_]+|[^/\\]+_vocalsep)$")
@@ -1438,6 +1441,16 @@ WF_SPECS = {
                     ("56", "目录", str),
                 ],
             },
+        ],
+    },
+    "songcover": {
+        "desc": "音乐翻唱（Yue2 + SheetSage2：参考音频抽旋律，换风格/歌词重唱）",
+        "required": [
+            ("58", "音频文件", str),   # FxAiAudioSelector：fxai_audioinput
+            ("62", "value", str),      # Text (Style)：fxai_prompt
+            ("63", "value", str),      # Text (Lyrics)：fxai_lyrics
+            ("54", "seed", int),       # SeedNode：fxai_seed（非字符串，注入后为数字）
+            ("60", "目录", str),       # FxAiAudioManager：fxai_outputdir
         ],
     },
     "charview4": {

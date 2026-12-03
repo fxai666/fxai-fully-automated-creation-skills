@@ -1,0 +1,216 @@
+{
+ "47": {
+  "inputs": {
+   "ckpt_name": "yue2_3b_bf16.safetensors"
+  },
+  "class_type": "CheckpointLoaderSimple",
+  "_meta": {
+   "title": "Load Checkpoint"
+  }
+ },
+ "48": {
+  "inputs": {
+   "style": [
+    "62",
+    0
+   ],
+   "lyrics": [
+    "63",
+    0
+   ],
+   "abc": [
+    "55",
+    0
+   ],
+   "seed": [
+    "54",
+    0
+   ],
+   "mode": "melody",
+   "max_duration": 360,
+   "temperature": 1,
+   "top_p": 0.95,
+   "top_k": 100,
+   "repetition_penalty": 1.2,
+   "cfg_scale": 1,
+   "clip": [
+    "47",
+    1
+   ]
+  },
+  "class_type": "YuE2GenerateMusic",
+  "_meta": {
+   "title": "YuE2 Generate Music"
+  }
+ },
+ "49": {
+  "inputs": {
+   "conditioning": [
+    "48",
+    0
+   ]
+  },
+  "class_type": "ConditioningZeroOut",
+  "_meta": {
+   "title": "Conditioning Zero Out"
+  }
+ },
+ "51": {
+  "inputs": {
+   "seed": [
+    "54",
+    0
+   ],
+   "steps": 32,
+   "cfg": 1,
+   "sampler_name": "dpm_2",
+   "scheduler": "sgm_uniform",
+   "denoise": 1,
+   "model": [
+    "47",
+    0
+   ],
+   "positive": [
+    "48",
+    0
+   ],
+   "negative": [
+    "49",
+    0
+   ],
+   "latent_image": [
+    "52",
+    0
+   ]
+  },
+  "class_type": "KSampler",
+  "_meta": {
+   "title": "KSampler"
+  }
+ },
+ "52": {
+  "inputs": {
+   "seconds": [
+    "48",
+    1
+   ],
+   "batch_size": 1
+  },
+  "class_type": "EmptyYuE2LatentAudio",
+  "_meta": {
+   "title": "Empty YuE2 Latent Audio"
+  }
+ },
+ "53": {
+  "inputs": {
+   "samples": [
+    "51",
+    0
+   ],
+   "vae": [
+    "47",
+    2
+   ]
+  },
+  "class_type": "VAEDecodeAudio",
+  "_meta": {
+   "title": "VAE Decode Audio"
+  }
+ },
+ "54": {
+  "inputs": {
+   "seed": "fxai_seed"
+  },
+  "class_type": "SeedNode",
+  "_meta": {
+   "title": "Seed"
+  }
+ },
+ "55": {
+  "inputs": {
+   "mode": "melody",
+   "audio_encoder": [
+    "56",
+    0
+   ],
+   "audio": [
+    "58",
+    0
+   ]
+  },
+  "class_type": "SheetSage2AudioToABC",
+  "_meta": {
+   "title": "SheetSage2 Audio to ABC"
+  }
+ },
+ "56": {
+  "inputs": {
+   "audio_encoder_name": "sheetsage2_bf16.safetensors"
+  },
+  "class_type": "AudioEncoderLoader",
+  "_meta": {
+   "title": "Load Audio Encoder"
+  }
+ },
+ "58": {
+  "inputs": {
+   "音频文件": "fxai_audioinput"
+  },
+  "class_type": "FxAiAudioSelector",
+  "_meta": {
+   "title": "凤希AI - 音频选择器"
+  }
+ },
+ "60": {
+  "inputs": {
+   "目录": "fxai_outputdir",
+   "音频": [
+    "53",
+    0
+   ]
+  },
+  "class_type": "FxAiAudioManager",
+  "_meta": {
+   "title": "凤希AI - 音频管理器",
+   "cnr_id": "fxai-toolkit",
+   "aux_id": "fxai666/fxai-toolkit",
+   "ver": "ae58547dba1ea9803f3594300158aef1abf8cbe9"
+  }
+ },
+ "61": {
+  "inputs": {
+   "audio": [
+    "60",
+    2
+   ]
+  },
+  "class_type": "PreviewAudio",
+  "_meta": {
+   "title": "Preview Audio",
+   "cnr_id": "comfy-core",
+   "ver": "0.27.0"
+  }
+ },
+ "62": {
+  "inputs": {
+   "value": "fxai_prompt"
+  },
+  "class_type": "PrimitiveStringMultiline",
+  "_meta": {
+   "title": "Text (Style)",
+   "cnr_id": "comfy-core",
+   "ver": "0.37.0"
+  }
+ },
+ "63": {
+  "inputs": {
+   "value": "fxai_lyrics"
+  },
+  "class_type": "PrimitiveStringMultiline",
+  "_meta": {
+   "title": "Text (Lyrics)",
+   "cnr_id": "comfy-core",
+   "ver": "0.37.0"
+  }
+ }
+}

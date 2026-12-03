@@ -32,6 +32,14 @@
     "got": 0,
     "_id": "yue2_ckpt"
   },
+  "sheetsage2_bf16.safetensors": {
+    "url": "https://www.modelscope.cn/models/Comfy-Org/YuE2/resolve/master/audio_encoders/sheetsage2_bf16.safetensors",
+    "size": 1386868122,
+    "save": "audio_encoders",
+    "status": "",
+    "got": 0,
+    "_id": "sheetsage2"
+  },
   "MelBandRoformer_fp32.safetensors": {
     "url": "https://www.modelscope.cn/models/Kijai/MelBandRoFormer_comfy/resolve/master/MelBandRoformer_fp32.safetensors",
     "size": 912885656,

@@ -36,8 +36,7 @@
       "loras/H3电影感.safetensors",
       "loras/SS_FaceSwap_MiniMax_H3_REF2VA.safetensors",
       "loras/H3_speed_slider.safetensors",
-      "loras/MiniMax H3_Combat.safetensors",
-      "audio_encoders/sheetsage2_bf16.safetensors"
+      "loras/MiniMax H3_Combat.safetensors"
     ],
     "local_upload_only": [
       "loras/H3人脸去油.safetensors"
@@ -108,6 +107,22 @@
       "source_url": "https://www.modelscope.cn/models/Comfy-Org/YuE2/resolve/master/checkpoints/yue2_3b_bf16.safetensors",
       "source_bytes": 7799983228,
       "status": "downloading"
+    },
+    {
+      "id": "sheetsage2",
+      "group": "music",
+      "repo": "Comfy-Org/YuE2",
+      "path": "audio_encoders/sheetsage2_bf16.safetensors",
+      "target_dir": "audio_encoders",
+      "target_name": null,
+      "min_bytes": 1380000000,
+      "optional": 0,
+      "note": "音乐翻唱 SheetSage2AudioToABC / AudioEncoderLoader 槽位",
+      "ms_repo": "Comfy-Org/YuE2",
+      "source": "ms",
+      "source_url": "https://www.modelscope.cn/models/Comfy-Org/YuE2/resolve/master/audio_encoders/sheetsage2_bf16.safetensors",
+      "source_bytes": 1386868122,
+      "status": ""
     },
     {
       "id": "melband_fp32",

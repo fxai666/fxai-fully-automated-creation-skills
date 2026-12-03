@@ -198,6 +198,37 @@ def audit_shot_numbering(shots):
     return bad
 
 
+def audit_segment_files(save_dir, expected_count):
+    """校验待合并分镜片段的连续性：sucai 目录须恰好有 000..expected_count-1 纯数字片段。
+
+    merger 取「前 N 个数字命名文件」，缺号时会自动用后面的残留补位 -> 整段错位。
+    所以合并前必须确认 000..N-1 无缺号、且没有多余数字段插在前面。
+    返回违规说明列表（空 = 可以安全合并）。
+    """
+    import glob as _glob
+    bad = []
+    if not os.path.isdir(save_dir):
+        return ["片段目录不存在：%s" % save_dir]
+    names = [os.path.basename(p) for p in _glob.glob(os.path.join(save_dir, "*.mp4"))]
+    digits = sorted({int(os.path.splitext(f)[0]) for f in names
+                     if re.fullmatch(r"\d+", os.path.splitext(f)[0])})
+    # merger 取前 N 个数字文件（files[:max_count]），故只需 000..N-1 齐全；
+    # 尾部残留（N 及之后）不会被合并，忽略。
+    missing = [n for n in range(expected_count) if n not in digits]
+    if missing:
+        bad.append("分镜片段缺号（合并会取后续残留补位 -> 整段错位）：缺 %s，须补齐 000..%03d 共 %d 镜"
+                   % (["%03d" % n for n in missing], expected_count - 1, expected_count))
+    return bad
+
+
+def check_segment_files(save_dir, expected_count):
+    """audit_segment_files 的抛错版：合并前调用，片段不连续直接 raise。"""
+    bad = audit_segment_files(save_dir, expected_count)
+    if bad:
+        raise ValueError("分镜片段连续性校验不通过（不能合并）：\n  - " + "\n  - ".join(bad))
+    return True
+
+
 def check_shot_numbering(shots):
     """audit_shot_numbering 的抛错版：不通过直接 raise，禁止提交渲染。"""
     bad = audit_shot_numbering(shots)
@@ -1232,7 +1263,7 @@ def build_workflow(shots,
                    min_episode_seconds=None,
                    export_six_prompt=True,
                    ep_dir=None):
-    '组装短剧生成工作流。\n\nsingle_shot: 只重生成某一个镜头（用户口语"第N个镜头"，1-based）。\n    例如 single_shot=1 表示只重第1个镜头，内部自动设为 开始索引=结束索引=0（0-based）。\n    注意：双采版 merger 是整体一次性合并，单镜头重生成的产物是"那一个镜头的视频"，\n    不会自动替换回完整成片——要得到完整成片还需把单镜头产物拼回（见 SKILL.md「单镜头重生成」）。\n    若 start_index/end_index 已显式指定则 single_shot 被忽略。\n'
+    '组装短剧生成工作流。\n\nsingle_shot: 只重生成某一个镜头（用户口语"第N个镜头"，1-based）。\n    例如 single_shot=1 表示只重第1个镜头，内部自动设为 开始索引=结束索引=0（0-based）。\n    🔴 产物即整集（2026-12-03 更正）：merger 按**保存目录**把全部段重新合并，单镜渲完后返回的 merged\n    是**整集**（含新镜），直接用 rework_shot 覆盖母版即可，**不需要**本地拼接（详见 06 册「单镜头重生成」）。\n    若 start_index/end_index 已显式指定则 single_shot 被忽略。\n'
 
 
 
@@ -1912,16 +1943,32 @@ def resolve_episode_dir(project_root, ep):
         % (ep, ep, project_root))
 
 
-def acceptance_raw(project_root, ep, title_hint=None):
+def _pid_file_of(project_root, ep, for_write=False):
+    """pid 文件定位（2026-12-03 修）：**优先集目录** `N、集名/ep{N}_pid.txt`（与 run_*.py 的 submit 一致），
+    集目录里没有才退回系列根。写模式直接返回集目录路径（不落系列根）。"""
+    name = "ep%d_pid.txt" % ep
+    try:
+        cand = os.path.join(resolve_episode_dir(project_root, ep), name)
+        if for_write or os.path.exists(cand):
+            return cand
+    except Exception:
+        pass
+    return os.path.join(project_root, name)
+
+
+def acceptance_raw(project_root, ep, title_hint=None, min_seconds=None):
     """默认落盘（2026-12-01 用户定）：只下载合并裸片 + 验收 + 写 manifest，到此为止。
 
     🔴 不生成 SRT、不烧字幕、不叠封面、不做上线后期。产物是画面干净的**无字幕母版**，
     供人工目检 / 单镜返修。后期手动调用「fxai-video-postprocess」技能的默认「普通字幕成片」模板；
     明确要提交平台才显式用「上线合规处理」模板；字幕对齐也在那一侧按需做。
 
+    min_seconds（2026-12-03 加，单镜返修保护）：给了就在覆盖母版**之前**校验时长，
+    实测低于该值即删掉临时文件并报错——防止把单镜裸片（几秒）当成整集母版覆盖掉。
+
     返回裸片绝对路径。
     """
-    pid_file = os.path.join(project_root, f"ep{ep}_pid.txt")
+    pid_file = _pid_file_of(project_root, ep)
     pid = open(pid_file, encoding="utf-8").read().strip()
     if not pid:
         raise RuntimeError(f"未读到 prompt_id：{pid_file}")
@@ -1936,7 +1983,16 @@ def acceptance_raw(project_root, ep, title_hint=None):
     stage = os.path.join(ep_dir, f"fxai_ep{ep}_raw.mp4")
     C._download(merged_url, stage)
     print("[下载] 完成 ->", stage)
-    verify_video(stage)
+    dur, has_audio = verify_video(stage)
+    if min_seconds is not None and dur < float(min_seconds):
+        try:
+            os.remove(stage)
+        except OSError:
+            pass
+        raise RuntimeError(
+            "落盘时长 %.2fs 低于下限 %.1fs——拿到的大概率是单镜裸片而不是整集合并片，"
+            "已删除临时文件、未覆盖母版。请确认服务端已把全部段合并回整集后重试。"
+            % (dur, float(min_seconds)))
     w, h = probe_video_size(stage)
     raw = os.path.join(ep_dir, f"母版_{w}x{h}.mp4")
     os.replace(stage, raw)
@@ -1958,6 +2014,117 @@ def acceptance_raw(project_root, ep, title_hint=None):
     return raw
 
 
+def _probe_video_meta(raw):
+    """ffprobe 取母版规格：dict(w,h,fps,nb_frames,duration,size_mb,bitrate_kbps)。"""
+    ffprobe = _ffprobe_path()
+    j = json.loads(subprocess.check_output(
+        [ffprobe, "-v", "error", "-select_streams", "v:0",
+         "-show_entries", "stream=width,height,r_frame_rate,nb_frames",
+         "-show_entries", "format=duration,size,bit_rate",
+         "-of", "json", raw]).decode())
+    st = (j.get("streams") or [{}])[0]
+    fm = j.get("format") or {}
+    num, den = (st.get("r_frame_rate") or "24/1").split("/")
+    fps = float(num) / float(den or 1)
+    return {
+        "w": int(st.get("width") or 0),
+        "h": int(st.get("height") or 0),
+        "fps": fps,
+        "nb_frames": int(st.get("nb_frames") or 0),
+        "duration": float(fm.get("duration") or 0),
+        "size_mb": float(fm.get("size") or 0) / 1048576.0,
+        "bitrate_kbps": float(fm.get("bit_rate") or 0) / 1000.0,
+    }
+
+
+def sync_delivery_spec(project_root, ep, raw=None):
+    """把母版实测规格回写到本集交付清单（`发布/本集交付清单.md`）的母版行。
+
+    2026-12-03 用户定：单镜返修换了母版后，交付清单必须同步，不许留旧时长/旧大小。
+    只替换表格里 `母版_*.mp4` 那一行的最后一列；找不到清单或该行时只告警、不抛错。
+    """
+    import glob
+    ep_dir = resolve_episode_dir(project_root, ep)
+    if raw is None:
+        cands = sorted(glob.glob(os.path.join(ep_dir, "母版_*.mp4")))
+        if not cands:
+            print("[清单] 未找到母版，跳过同步")
+            return False
+        raw = cands[0]
+    md_path = os.path.join(ep_dir, "发布", "本集交付清单.md")
+    if not os.path.isfile(md_path):
+        print("[清单] 无交付清单，跳过同步:", md_path)
+        return False
+    meta = _probe_video_meta(raw)
+    spec = "MP4 / H.264+AAC / %d×%d / %dfps / %d 帧 / %.2fs / %.1fMB" % (
+        meta["w"], meta["h"], round(meta["fps"]), meta["nb_frames"],
+        meta["duration"], meta["size_mb"])
+    txt = open(md_path, encoding="utf-8").read()
+    base = os.path.basename(raw)
+    # 匹配整行表格，只替换**最后一个单元格**（规格列），不动前面的用途列
+    pat = re.compile(r"^(\|[^\n]*`" + re.escape(base) + r"`[^\n]*\|)[^|\n]*\|[ \t]*$", re.M)
+    new, n = pat.subn(lambda m: m.group(1) + " " + spec + " |", txt)
+    if not n:
+        print("[清单] 未匹配到母版行（%s），请手工核对" % base)
+        return False
+    open(md_path, "w", encoding="utf-8", newline="").write(new)
+    print("[清单] 已同步母版规格 -> %s" % spec)
+    return True
+
+
+def rework_shot(project_root, ep, shot_no, shots, *, width=704, height=1280,
+                audio_mode="系统生成", timeout=5400, min_seconds=None,
+                world_constraint=None, ep_dir=None, **build_kw):
+    """单镜返修一站式（2026-12-03 用户定）：提交单镜 → 等整集合并 → 覆盖母版 → 写 manifest → 同步交付清单。
+
+    🔴 关键认知：服务端 merger 按**保存目录**把全部段重新合并，所以单镜渲完后产出的 merged
+    就是**整集**（含新镜），直接覆盖母版即可，**不需要**本地 `rework.splice_segment` 拼回。
+    返修后必须落盘替换母版并同步交付清单——只把单镜裸片下到临时目录等于没交付。
+
+    min_seconds：默认 `max(30, 0.5×现有母版时长)`，防止拿到单镜裸片就覆盖母版。
+    返回新母版绝对路径。
+    """
+    import glob
+    ep_dir = ep_dir or resolve_episode_dir(project_root, ep)
+    if min_seconds is None:
+        old = sorted(glob.glob(os.path.join(ep_dir, "母版_*.mp4")))
+        if old:
+            try:
+                od, _ = verify_video(old[0])
+                min_seconds = max(30.0, od * 0.5)
+            except Exception:
+                min_seconds = 30.0
+        else:
+            min_seconds = 30.0
+    wf = build_workflow(shots, width=width, height=height, audio_mode=audio_mode,
+                        world_constraint=world_constraint, ep_dir=ep_dir,
+                        single_shot=shot_no, **build_kw)
+    pid = submit_workflow(wf)
+    pid_file = _pid_file_of(project_root, ep, for_write=True)
+    with open(pid_file, "w", encoding="utf-8") as f:
+        f.write(pid)
+    print("[返修] 镜%d 已提交 pid=%s -> %s" % (shot_no, pid, pid_file), flush=True)
+    merged = wait_for_merged(pid, timeout=timeout)
+    if not merged:
+        raise RuntimeError("单镜返修等整集合并超时：pid=%s" % pid)
+    print("[返修] 整集合并完成 ->", merged, flush=True)
+    raw = acceptance_raw(project_root, ep, min_seconds=min_seconds)
+
+    mpath = os.path.join(project_root, "scenes_manifest.json")
+    m = json.load(open(mpath, encoding="utf-8")) if os.path.exists(mpath) else {}
+    hist = m.get("ep%d_rework" % ep) or {}
+    hist.update({
+        "shots": sorted(set(list(hist.get("shots") or []) + [shot_no])),
+        "pid": pid, "merged": merged,
+        "method": "单镜返修：服务端按保存目录整体重合并，产物即整集，直接覆盖母版",
+        "updated": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    })
+    m["ep%d_rework" % ep] = hist
+    json.dump(m, open(mpath, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    sync_delivery_spec(project_root, ep, raw)
+    return raw
+
+
 def acceptance_burn(project_root, ep, shots, title_hint=None, style=None, denoise=False):
     """短剧验收+烧录一体化（镜头锚定对齐，不依赖 MV 三段式补齐 distribute_by_char）。
 
@@ -1975,7 +2142,7 @@ def acceptance_burn(project_root, ep, shots, title_hint=None, style=None, denois
     sys.path.insert(0, SKILL_DIR)
     import gen_subtitle_aligned as SA
 
-    pid_file = os.path.join(project_root, f"ep{ep}_pid.txt")
+    pid_file = _pid_file_of(project_root, ep)
     pid = open(pid_file, encoding="utf-8").read().strip()
     if not pid:
         raise RuntimeError(f"未读到 prompt_id：{pid_file}")

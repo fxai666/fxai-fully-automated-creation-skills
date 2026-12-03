@@ -11,7 +11,8 @@
         "千问图片",
         "千问三视图",
         "千问四视图",
-        "H3角色替换"
+        "H3角色替换",
+        "音乐翻唱"
       ]
     },
     "fxai_imageinput": {
@@ -31,11 +32,12 @@
     "fxai_audioinput": {
       "type": "string",
       "default": "",
-      "description": "音频文件路径",
+      "description": "音频文件路径(视频配音/音乐翻唱参考音频；服务端相对路径)",
       "used_in": [
         "MV单场景",
         "MV多场景",
-        "MV多参考"
+        "MV多参考",
+        "音乐翻唱"
       ]
     },
     "fxai_videoinput": {
@@ -58,7 +60,8 @@
         "音乐生成",
         "千问图片",
         "千问三视图",
-        "千问四视图"
+        "千问四视图",
+        "音乐翻唱"
       ]
     },
     "fxai_width": {
@@ -165,9 +168,10 @@
     "fxai_lyrics": {
       "type": "string",
       "default": "",
-      "description": "歌词内容(音乐生成专用)",
+      "description": "歌词内容(音乐生成/音乐翻唱专用)",
       "used_in": [
-        "音乐生成"
+        "音乐生成",
+        "音乐翻唱"
       ]
     },
     "fxai_music_duration": {
@@ -193,7 +197,8 @@
         "MV单场景",
         "MV多场景",
         "MV多参考",
-        "H3角色替换"
+        "H3角色替换",
+        "音乐翻唱"
       ]
     },
     "fxai_filename_index": {
@@ -238,5 +243,5 @@
     "fxai_duration",
     "fxai_music_duration"
   ],
-  "updated": "2026-10-31"
+  "updated": "2026-12-03"
 }

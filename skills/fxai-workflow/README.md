@@ -45,6 +45,7 @@
 | `music-yue2-api.json` | `19.json`（占位符版） | music | Yue2 音乐生成 | 占位符版（seed/风格/歌词三个占位符，可传参） | fxai-mv-pipeline（`WF_MUSIC`）、fxai-yue2、fxai-slide-video |
 | `music-sa3-api.json` | `音乐配乐SA3.json`（本机 ComfyUI 用户工作流） | music | **专用配乐 BGM** | 占位符版（`fxai_prompt`/`fxai_seed`/`fxai_music_duration`） | fxai-slide-video（`sv_bgm.py`，**配乐默认档**） |
 | `music-minimax3-api.json` | `MiniMax Music 3` 导出 | music | 出歌 / 男女对唱 | 自包含 API 版 | fxai-slide-video（带唱档） |
+| `music-yue2-cover-api.json` | `Yue2音乐翻唱.json`（UI 版导出 API，去掉 FxAiBrandNotice 信息节点） | songcover | Yue2 音乐翻唱（参考音频抽 ABC 旋律，换风格/歌词重唱） | 占位符版（`fxai_audioinput`/`fxai_prompt`/`fxai_lyrics`/`fxai_seed`/`fxai_outputdir`） | fxai-yue2-cover（`resolve_wf("songcover","yue2")`）、极简画布 `songcover.json` |
 | `mv-minimax-single-api.json` | `MiniMax无限时长数字人MV单场景双采版V1API.json` | mv | 单场景 | 自包含 API 版 | 备份/对照 |
 | `mv-minimax-multi-api.json` | `MiniMax无限时长数字人MV多场景双采版V1API.json` | mv | 多场景 | 自包含 API 版 | 备份/对照 |
 | `mv-minimax-multiref-api.json` | `MiniMax无限时长数字人MV多参考V2(双采版)API.json` | mv | 多参考 | 自包含 API 版 | 备份/对照 |
