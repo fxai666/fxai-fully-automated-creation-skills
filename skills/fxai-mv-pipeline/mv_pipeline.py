@@ -65,7 +65,65 @@ _SONG_KEEP_DIRS = {"图片", ".workbuddy"} # 产出图归档 + 项目记忆（�
 # - _assets.json：人物/场景/道具参考图的服务端相对路径缓存（char_rels/scene_rels/prop_rels）。
 #   --mv-only 复用已生成图、resolve_prop_rels 写回都依赖它；缺失会让下次重渲找不到参考图、
 #   被迫重新生图或反查日志（日志也带 _ 前缀会被一并清掉），故必须保留。
-_SONG_KEEP_TEMP = {"_vocal_spans.json", "_music_ref.json", "_assets.json"}
+def split_fourview_front(png_path, out_path=None):
+    """从四视图里裁出「正面全身」那一格，作为 Ref2VA 的人物参考图。
+
+    🔴 为什么必须裁（2026-12-07 固化）：四视图里有 4 个同一个人，直接喂 H3 多参考会让模型
+       在画面里复制出两个人；而且四视图首格是半身像、后三格是全身，配饰信息（帽子/围巾）
+       自相矛盾，会出现「同一支片子里一会儿戴帽一会儿不戴」。Ref2VA 的人物参考图必须是
+       **单张正面全身照**。
+
+    四视图布局固定：半身像 | 正面全身 | 侧面 | 背面（等宽四栏、近白底）。
+    做法：按「非白像素列分布」找 4 个连通区间，取第 2 格，上下按非白裁到人物边界，
+    再补白到 9:16（720x1280）——补白不改变人物比例，H3 认得白底参考图。
+
+    返回 (单张png路径, 是否成功)。裁不出 4 格时返回 (原图路径, False)，调用方决定是否告警。
+    """
+    try:
+        from PIL import Image
+        import numpy as np
+    except Exception:
+        return png_path, False
+    try:
+        im = Image.open(png_path).convert("RGB")
+        w, h = im.size
+        a = np.asarray(im).astype(int)
+        colsum = (a.sum(2) < 720).sum(0)          # 非白像素的列分布
+        thresh = max(3, colsum.max() * 0.02)
+        on = colsum > thresh
+        spans, s0 = [], None
+        for x, v in enumerate(on):
+            if v and s0 is None:
+                s0 = x
+            elif not v and s0 is not None:
+                if x - s0 > w * 0.03:
+                    spans.append((s0, x))
+                s0 = None
+        if s0 is not None:
+            spans.append((s0, w))
+        if len(spans) < 3:                        # 不是四视图（或已经是单张）→ 原样返回
+            return png_path, False
+        x0, x1 = spans[1]                         # 第 2 格 = 正面全身
+        sub = im.crop((x0, 0, x1, h))
+        b = np.asarray(sub).astype(int)
+        rows = np.where((b.sum(2) < 720).sum(1) > 2)[0]
+        if len(rows):
+            sub = sub.crop((0, max(0, rows.min() - 6), sub.size[0], min(h, rows.max() + 7)))
+        pw, ph = sub.size
+        tw = max(pw, int(round(ph * 9.0 / 16.0)))
+        canvas = Image.new("RGB", (tw, ph), (255, 255, 255))
+        canvas.paste(sub, ((tw - pw) // 2, 0))
+        canvas = canvas.resize((720, 1280), Image.LANCZOS)
+        out_path = out_path or (os.path.splitext(png_path)[0] + "_单.png")
+        canvas.save(out_path)
+        return out_path, True
+    except Exception:
+        return png_path, False
+
+
+_SONG_KEEP_TEMP = {"_vocal_spans.json", "_music_ref.json", "_assets.json",
+                   # 项目记忆与元信息：不是临时件，重渲/返修都要读，绝不清理（2026-12-07 修）
+                   "_fxai_memory.md", "_fxai_project.json"}
 
 
 def cleanup_song_tmp(song_dir):

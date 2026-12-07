@@ -317,19 +317,23 @@ def check_text(path, rel, errors, warns):
     except OSError as exc:
         warns.append("%s: 读取失败 %s" % (rel, exc))
         return
+    # assets/ 下是喂给模型的模板内容（提示词 / caption），不是技能说明文档：
+    # 文档措辞判据（叙述 / 否定 / 成句）不适用；本机绝对路径判据仍查。
+    is_asset = rel.replace("\\", "/").startswith("assets/")
     for lineno, line in enumerate(lines, 1):
         if any(mark in line for mark in ALLOW_MARKS):
             continue
-        if not line_exempt(line):
+        if not is_asset and not line_exempt(line):
             for word in NARRATIVE:
                 if word in line:
                     errors.append("%s:%d: 过程叙述「%s」" % (rel, lineno, word))
-        for word in NEGATION:
-            if word in line:
-                warns.append("%s:%d: 否定式「%s」" % (rel, lineno, word))
-        for word in DEMO_MARK:
-            if word in line:
-                errors.append("%s:%d: 成句示范「%s」（改判据，见 02 册总则）" % (rel, lineno, word))
+        if not is_asset:
+            for word in NEGATION:
+                if word in line:
+                    warns.append("%s:%d: 否定式「%s」" % (rel, lineno, word))
+            for word in DEMO_MARK:
+                if word in line:
+                    errors.append("%s:%d: 成句示范「%s」（改判据，见 02 册总则）" % (rel, lineno, word))
         for m in ABS_PATH_RE.finditer(line):
             hit = m.group(0).rstrip(".,:;")
             low = hit.lower()

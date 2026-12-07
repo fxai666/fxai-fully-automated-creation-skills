@@ -31,6 +31,10 @@ import sys
 
 _HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
+_COMMON = str(_HERE.parent / "fxai-common")
+if _COMMON not in sys.path:
+    sys.path.insert(0, _COMMON)
+import bilingual_guard as _bi   # noqa: E402  多语种封面双显示门禁（唯一判定源）
 import video_size as VS         # noqa: E402
 import cover_layout as CL       # noqa: E402
 
@@ -96,7 +100,9 @@ def gen_texts(cfg):
         badge=_short(t.get("badge") or cfg.get("kicker", "")),
         sub=_short(t.get("sub") or cfg.get("subtitle", "")),
         footer=_short(t.get("footer") or cfg.get("footer", "")),
-        en=(t.get("en") or cfg.get("title_en", "")).strip(),
+        foreign=(t.get("foreign") or cfg.get("title_foreign")
+                 or t.get("en") or cfg.get("title_en")
+                 or cfg.get("_foreign_title") or "").strip(),
     )
 
 
@@ -194,8 +200,15 @@ def text_block(cfg, style, side, w, h):
         raise SystemExit("未知版式 %s（可选 %s）" % (style, ", ".join(LAYOUTS)))
     t = gen_texts(cfg)
     if "fn" in lay:
-        return lay["fn"](t, side, w, h)
-    return _generic_texts(t, side, w, h, lay["hint"])
+        lines = lay["fn"](t, side, w, h)
+    else:
+        lines = _generic_texts(t, side, w, h, lay["hint"])
+    # ★ 多语种封面铁律：中文主标 + 该语种原名必须同框出现；文案进引号逐字生成。
+    if t["foreign"]:
+        lines.append('主标正下方另起一行，用白色小字逐字写"%s"（该语种原名），'
+                     '与中文主标同时清晰呈现，两行都不得省略；'
+                     % t["foreign"][:40])
+    return lines
 
 
 # ---- 六段骨架 --------------------------------------------------------------
@@ -243,7 +256,7 @@ def build_prompt(cfg, size_key, side="right", no_text=False, role=None):
 
 
 def prompt_tag(prompt, title, kind="cover", size_key=""):
-    """🔴 tag 必须带提示词+尺寸指纹：同文案不同尺寸不能共用缓存。
+    """🔴 tag 必须带提示词+尺寸指纹：同文案不同尺寸不得共用缓存。
 
     实测坑：横版封面（1536×864）与片头卡（1280×768）提示词相同，
     只按提示词做 tag 会复用横版缓存图，落盘尺寸不符。
@@ -254,15 +267,16 @@ def prompt_tag(prompt, title, kind="cover", size_key=""):
     return "%s_%s_%s" % (title, kind, fp)
 
 
-def qc_prompt(text, has_role=False, need_text=True, role=None):
+def qc_prompt(text, has_role=False, need_text=True, role=None, bilingual=False):
     """过 `qc.py` 的提示词门。返回 (verdict, 失败项, 摘要)。
 
     role = 逗号分隔的参考图相对路径；按张数硬校验 <imageN> 绑定与多人禁剪影。
+    bilingual=True 时按多语种封面口径查「中文 + 外语」两条文案。
     """
     import qc
     n_refs = len([x for x in str(role or "").split(",") if x.strip()]) or None
     r = qc.check_prompt(text, has_role=has_role, need_text=need_text,
-                        role_count=n_refs)
+                        role_count=n_refs, bilingual=bilingual)
     fails = [c["item"] + "：" + c["expect"] for c in r["checks"]
              if not c["ok"] and c["level"] == "fail"]
     return r["verdict"], fails, r["summary"]
@@ -280,6 +294,8 @@ def main() -> int:
     a = ap.parse_args()
 
     cfg = json.loads((pathlib.Path(a.project) / "封面.json").read_text(encoding="utf-8"))
+    foreign = _bi.check_cover(a.project, cfg)   # 多语种歌：中文标题 + 外语标题缺一即拦
+    cfg["_foreign_title"] = foreign or ""
     if a.size == "video_head":
         (vw, vh), source = VS.resolve(video=a.video or None, size_text=a.video_size or None,
                                       cfg=cfg, default=GEN_PIXELS["video_head"])
@@ -298,7 +314,8 @@ def main() -> int:
     prompt = build_prompt(cfg, a.size, side=side, no_text=a.no_text, role=a.role or None)
     print(prompt)
     verdict, fails, summary = qc_prompt(prompt, has_role=bool(a.role),
-                                        need_text=not a.no_text, role=a.role)
+                                        need_text=not a.no_text, role=a.role,
+                                        bilingual=bool(foreign))
     print("\n--- 提示词质检：%s（%s）---" % (verdict, summary), file=sys.stderr)
     for f in fails:
         print("  FAIL " + f, file=sys.stderr)

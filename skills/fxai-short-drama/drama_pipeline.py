@@ -10,6 +10,7 @@ if _VC_ROOT not in _sys.path:
     _sys.path.insert(0, _VC_ROOT)
 import video_encode as _venc
 import relay_plan as _relay      # 场景续接自动判定（fxai-common）
+import rework as _rework         # 指定场景序号校验 / 三种跑法判定（fxai-common）
 import subtitle_style as _sub_style   # ASS 字号/样式唯一真相源（横 38 / 竖屏短边<960→32、≥960→48）
 # <<< 交付码率统一出口 <<<
 import json
@@ -105,7 +106,7 @@ def episode_seconds(shots):
 # ------------------------- 段内多镜：碎镜合并硬门禁 -------------------------
 # 2026-12-01 用户定：相邻两镜合计 ≤10s，且同场景 → 必须合并成一个生成段、用段内切镜
 # （`[Shot 2] At MM:SS.mmm, the camera cuts to …`）完成，不许拆成两个 3s/4s 的碎镜。
-# 规则原文见 fxai-h3-video-prompt/references/03-中文对白镜头.md §5.7.1。
+# 规则原文见 fxai-h3-video-prompt/references/03-对白镜头.md §5.7.1。
 SEGMENT_MAX_SECONDS = 10           # H3 单段上限
 FRAGMENT_SECONDS = 4               # ≤4s 视为碎镜（单独成段一律算违规）
 
@@ -127,17 +128,25 @@ def _shot_scene_key(s):
 
 
 def audit_segment_merge(shots, max_seconds=SEGMENT_MAX_SECONDS, fragment=FRAGMENT_SECONDS):
-    """校验「碎镜必须合并」：返回违规说明列表（空 = 通过）。
+    """校验「碎镜必须合并 + 单段不超上限」：返回违规说明列表（空 = 通过）。
 
-    两条判据（任一命中即违规）：
-      ① 单镜时长 ≤ fragment（4s）——3s/4s 的碎镜不允许单独成段；
-      ② 相邻两镜**同场景**且时长合计 ≤ max_seconds（10s）——本可以合并成一段段内切镜。
+    三条判据（任一命中即违规）：
+      ① 单镜时长 > max_seconds（默认 10s，H3 单段硬上限）——超长段会 CUDA OOM / VRAM grow failed，
+         必须拆成多个 ≤max_seconds 的段（台词按语义分配、时码段内重映射，不删一字）；
+      ② 单镜时长 ≤ fragment（4s）——3s/4s 的碎镜不允许单独成段；
+      ③ 相邻两镜**同场景**且时长合计 ≤ max_seconds（10s）——本可以合并成一段段内切镜。
     换场景 / 换人物组合不判违规（那是两场戏，本来就该分两段）。
+    max_seconds 可在调用处覆盖（改默认值），本仓库默认 10s。
     """
     bad = []
     n = len(shots)
     for i, s in enumerate(shots):
         d = int(s.get("duration") or 0)
+        if d > max_seconds:
+            bad.append(
+                "第%d镜时长 %ds，超过单段上限 %ds（H3 硬上限，超时会 CUDA OOM）——"
+                "必须拆成多个 ≤%ds 的段（台词按语义分配、时码段内重映射，不删一字）"
+                % (i + 1, d, max_seconds, max_seconds))
         if d <= fragment:
             bad.append(
                 "第%d镜只有 %ds（≤%ds 碎镜）——必须与相邻同场景镜合并成一个生成段，"
@@ -153,7 +162,7 @@ def audit_segment_merge(shots, max_seconds=SEGMENT_MAX_SECONDS, fragment=FRAGMEN
             continue          # 换场景，本来就该分两段
         bad.append(
             "第%d、%d镜同场景（%s）且合计 %ds ≤%ds——必须合并成一个生成段、段内切镜，"
-            "不许拆成两个 %ds/%ds 的碎镜（规则见 03-中文对白镜头.md §5.7.1）"
+            "不许拆成两个 %ds/%ds 的碎镜（规则见 03-对白镜头.md §5.7.1）"
             % (i + 1, i + 2, ka.split("/")[-1], da + db, max_seconds, da, db))
     return bad
 
@@ -373,28 +382,47 @@ def audit_shot_speech(shots, rate=None, breath=None):
 
 
 # ------------------------- 字幕策略 -------------------------
-NEGATIVE_CONSTRAINTS_BLOCK = (
-    "\n\nnegative_constraints:\n"
-    "- 画面上不要出现叠加的字幕条、对白字幕，也不要出现乱码文字或扭曲不清的字形。"  # std:allow
-)
+# 🔴 2026-12-04 用户定：`negative_constraints` 段格式从本技能**彻底删除**。
+# 原因：H3 没有这个字段，那段只是被当成普通文字塞在六段之后、权重最低，压不住字幕。
+# 今后所有负向内容（禁字幕 / 乱码字 / 宠物版禁人类）**一律并进摘要末句**（指令区）。
 
-# ---------- 全动物阵容（宠物/卡通版）专属约束：画面里只出现动物 ----------
-# 用在本管线 no_humans=True（宠物/动物版短剧）时，追加到每条镜头提示词末尾。
-# 作用：把真人/人群排除在动物短剧画面之外。
-NO_HUMANS_BLOCK = (
-    "\n\nnegative_constraints:\n"
-    "- 本片角色全部是拟人化动物（橘猫、德国牧羊犬、仓鼠等），画面里不要出现人类、真人、人物剪影或人群。"  # std:allow
+# ---------- 摘要段末尾禁字幕句（唯一抑制点，含对白字幕 + 乱码字） ----------
+# 🔴 2026-12-04 用户定（二次收敛）：句子里「字幕条」只出现一次——
+#   旧口径「不需要生成字幕和字幕条，画面上不要出现叠加的字幕条、对白字幕」把字幕条
+#   说了两遍（前半句生成层、后半句叠加层），语义重复、白占 token。
+#   合并成「生成和叠加」并列一次带过，三个对象（字幕 / 字幕条 / 对白字幕）列一遍，
+#   再接乱码字形。一句话两件事：不要字幕类、不要乱码字形。
+# 范围严格止于「字幕 + 乱码字形」，不扩写成「任何文字」——招牌/店招/纸张文字是剧情道具。
+SUMMARY_NO_SUBTITLE_LINE = (
+    "此场景不需要生成和叠加字幕、字幕条和对白字幕，"
+    "不要出现乱码文字或扭曲不清的字形。"
+)  # std:allow
+# 旧版句子（遇到就地升级，老提示词/老导出件也能补全）：按长度先长后短替换。
+_OLD_SUBTITLE_SENTS = (
+    # 2026-12-06 口语化：旧句「生成与叠加」→ 新句「生成和叠加」
+    "此场景不需要生成与叠加字幕、字幕条和对白字幕，"
+    "不要出现乱码文字或扭曲不清的字形。",
+    # 2026-12-04 一次扩写版：「字幕条」重复两次，已并入上面的合并句
+    "此场景不需要生成字幕和字幕条，画面上不要出现叠加的字幕条、对白字幕，"
+    "也不要出现乱码文字或扭曲不清的字形。",
+    # 2026-11-30 初版短句
+    "此场景不需要生成字幕和字幕条。",
 )
-
-# ---------- 摘要段末尾禁字幕短句 ----------
-SUMMARY_NO_SUBTITLE_LINE = "此场景不需要生成字幕和字幕条。"  # std:allow（2026-12-01 去「文字」：只点名字幕/字幕条两类）
 _SUMMARY_NO_SUBTITLE_RE = re.compile(
     "此场景不需要生成|此画面不需要生成|不要生成字幕|不要出现字幕|不要添加字幕|不生成字幕")
 _SUMMARY_HEAD_RE = re.compile(r"^[ \t]*(?:摘要|summary)[ \t]*[:：]?[ \t]*$", re.M)
 
+# ---------- 全动物阵容（宠物/卡通版）：同样并进摘要末句 ----------
+# 用在 no_humans=True（宠物/动物版短剧）：把真人/人群排除在动物短剧画面之外。
+SUMMARY_NO_HUMANS_LINE = (
+    "本片角色全部是拟人化动物，画面里只有拟人化动物角色，"
+    "不要出现人类、真人、人物剪影或人群。"
+)  # std:allow
 
-def ensure_summary_no_subtitle(prompt):
-    if not prompt or _SUMMARY_NO_SUBTITLE_RE.search(prompt):
+
+def ensure_summary_tail(prompt, sentence):
+    """把一句约束接在「摘要」段正文末尾（幂等）。不另起段、不加任何段标题。"""
+    if not prompt or not sentence or sentence in prompt:
         return prompt
     m = _SUMMARY_HEAD_RE.search(prompt)
     if not m:
@@ -408,7 +436,24 @@ def ensure_summary_no_subtitle(prompt):
     core = body.strip()
     if not core:
         return prompt
-    return prompt[:m.end()] + lead + core + SUMMARY_NO_SUBTITLE_LINE + "\n" + rest
+    return prompt[:m.end()] + lead + core + sentence + "\n" + rest
+
+
+def ensure_summary_no_subtitle(prompt):
+    """把禁字幕句追加/升级到「摘要」段末尾（幂等）。"""
+    if not prompt:
+        return prompt
+    # 已是最新合并句：原样返回
+    if SUMMARY_NO_SUBTITLE_LINE in prompt:
+        return prompt
+    # 旧版句子：就地升级为合并句（老提示词/老导出件也能补全；先长后短，避免半截残留）
+    for _old in _OLD_SUBTITLE_SENTS:
+        if _old in prompt:
+            return prompt.replace(_old, SUMMARY_NO_SUBTITLE_LINE)
+    # 摘要里已有别的禁字幕表述（手写）：不重复注入
+    if _SUMMARY_NO_SUBTITLE_RE.search(prompt):
+        return prompt
+    return ensure_summary_tail(prompt, SUMMARY_NO_SUBTITLE_LINE)
 
 # 负面提示词候选值（模板暴露 negative 字段时注入；build_workflow 默认 None，不自动喂）。
 # 字幕类 + 乱码类通用；人类类只配 no_humans=True 的宠物版，真人出镜的项目传 None。
@@ -423,7 +468,7 @@ _NEG_FIELD_CANDIDATES = ["负面提示词", "反向提示词", "negative_prompt"
 
 
 def _inject_negative_prompt(wf, negative_prompt):
-    '把负面提示词写进视频生成节点（若模板暴露了对应字段）。返回是否成功注入。\n\n注意：双采版模板 1155 节点默认未暴露 negative 输入框，此时本函数不生效，\n抑制字幕主要依赖 NEGATIVE_CONSTRAINTS_BLOCK 写在提示词里（跨模板稳定）。\n'
+    '把负面提示词写进视频生成节点（若模板暴露了对应字段）。返回是否成功注入。\n\n注意：双采版模板 1155 节点默认未暴露 negative 输入框，此时本函数不生效。\n抑制字幕的主路径是**摘要末句**（ensure_summary_no_subtitle / SUMMARY_NO_SUBTITLE_LINE）；\n2026-12-04 起不追加 negative_constraints 段——H3 不识别该段格式，压不住字幕。\n'
 
 
 
@@ -1149,8 +1194,9 @@ def inject_trigger_words(prompt, words):
 
 
 def build_lines_data(shots, suppress_subtitles=True, no_humans=False, dynamic_action_check=True, world_constraint=None, auto_triggers=True, allow_audio=False,
-                     auto_relay=True, relay_flags=None):
-    '\nshots: list of dict\n    duration : int (秒)\n    prompt   : str (六段式提示词，无引用模式下不含 <Audio>)\n    images   : list[str] 相对 fxai/image/ 的路径，逗号分隔拼进第3元素\n返回 JSON 字符串\n\nsuppress_subtitles: 默认 True。在每条提示词末尾追加 negative_constraints 段，\n    把画面字幕/文字排除在生成之外（字幕统一后期烧录）。\nno_humans: 宠物/动物版短剧用 True。在每条提示词末尾追加 NO_HUMANS_BLOCK，\n    画面只保留拟人化动物角色，人类/真人/人群全部排除。\ndynamic_action_check: 默认 True。轻量校验每条镜头的「摘要/详细描述」是否含动态动词\n    （走/跑/敲/搭/烤/追/扔/拍手/蹦跳…）。H3 不会自动给背景动物编动作，缺动态描述时\n    背景动物会像贴图静止——此检查在组装阶段就提醒补上（见 SKILL.md 三之二）。\nauto_relay: 默认 True。相邻两镜**同一场景**→ 前一段自动勾「场景续接」（第 4 项 True），\n    下一段拿上一段末帧做第 0 帧硬锚定，站位不跳；换场景自动断开（K 帧钉整帧，换场景续接会把旧场景带进来）。\n    场景标识取 shot 的「场景/场景图/scene」字段，没有则取 images 最后一张（约定人物在前、场景在后）。\nrelay_flags: 逐镜显式覆盖（True/False/None），None = 按 auto_relay 推断；\n    也可在 shot 里写 relay / 场景续接 / 续接 单镜覆盖。最后一段恒不续。\n'
+                     auto_relay=True, relay_flags=None,
+                     relay_run_limit=_relay.RELAY_RUN_LIMIT, relay_max_run=None):
+    '\nshots: list of dict\n    duration : int (秒)\n    prompt   : str (六段式提示词，无引用模式下不含 <Audio>)\n    images   : list[str] 相对 fxai/image/ 的路径，逗号分隔拼进第3元素\n返回 JSON 字符串\n\nsuppress_subtitles: 默认 True。把禁字幕句追加到每条「摘要」段末尾（唯一注入点），\n    内容含：不需要生成和叠加字幕/字幕条/对白字幕 + 不出现乱码文字或扭曲字形。\n    🔴 2026-12-04 二次收敛：「字幕条」在句中只出现一次，不再写「生成…字幕条，\n    画面上不要出现叠加的字幕条」那种两处重复。\n    ⚠️ 2026-12-04 起不追加 negative_constraints 段——H3 不识别该段格式，\n    只是当普通文字塞在末尾，压不住字幕；并入摘要（指令区）才管用。\nno_humans: 宠物/动物版短剧用 True。把「只有拟人化动物、不要出现人类/真人/人群」\n    接在每条「摘要」段末尾（与禁字幕句同一位置），不开 negative_constraints 段。\ndynamic_action_check: 默认 True。轻量校验每条镜头的「摘要/详细描述」是否含动态动词\n    （走/跑/敲/搭/烤/追/扔/拍手/蹦跳…）。H3 不会自动给背景动物编动作，缺动态描述时\n    背景动物会像贴图静止——此检查在组装阶段就提醒补上（见 SKILL.md 三之二）。\nauto_relay: 默认 True。自动续接需同时过三道门（2026-12-05 用户定）：\n    ① 相邻两镜同一场景；② 人物绑定序列不变（没人进/出、Subject 位没换位）；\n    ③ 连续续接次数 < relay_run_limit（默认 4，即最多 3 次）。\n    任一不满足→前一段自动断（第 4 项 False）。场景标识取 shot 的「场景/场景图/scene」\n    字段，没有则取 images 最后一张；人物绑定序列 = images 去掉最后一张场景图后的有序元组。\nrelay_flags: 逐镜显式覆盖（True/False/None），None = 按自动规则推断；\n    也可在 shot 里写 relay / 场景续接 / 续接 单镜覆盖。显式优先，最后一段恒不续。\nrelay_run_limit: 连续续接次数上限（开区间），默认 4——第 4 次不再勾，提示回分镜层切机位/换场景。\nrelay_max_run: 旧名兼容（=limit-1），传了就覆盖 relay_run_limit。\n'
 
 
 
@@ -1172,6 +1218,7 @@ def build_lines_data(shots, suppress_subtitles=True, no_humans=False, dynamic_ac
 
     rows = []
     _keys = []          # 每镜的场景标识（判「同场景」用）
+    _subj = []          # 每镜的人物绑定序列（判「人物进出 / Subject 位换人」用）
     _explicit = []      # 每镜的显式续接开关（shot 里写了 relay/场景续接 才非 None）
     for s in shots:
         dur = int(s["duration"])
@@ -1185,7 +1232,7 @@ def build_lines_data(shots, suppress_subtitles=True, no_humans=False, dynamic_ac
         if _re.search(r"(内心|独白|\bOS\b)", prompt) and "<d>" in prompt:
             print("⚠️ 提示词疑似把「内心独白/OS」写进了 <d> 对白标签，会被念出声。请改成动作/表情描写（见 SKILL.md 第三章）。")
         # 轻量校验：宠物/动物版若提示词里出现「会画出真人」的正面表述，提醒确认（不阻断）。
-        # 我们自己追加的 NO_HUMANS_BLOCK 是口语否定句（「画面里不要出现人类」），属正确写法，  # std:allow
+        # 我们自己注入的禁人类句是口语否定句（「画面里不要出现人类」），属正确写法，  # std:allow
         # 校验时按否定语境（不要/无/没有/禁用/规避/不含/空无/绝对/任何 紧邻人类词前）排除，只抓正面表述。  # std:allow
         if no_humans:
             _human_re = _re.compile(r"(人类|真人|人物|人群|路人|人类角色|男人|女人|人员)")
@@ -1201,7 +1248,7 @@ def build_lines_data(shots, suppress_subtitles=True, no_humans=False, dynamic_ac
             _dyn_verbs = ("走|跑|动|敲|端|搭|烤|追|扔|拍|蹦|跳|晒|野|散|收|游|玩|聊|笑|闹|"
                           "挪|转|挥|举|坐|趴|扑|窜|聚|围|忙|喝|吃|睡|望|指|摆|晃|爬|"
                           "交头接耳|追逐|打闹|加油|欢呼|打盹|溜达|闲逛|嬉戏|"
-                          # 英文提示词分支（见 fxai-h3-video-prompt/references/03-中文对白镜头.md 5.9）
+                          # 英文提示词分支（见 fxai-h3-video-prompt/references/03-对白镜头.md 5.9）
                           r"\b(walk|walks|walking|run|runs|running|step|steps|stepping|move|moves|moving|"
                           r"turn|turns|turning|raise|raises|raising|lift|lifts|lifting|swing|swings|"
                           r"reach|reaches|reaching|point|points|pointing|lean|leans|leaning|"
@@ -1223,24 +1270,81 @@ def build_lines_data(shots, suppress_subtitles=True, no_humans=False, dynamic_ac
             if _tw:
                 prompt = inject_trigger_words(prompt, _tw)
         if suppress_subtitles:
+            # 2026-12-04：禁字幕只走「摘要末句」一个注入点。
+            # H3 不识别 negative_constraints 段格式，该段已从技能彻底删除。
             prompt = ensure_summary_no_subtitle(prompt)
-            prompt = prompt + NEGATIVE_CONSTRAINTS_BLOCK
         if no_humans:
-            prompt = prompt + NO_HUMANS_BLOCK
+            # 宠物版禁人类同样并进摘要末句（不开 negative_constraints 段）
+            prompt = ensure_summary_tail(prompt, SUMMARY_NO_HUMANS_LINE)
         if world_constraint:
             prompt = prompt + "\n\nworld_setting:\n" + world_constraint
         rows.append([dur, prompt, ",".join(imgs)])
         _keys.append(_relay.scene_key(s))
+        _subj.append(_relay.subject_key(s))
         _explicit.append(_relay.explicit_flag(s))
-    # 场景续接：相邻两镜同一场景 → 前一段自动勾「续接下一段」；换场景自动断开。
+    # 场景续接智能判定（2026-12-05）：同场景 + 人物绑定不变 + 未超连续上限 → 勾续接。
     # 勾在接缝的前一段（保存节点写 <段号+1>.pt，下一段拿它做第 0 帧硬锚定）。
-    _relay.apply(rows, _keys,
-                 explicit=(relay_flags if relay_flags is not None else _explicit),
-                 auto=auto_relay)
+    _limit = (int(relay_max_run) + 1) if relay_max_run is not None else int(relay_run_limit)
+    _flags, _reasons = _relay.plan_ex(
+        _keys,
+        explicit=(relay_flags if relay_flags is not None else _explicit),
+        auto=auto_relay, subjects=_subj, relay_run_limit=_limit)
+    _relay.apply(rows, _keys, explicit=_flags, auto=False)
+    _smart_breaks = []
+    for _i, _why in enumerate(_reasons):
+        if _why == "subject_change":
+            _smart_breaks.append("段%d→段%d 人物进/出或 Subject 位变化" % (_i + 1, _i + 2))
+        elif _why == "run_limit":
+            _smart_breaks.append("段%d→段%d 同一场景连续续接已达 %d 次（上限<%d>），强制切镜"
+                                 % (_i + 1, _i + 2, _limit - 1, _limit))
+    if _smart_breaks:
+        print("[续接智能判定] 自动断开 %d 处：\n  %s\n  回分镜层给这些镜写换机位/景别切换或另起场景；"
+              "真要一镜到底就在 shot 里显式 relay: true。"
+              % (len(_smart_breaks), "\n  ".join(_smart_breaks)))
+
+    # 🔴 续接主体串位检查（2026-12-05 用户定）：勾了续接的相邻镜，下一段拿上段末帧做
+    # 第 0 帧硬锚定；若同一 Subject 位置在两段绑了不同参考图，末帧的人会被钉到下段别人的
+    # 身上 → 成片人物串位（EP06 段5-20 实测 18 处）。 detections here → warn loudly.
+    # 只比对两段都出现的 Subject 位置（离场角色跳过）；场景位末帧整帧钉属预期，不比。
+    try:
+        _flags = [r[3] if len(r) > 3 else False for r in rows]
+        _warn = []
+        for _i in range(len(rows) - 1):
+            if not _flags[_i]:
+                continue
+            _a = str(rows[_i][2]).split(",") if len(rows[_i]) > 2 else []
+            _b = str(rows[_i + 1][2]).split(",") if len(rows[_i + 1]) > 2 else []
+            for _pos in range(min(len(_a), len(_b))):
+                _pa, _pb = _a[_pos], _b[_pos]
+                if _pa and _pb and _pa != _pb:
+                    _warn.append("段%d→段%d Subject%d: %s→%s"
+                                 % (_i + 1, _i + 2, _pos + 1, _pa, _pb))
+        if _warn:
+            print("⚠️ [续接主体串位] %d 处：勾了场景续接的相邻镜，同一 Subject 位绑了不同参考图，"
+                  "末帧会把上段的人钉到下段别人身上。应从根上修：①正反打/换机位/景别跨档/时间跳"
+                  "的镜显式 relay=False 断开续接；②真正要续的镜统一角色 Subject 编号。\n  %s"
+                  % (len(_warn), "\n  ".join(_warn)))
+    except Exception:
+        pass  # 检查失败不影响主流程
     return json.dumps(rows, ensure_ascii=False)
 
 
 # ------------------------- 工作流组装 -------------------------
+
+
+def _assert_scene_wiring(wf):
+    """把「实际场景索引必须回灌保存与续接段序号」做成提交前硬门。
+
+    只写文档挡不住连错线：这里对 API 模板逐键检查，缺一条就拒绝提交。
+    """
+    checks = (
+        ("1126.指定场景索引列表", wf.get("1126", {}).get("inputs", {}).get("指定场景索引列表"), ["993", 11]),
+        ("1160.视频序号", wf.get("1160", {}).get("inputs", {}).get("视频序号"), ["1126", 6]),
+        ("1155.续接段序号", wf.get("1155", {}).get("inputs", {}).get("续接段序号"), ["1126", 6]),
+    )
+    bad = [name for name, got, want in checks if got != want]
+    if bad:
+        raise RuntimeError("指定场景映射链路不完整：%s。请先在根目录工作流接好再提交。" % "、".join(bad))
 
 
 def build_workflow(shots,
@@ -1250,20 +1354,24 @@ def build_workflow(shots,
                    save_dir="sucai",
                    start_index=0, end_index=-1,
                    single_shot=None,
+                   scene_indices=None,
                    segment_duration=None,
                    suppress_subtitles=True,
                    no_humans=False,
                    dynamic_action_check=True,
                    auto_triggers=True,
+                   relay_run_limit=_relay.RELAY_RUN_LIMIT,
+                   relay_max_run=None,
                    h3_format_gate=True,
                    segment_merge_gate=True,
                    shot_number_gate=True,
+                   narrative_gate=True,
                    negative_prompt=None,
                    world_constraint=None,
                    min_episode_seconds=None,
                    export_six_prompt=True,
                    ep_dir=None):
-    '组装短剧生成工作流。\n\nsingle_shot: 只重生成某一个镜头（用户口语"第N个镜头"，1-based）。\n    例如 single_shot=1 表示只重第1个镜头，内部自动设为 开始索引=结束索引=0（0-based）。\n    🔴 产物即整集（2026-12-03 更正）：merger 按**保存目录**把全部段重新合并，单镜渲完后返回的 merged\n    是**整集**（含新镜），直接用 rework_shot 覆盖母版即可，**不需要**本地拼接（详见 06 册「单镜头重生成」）。\n    若 start_index/end_index 已显式指定则 single_shot 被忽略。\n'
+    '组装短剧生成工作流。\n\nsingle_shot: 只重生成某一个镜头（用户口语"第N个镜头"，1-based）。\n    例如 single_shot=1 表示只重第1个镜头，内部自动设为 开始索引=结束索引=0（0-based）。\n    🔴 产物即整集（2026-12-03 更正）：merger 按**保存目录**把全部段重新合并，单镜渲完后返回的 merged\n    是**整集**（含新镜），直接用 rework_shot 覆盖母版即可，**不需要**本地拼接（详见 06 册「单镜头重生成」）。\n    若 start_index/end_index 已显式指定则 single_shot 被忽略。\n\nscene_indices: 指定生成某几场（1-based，逗号分隔字符串或整数列表，如 "6,2,9" 或 [6,2,9]）。\n    填写后按写明的场景逐个生成，开始索引/结束索引与 single_shot 不参与。\n'
 
 
 
@@ -1314,7 +1422,7 @@ def build_workflow(shots,
     # 🔴 碎镜合并硬门禁（2026-12-01 用户定，不可绕过）：
     #   单镜 ≤4s 算碎镜；相邻两镜同场景且合计 ≤10s 也必须合并。
     #   合并方式不是「把两句台词塞进一个 [Shot 1]」，而是段内切镜：
-    #   `[Shot 2] At MM:SS.mmm, the camera cuts to …`（03-中文对白镜头.md §5.7.1）。
+    #   `[Shot 2] At MM:SS.mmm, the camera cuts to …`（03-对白镜头.md §5.7.1）。
     if segment_merge_gate:
         check_segment_merge(shots)
         print("[碎镜门禁] ✅ 无 3-4s 碎镜、无「同场景合计 ≤10s」的未合并相邻镜")
@@ -1365,6 +1473,30 @@ def build_workflow(shots,
                 "改完再提交渲染。"
                 % (len(_fmt_bad), "\n  ".join(_fmt_bad)))
 
+    # 🔴 叙事连贯性整集门禁（2026-12-07 用户定，硬）：单镜全绿不等于接起来对。
+    #   相邻同场景断续接须写 relay_reason / 道具跨镜状态连续 / 台词因果角色不串位。
+    #   单镜返修（single_shot/scene_indices 非空）与显式 narrative_gate=False 时跳过——
+    #   返修只改一镜，不该被整集历史欠账挡住。
+    if narrative_gate and single_shot is None and scene_indices is None:
+        try:
+            import narrative_gate as _ng
+        except Exception as e:
+            raise RuntimeError(
+                "叙事连贯性门禁加载失败（%s）——门禁是硬性提交前置，加载不了不许提交渲染。"
+                % str(e)[:120])
+        _ng_bad = _ng.audit_episode(
+            shots, ep_dir or os.getcwd(),
+            # 项目可覆盖角色功能锚点（谁栽赃/谁举报/谁举证），不覆盖则用全剧默认值
+            role_functions=None, cast_map=None)
+        for msg in _ng_bad:
+            print("[叙事连贯性] ✗ %s" % msg)
+        if _ng_bad:
+            raise ValueError(
+                "有 %d 处叙事/场景不连贯，拒绝提交渲染：\n  %s\n"
+                "逐条修好后重跑：续接断开写 relay_reason，道具状态补交代，角色串位改回功能锚定。"
+                % (len(_ng_bad), "\n  ".join(_ng_bad)))
+        print("[叙事连贯性] ✅ 无无据续接断裂 / 道具状态突变 / 角色功能串位")
+
     require_comfyui()
     wf = json.load(open(workflow_path or DEFAULT_WORKFLOW, encoding="utf-8"))
 
@@ -1374,13 +1506,20 @@ def build_workflow(shots,
         start_index = idx
         end_index = idx
 
+    # 指定生成某几场：先校验 1 基场景号，再检查模板映射链路，任一不过拒绝提交。
+    if scene_indices is not None:
+        nums = _rework.validate_scene_indices(scene_indices, total=len(shots))
+        _assert_scene_wiring(wf)
+        wf["993"]["inputs"]["指定场景序号"] = ",".join(map(str, nums))
+
     # 1) 多场景数据（suppress_subtitles 在每条提示词末尾追加「画面字幕排除」约束；
     # no_humans 在宠物/动物版时追加"画面不得出现人类"约束；
     # auto_triggers 给打斗镜自动挂触发词（camera motion / prfight1…）到「详细描述」第一行）
     wf["1130"]["inputs"]["lines_data"] = build_lines_data(
         shots, suppress_subtitles=suppress_subtitles, no_humans=no_humans,
         dynamic_action_check=dynamic_action_check, world_constraint=world_constraint,
-        auto_triggers=auto_triggers,
+        auto_triggers=auto_triggers, relay_run_limit=relay_run_limit,
+        relay_max_run=relay_max_run,
         allow_audio=str(audio_mode or "系统生成") != "系统生成")
 
     # 2) 生成控制器：尺寸/帧率 + 结束索引=-1（核心）
@@ -1408,12 +1547,12 @@ def build_workflow(shots,
     if audio_mode:
         wf["1155"]["inputs"]["音频模式"] = audio_mode
 
-    # 4) 负面提示词：尽力注入到视频生成节点（模板暴露负面字段才生效；否则靠提示词内嵌抑制）
+    # 4) 负面提示词：尽力注入到视频生成节点（模板暴露负面字段才生效；否则靠摘要末句抑制）
     if negative_prompt:
         ok = _inject_negative_prompt(wf, negative_prompt)
         if not ok:
-            print("⚠️ 当前工作流 1155 节点未暴露负面提示词字段，已退回用提示词内嵌的"
-                  "「负面约束段」(negative_constraints) 抑制字幕。如需原生负面提示词，请在工作流里手动加一个负面输入框。")
+            print("⚠️ 当前工作流 1155 节点未暴露负面提示词字段，已退回用「摘要末句」抑制字幕。"
+                  "如需原生负面提示词，请在工作流里手动加一个负面输入框。")
 
     # 5) 保存目录
     wf["1160"]["inputs"]["保存目录"] = save_dir
@@ -1511,6 +1650,99 @@ def submit_workflow(wf):
     return pid
 
 
+def _relay_http(path, payload=None, method="GET", timeout=30):
+    """调 ComfyUI 服务端 /fxai/scene-relay/* 接口；抽帧与 PT 落盘全在服务端，本地不碰磁盘。
+
+    单独一层是为了测试可 mock，且与 query_task_result_raw 的 HTTP 口径一致。
+    """
+    url = COMFY + path
+    if method == "POST":
+        data = json.dumps(payload or {}).encode("utf-8")
+        req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+    else:
+        req = urllib.request.Request(url)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8", "replace"))
+
+
+def ensure_relay_for_rework(shots, mode, seg, save_dir="sucai", force=False):
+    """返修提交前补续接接点（全程服务端接口）。
+
+    只在「指定场景(不连续)」模式触发：那段的上一段不在本次提交里生成，接点可能缺失。
+    连续区间 / 续跑 / 单镜 / 整片不触发——上一段在同一次提交里，接点由保存节点自然写入。
+
+    seg 是读端段号（0 起）。有接点且 seg 配对正确就跳过；否则从服务端上一段成片
+    `fxai/video/<save_dir>/<seg-1 补零3位>.mp4` 造接点。force=True 无条件重建。
+
+    返回 dict：action = not_applicable / no_prev / skipped / created / rebuilt。
+    """
+    seg = int(seg)
+    if mode != "指定场景(不连续)":
+        return {"action": "not_applicable", "seg": seg, "mode": mode}
+    if seg <= 0:
+        return {"action": "no_prev", "seg": seg, "mode": mode}
+
+    try:
+        st = _relay_http("/fxai/scene-relay/status?seg=%d" % seg)
+        meta = st.get("relay") or {}
+        exists = bool(st.get("exists")) and int(meta.get("seg") or -1) == seg
+        if exists and not force:
+            print("[凤希AI] 返修续接：第 %d 段接点已存在，跳过（要重建加 force）" % (seg + 1), flush=True)
+            return {"action": "skipped", "seg": seg, "relay": meta}
+        prev = "fxai/video/%s/%03d.mp4" % (str(save_dir).strip("/"), seg - 1)
+        res = _relay_http("/fxai/scene-relay/ensure",
+                          {"seg": seg, "video": prev, "force": bool(force)}, method="POST")
+        action = res.get("action") or ("rebuilt" if exists else "created")
+        print("[凤希AI] 返修续接：第 %d 段接点 %s（来自 %s）"
+              % (seg + 1, action, prev), flush=True)
+        return {"action": action, "seg": seg, "source": prev, "relay": res.get("relay")}
+    except Exception as e:
+        raise RuntimeError("返修续接接点自动补齐失败（服务端 /fxai/scene-relay）：%s: %s"
+                           % (type(e).__name__, e))
+
+
+def submit_rework(shots, *, scenes=None, start_index=None, end_index=-1,
+                  resume_from=None, single_shot=None, relay_force=False, **build_kw):
+    """统一提交入口：程序判跑法并走对应通道，调用方不用自己选。
+
+    scenes="6,2,9" → 不连续→指定场景通道；scenes="5,6,7" → 连成一段→连续通道；
+    start_index/end_index → 连续通道；resume_from → 从断点往后；single_shot → 单镜。
+    多个跑法参数同时给直接拒绝。返回 (pid, plan)。
+    """
+    picked = [name for name, v in (("scenes", scenes), ("start_index", start_index),
+                                   ("resume_from", resume_from), ("single_shot", single_shot))
+              if v is not None]
+    if len(picked) > 1:
+        raise ValueError("跑法参数互斥，只能给一个：%s" % "、".join(picked))
+
+    if single_shot is not None:
+        n = int(single_shot) - 1
+        plan = {"mode": "单镜头", "scenes": [], "scene_arg": "",
+                "start_index": n, "end_index": n, "one_submission": True}
+        kw = dict(build_kw, single_shot=single_shot)
+    else:
+        plan = _rework.plan_mode(scenes=scenes, start_index=start_index,
+                                 end_index=end_index, resume_from=resume_from)
+        if plan["mode"] == "指定场景(不连续)":
+            kw = dict(build_kw, scene_indices=plan["scenes"])
+        else:
+            kw = dict(build_kw, start_index=plan["start_index"], end_index=plan["end_index"])
+
+    detail = ("第%s场" % "、".join(map(str, plan["scenes"])) if plan["scenes"]
+              else "索引%d~%s" % (plan["start_index"], plan["end_index"]))
+    print("[提交门禁] 跑法=%s（%s），一次提交" % (plan["mode"], detail), flush=True)
+
+    # 🔴 返修续接自动补齐（只在指定场景不连续时）：这些场次的上一段不在本次提交里，
+    # 若该段需要续接而接点缺失，先让服务端从已有成片造 PT，再提交本场生成。
+    if plan["mode"] == "指定场景(不连续)":
+        save_dir = build_kw.get("save_dir", "sucai")
+        for s in plan["scenes"]:
+            seg = int(s) - 1                       # 1 基场景号 → 读端 0 起段号
+            ensure_relay_for_rework(shots, plan["mode"], seg, save_dir=save_dir, force=relay_force)
+
+    return submit_workflow(build_workflow(shots, **kw)), plan
+
+
 def query_task_result_raw(prompt_id, timeout=30):
     """单次查询 /fxai/tasks/result（fxai-toolkit 节点不写 /history，结果存服务器任务库）。"""
     url = COMFY + "/fxai/tasks/result"
@@ -1540,8 +1772,11 @@ def _find_merged(obj):
 WAIT_VERBOSE = False
 
 
-def wait_for_merged(prompt_id, timeout=5400, poll=20):
-    """等整集渲染+合并完成，返回 merged 路径（None=超时或失败）。
+def wait_for_merged(prompt_id, timeout=None, poll=20):
+    """等整集渲染+合并完成，返回 merged 路径（None=未拿到终态）。
+
+    🔴 timeout=None 或 0 = **无限等终态**（默认）；只有显式正数才限时（排障/测试用）。
+    终态没来就一直等，不因为挂钟时间到而把仍在渲染的任务判失败。
 
     优先走全局广播监听（技能 fxai-comfyui-watcher）：逐镜打印「第 N/M 个场景开始/已生成」，
     完成事件一到就返回；监听起不来或异常时回落到结果表轮询。
@@ -1573,7 +1808,7 @@ def wait_for_merged(prompt_id, timeout=5400, poll=20):
         except Exception as e:
             print("[短剧] 广播监听起不来，回落轮询：%r" % (e,), flush=True)
     t0 = time.time()
-    while time.time() - t0 < timeout:
+    while (timeout is None or timeout <= 0) or (time.time() - t0 < timeout):
         try:
             path = _find_merged(query_task_result_raw(prompt_id))
             if path:
@@ -1674,6 +1909,9 @@ def render_episode(project_root, ep, shots, **kw):
         f.write(pid)
     print("提交 prompt_id:", pid, "->", pid_file, flush=True)
     merged = wait_for_merged(pid)
+    if merged:
+        # 2026-12-04 固化：出片后第一时间走技能固定落盘入口，禁止只回写令牌不下载母版。
+        acceptance_raw(project_root, ep, pid=pid)
     _write_ep_manifest(project_root, ep, pid, merged)
     return pid, merged
 
@@ -1956,7 +2194,7 @@ def _pid_file_of(project_root, ep, for_write=False):
     return os.path.join(project_root, name)
 
 
-def acceptance_raw(project_root, ep, title_hint=None, min_seconds=None):
+def acceptance_raw(project_root, ep, title_hint=None, min_seconds=None, pid=None):
     """默认落盘（2026-12-01 用户定）：只下载合并裸片 + 验收 + 写 manifest，到此为止。
 
     🔴 不生成 SRT、不烧字幕、不叠封面、不做上线后期。产物是画面干净的**无字幕母版**，
@@ -1968,10 +2206,11 @@ def acceptance_raw(project_root, ep, title_hint=None, min_seconds=None):
 
     返回裸片绝对路径。
     """
-    pid_file = _pid_file_of(project_root, ep)
-    pid = open(pid_file, encoding="utf-8").read().strip()
-    if not pid:
-        raise RuntimeError(f"未读到 prompt_id：{pid_file}")
+    if pid is None:
+        pid_file = _pid_file_of(project_root, ep)
+        pid = open(pid_file, encoding="utf-8").read().strip()
+        if not pid:
+            raise RuntimeError(f"未读到 prompt_id：{pid_file}")
     print("[prompt_id]", pid)
 
     merged_url = fetch_merged_url(pid)
@@ -2073,7 +2312,7 @@ def sync_delivery_spec(project_root, ep, raw=None):
 
 
 def rework_shot(project_root, ep, shot_no, shots, *, width=704, height=1280,
-                audio_mode="系统生成", timeout=5400, min_seconds=None,
+                audio_mode="系统生成", timeout=None, min_seconds=None,
                 world_constraint=None, ep_dir=None, **build_kw):
     """单镜返修一站式（2026-12-03 用户定）：提交单镜 → 等整集合并 → 覆盖母版 → 写 manifest → 同步交付清单。
 
@@ -2103,10 +2342,10 @@ def rework_shot(project_root, ep, shot_no, shots, *, width=704, height=1280,
     pid_file = _pid_file_of(project_root, ep, for_write=True)
     with open(pid_file, "w", encoding="utf-8") as f:
         f.write(pid)
-    print("[返修] 镜%d 已提交 pid=%s -> %s" % (shot_no, pid, pid_file), flush=True)
+    print("[指定生成] 镜%d 已提交 pid=%s -> %s" % (shot_no, pid, pid_file), flush=True)
     merged = wait_for_merged(pid, timeout=timeout)
     if not merged:
-        raise RuntimeError("单镜返修等整集合并超时：pid=%s" % pid)
+        raise RuntimeError("单镜返修未拿到整集合并终态：pid=%s（不是超时——见台账 / 队列确认任务状态）" % pid)
     print("[返修] 整集合并完成 ->", merged, flush=True)
     raw = acceptance_raw(project_root, ep, min_seconds=min_seconds)
 
@@ -2117,6 +2356,64 @@ def rework_shot(project_root, ep, shot_no, shots, *, width=704, height=1280,
         "shots": sorted(set(list(hist.get("shots") or []) + [shot_no])),
         "pid": pid, "merged": merged,
         "method": "单镜返修：服务端按保存目录整体重合并，产物即整集，直接覆盖母版",
+        "updated": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    })
+    m["ep%d_rework" % ep] = hist
+    json.dump(m, open(mpath, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    sync_delivery_spec(project_root, ep, raw)
+    return raw
+
+
+def rework_scenes(project_root, ep, scenes, shots, *, width=704, height=1280,
+                  audio_mode="系统生成", timeout=None, min_seconds=None,
+                  world_constraint=None, ep_dir=None, relay_force=False, **build_kw):
+    """指定生成某几场的一站式收尾：一次提交 → 等整集 → 覆盖母版 → 写 manifest → 同步交付清单。
+
+    与 rework_shot 同一套收尾判据：母版被替换 + 本集交付清单规格同步，缺一不可。
+    scenes 是 1 基场景号（逗号串或列表），顺序按填写顺序生成。
+    """
+    import glob
+    ep_dir = ep_dir or resolve_episode_dir(project_root, ep)
+    nums = _rework.validate_scene_indices(scenes, total=len(shots))
+    # 返修续接自动补齐：只在「指定场景不连续」时；连成一段的场景号走连续通道，不补。
+    _ordered = sorted(nums)
+    if _ordered != list(range(_ordered[0], _ordered[-1] + 1)):
+        _save_dir = build_kw.get("save_dir", "sucai")
+        for _s in nums:
+            ensure_relay_for_rework(shots, "指定场景(不连续)", int(_s) - 1,
+                                    save_dir=_save_dir, force=relay_force)
+    if min_seconds is None:
+        old = sorted(glob.glob(os.path.join(ep_dir, "母版_*.mp4")))
+        if old:
+            try:
+                od, _ = verify_video(old[0])
+                min_seconds = max(30.0, od * 0.5)
+            except Exception:
+                min_seconds = 30.0
+        else:
+            min_seconds = 30.0
+    wf = build_workflow(shots, width=width, height=height, audio_mode=audio_mode,
+                        world_constraint=world_constraint, ep_dir=ep_dir,
+                        scene_indices=nums, single_shot=None, **build_kw)
+    pid = submit_workflow(wf)
+    pid_file = _pid_file_of(project_root, ep, for_write=True)
+    with open(pid_file, "w", encoding="utf-8") as f:
+        f.write(pid)
+    print("[指定生成] 第 %s 场已提交 pid=%s -> %s"
+          % ("、".join(map(str, nums)), pid, pid_file), flush=True)
+    merged = wait_for_merged(pid, timeout=timeout)
+    if not merged:
+        raise RuntimeError("指定生成未拿到整集合并终态：pid=%s" % pid)
+    print("[指定生成] 整集合并完成 ->", merged, flush=True)
+    raw = acceptance_raw(project_root, ep, min_seconds=min_seconds)
+
+    mpath = os.path.join(project_root, "scenes_manifest.json")
+    m = json.load(open(mpath, encoding="utf-8")) if os.path.exists(mpath) else {}
+    hist = m.get("ep%d_rework" % ep) or {}
+    hist.update({
+        "shots": nums,
+        "pid": pid, "merged": merged,
+        "method": "指定场景：一次提交多场，服务端按保存目录整体重合并，产物即整集",
         "updated": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     })
     m["ep%d_rework" % ep] = hist
@@ -2232,6 +2529,11 @@ if __name__ == "__main__":
                    help="只重生成某一个镜头（1-based 第N个镜头）。例如 --single-shot 1 = 只重第1个镜头"
                         "（内部设为 开始索引=结束索引=该镜头下标）。注意：双采版 merger 整体合并，"
                         "单镜头产物是『单镜头视频』，不会自动替换回完整成片，需再用 ffmpeg 拼回。")
+    p.add_argument("--scene", "--scenes", dest="scene_indices", default=None,
+                   help="指定生成某几场（1-based，逗号分隔），如 --scene 6,2,9。"
+                        "只跑写明的这几场，开始索引/结束索引与 --single-shot 不参与。")
+    p.add_argument("--start-index", type=int, default=0, help="连续生成起点（0-based）")
+    p.add_argument("--end-index", type=int, default=-1, help="连续生成终点（0-based，-1=全部）")
     args = p.parse_args()
 
     if args.burn:
@@ -2263,6 +2565,9 @@ if __name__ == "__main__":
             suppress_subtitles=not args.no_suppress_subtitles,
             negative_prompt=args.negative_prompt,
             single_shot=args.single_shot,
+            scene_indices=args.scene_indices,
+            start_index=args.start_index,
+            end_index=args.end_index,
             h3_format_gate=not args.no_format_gate,
         )
         pid = submit_workflow(wf)

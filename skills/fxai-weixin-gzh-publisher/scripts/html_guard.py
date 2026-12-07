@@ -16,7 +16,16 @@
 - check()：修不掉的（块内裸 `\\n` 靠空白换行）一律报违规；
 - guard()：先 normalize 再 check，有违规抛 HtmlGuardError，调用方据此拒绝提交。
 """
+import os
 import re
+import sys
+
+# 第二人称敬称门禁（公共件）：正文里的「你 / 妳 / 你们」必须写「您 / 您们」。
+# 规范源 fxai-voiceover-script/references/02-流程与参数.md，2026-12-07 扩到全部文章。
+_COMMON = os.path.normpath(os.path.join(os.path.dirname(__file__), '..', '..', 'fxai-common'))
+if _COMMON not in sys.path:
+    sys.path.insert(0, _COMMON)
+import second_person_guard as person_gate
 
 # <pre> 内每行都套这个样式；不外设字号行高，继承外层盒子的即可
 _LINE_STYLE = 'margin:0;min-height:1em;word-wrap:break-word;word-break:normal;'
@@ -143,6 +152,9 @@ def check(html):
     if re.search(r'font-family\s*:[^;{}"\']*["\']', html, re.I):
         v.append({'problem': 'CSS 值里还有引号',
                   'fix': 'style 属性里的引号会提前闭合属性，微信会拆出 courier="courier" 这类假属性'})
+
+    # 第二人称敬称：正文里的「你」一律改「您」（标题不归本门禁管）
+    v.extend(person_gate.check(html, kind='html'))
 
     # 靠裸 \n 排版的块：块内没有子块却有多处换行，渲染时必定挤成一行
     for m in re.finditer(r'<(section|div|p|td)\b[^>]*>(.*?)</\1\s*>', html, re.I | re.S):

@@ -38,8 +38,10 @@ ComfyUI 自带的 executing / progress / executed 事件是**定向**发给「�
              用法：comfy_watch.py resume <prompt_id> [--wait] [--dry-run] [--dir 目录]
                   [--total N] [--timeout 秒] [--url 地址]
              --dry-run 只算不提交；--wait 提交后就地等到终态
-    wait     等某个 prompt_id 出终态（台账里没记录就自连 WS），退出码 0=success 1=error 2=超时
+             --timeout 显式限时；不传＝无限等（0 也＝无限，只有正数才是超时）
+    wait     等某个 prompt_id 出终态（台账里没记录就自连 WS），退出码 0=success 1=error 2=未拿到终态
              用法：comfy_watch.py wait <prompt_id> [--timeout 秒] [--url 服务器]
+             默认无限等终态；--timeout 只有显式传正数才限时（排障用，常规不要传）
     stop     按 pid 文件停掉监听
     sid      打印监听自己的 clientId（提交任务时带上它可额外收到定向的节点级事件）
 """
@@ -562,7 +564,7 @@ class Listener(object):
                     return True
         return False
 
-    def wait(self, pid, timeout=7200, verbose=True, tag="", idle_fallback=90, settle=30):
+    def wait(self, pid, timeout=None, verbose=True, tag="", idle_fallback=90, settle=30):
         """等该 prompt_id 出终态，返回终态任务字典。
 
         终态判据（全局统一，不看具体工作流保存了什么）：
@@ -570,13 +572,14 @@ class Listener(object):
           ② 静默兜底：最后一次 `task_saved`（有文件保存）之后安静 `settle` 秒 = 也算跑完
              （监听别人提交的任务时收不到定向事件，走这条）。
 
+        timeout=None 或 0 = **无限等终态**（默认）；只有显式正数才是调用方主动限时。
         长时间没有任何信号时先问服务器「它还在不在队列里」：还在就继续等，
         确实不在了才返回 None 让调用方回落轮询。
         """
         self.bc.only = pid
         t0, last_sig, last_sig_at = now(), None, now()
         last_event_at = now()
-        while now() - t0 < timeout:
+        while (timeout is None or timeout <= 0) or (now() - t0 < timeout):
             got = self._pump()
             if got:
                 last_event_at = now()
@@ -777,7 +780,7 @@ def _fxai_result(pid, url):
         return None
 
 
-def cmd_wait(pid, timeout=7200, url=""):
+def cmd_wait(pid, timeout=None, url=""):
     """等某个 prompt_id 出终态。
 
     地址解析：命令行 --url > 该任务台账里记的服务器（跨机时不会查错机器）
@@ -809,7 +812,9 @@ def cmd_wait(pid, timeout=7200, url=""):
     finally:
         lis.close()
     if not t:
-        return _wait_fallback(pid, url, "等满 %ds 仍无终态广播" % timeout)
+        _why = ("未拿到终态广播" if (timeout is None or timeout <= 0)
+                else "等满 %ds 仍无终态广播" % timeout)
+        return _wait_fallback(pid, url, _why)
     print("终态 %s ｜ 产物 %d 个%s"
           % (t["status"], len(t.get("outputs") or []),
              (" ｜ 成片 " + t["merged"]) if t.get("merged") else ""))
@@ -846,7 +851,7 @@ def _wait_fallback(pid, url, why):
         print("兜底查到结果（%s）：%s" % (why, token))
         return 0
     if _in_server_queue(pid, url):
-        print("兜底查到任务仍在服务端队列中执行（%s）。wait 到此超时退出，"
+        print("兜底查到任务仍在服务端队列中执行（%s）。本次 wait 未拿到终态广播，"
               "重新执行 wait 可继续等。" % why)
         return 2
     print("兜底未查到产物（%s）：结果表暂无产物、队列查询也未命中。"
@@ -947,7 +952,7 @@ def _write_cursor(pid, n):
         pass
 
 
-def cmd_next(pid, timeout=5400, log=False):
+def cmd_next(pid, timeout=None, log=False):
     """等「全部保存完毕」就退出（纯事件模式：只在内存里记账，不写任何文件）。
 
     判据：`execution_success`（工作流跑完，所有保存动作结束）→ 终态；
@@ -965,12 +970,12 @@ def cmd_next(pid, timeout=5400, log=False):
         print("连接失败：%s" % e)
         return 2
     print("[%s] 等 %s 全部保存完毕…（%s）" % (stamp(), full[:8], url), flush=True)
-    status = "timeout"
+    status = "未拿到终态"
     try:
         # 复用 Listener.wait 的判据（execution_success / 保存后静默 / 报错 / 中断），
         # 不在这里另写一套——否则会漏掉静默兜底，永远等不到终态。
         t = lis.wait(full, timeout=timeout, verbose=False, idle_fallback=0, settle=30)
-        status = (t or {}).get("status") or "timeout"
+        status = (t or {}).get("status") or "未拿到终态"
     except KeyboardInterrupt:
         lis.close()
         return 2
@@ -1063,7 +1068,7 @@ def main():
     if sub == "status":
         return cmd_status(rest[0] if rest else "")
     if sub == "wait":
-        to, pid, url = 7200, "", ""
+        to, pid, url = None, "", ""
         i = 0
         while i < len(rest):
             if rest[i] == "--timeout":
@@ -1090,7 +1095,7 @@ def main():
             rest = [a for a in rest if a != "--lines" and a != str(n)]
         return cmd_progress(rest[0] if rest else "", n)
     if sub == "next":
-        to = 5400
+        to = None
         if "--timeout" in rest:
             to = int(rest[rest.index("--timeout") + 1])
             rest = [a for a in rest if a != "--timeout" and a != str(to)]

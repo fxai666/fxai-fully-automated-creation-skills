@@ -38,36 +38,37 @@ scripts）前先读本册；改完跑 `scripts/check_standard.py` 体检，ERROR
 
 ## 铁律速查（常驻）
 
-1. 🔴 **文档只写最终执行规则与判据**：过程叙述（已修 / 踩坑 / 实测数据…）不进文档与注释；规则条目不附现成句子，要说明写判据。<!-- std:allow -->判定词禁的是「记录我方操作过程」——平台用词、词表、判据、功能名、话术撞词正常保留（豁免见 02 册）。
+1. 🔴 **文档、注释、提示只写最终执行规则与判据**：过程叙述（已修 / 踩坑 / 实测）与版本沿革（老规则 / 以前 / 旧版 / vN）不写，兼容性写条件句（缺 X 退回 Y）；规则条目要说明写判据。<!-- std:allow -->豁免见 02 册。
 2. 🔴 **只写「怎么做」，不写禁令清单**：禁令清单不落盘；表禁用用「不得 / 禁用」，不用弱化措辞（见 02 册）。<!-- std:allow -->
-3. 🔴 **SKILL.md ≤9KB**（文件体积，右键属性即得），路由三要素齐全：文件清单表 + 什么时候读 + 只读对应册其余不读；细节进 references，只留指针与铁律速查。
+3. 🔴 **SKILL.md ≤9KB**（按字节数），路由三要素齐全：文件清单表 + 什么时候读 + 只读对应册其余不读；细节进 references，只留指针与铁律速查。
 4. 🔴 **产物只落当前工作区** `<工作区>/<项目名>/`：无 projects_root 层；用户个人目录只作素材来源；运行时临时覆盖改内存、只在上屏生效，用户明说「改配置」才写 config.json。
-5. 🔴 **一件事一个固定目录，交付只留最终一版**：同一交付件的素材 / 生成 / 产物目录路径全程固定，测试 / 返修写回同名覆盖，不得按版本 / 轮次另建文件夹；版本对比记项目记忆，服务器与项目目录只留确定版。过程文件进 `_tmp/`；垃圾与孤儿脚本（现役入口零引用且文档未提及）零残留，不得留归档；历史版 / 变体不并存，改文件同名覆盖、不生成 `.bak` / 副本 / 归档目录，源在仓库与线上。交付前跑 `check_project_clean.py --strict`，「疑似历史版本」项须为 0。判据见 01 册「产物落点」。
+5. 🔴 **一件事一个固定目录，交付只留最终一版**：同一交付件的素材 / 生成 / 产物目录路径全程固定，测试 / 返修写回同名覆盖，不得按版本 / 轮次另建文件夹；版本对比记项目记忆。过程文件进 `_tmp/`；垃圾与孤儿脚本（现役入口零引用且文档未提及）零残留，不得留归档；历史版 / 变体不并存，改文件同名覆盖、不生成 `.bak` / 副本 / 归档目录，源在仓库与线上。交付前跑 `check_project_clean.py --strict`，「疑似历史版本」项须为 0。判据见 01 册「产物落点」。
 6. 🔴 **本地服务只走接口，启停权在人**：技能只按地址发 HTTP，不拉起、不管理服务；探不通报错让人启动。
 7. 🔴 **能力只从技能包取，不探本地环境**：模型、节点、配置、安装目录、权重一律不读、不列举、不扫描；存在性判定走服务端接口（被 `queued` 即存在）。用户明说「去看一下 XX」才动，且只动他点名的那一样。见 07 册。
-8. 🔴 **路径不写死本机盘符**：字体 / 浏览器 / node / 私钥按 `FXAI_FONT_DIR`、`PATH`、`FXAI_CRYPT_KEY` 解析，产物走工作区。判据见 03 册。
+8. 🔴 **技能包内不写本机盘符，项目记录只写本地盘符路径**：字体 / 浏览器 / node / 私钥按 `FXAI_FONT_DIR`、`PATH`、`FXAI_CRYPT_KEY` 解析；项目定位写本地规范路径（`<盘符>:\<路径>\<项目名>`，路径按实际填写，不固定 `workbuddy`），网络路径只作通道不入记录。判据见 03 / 05 册。
 9. 🔴 **客户端为前置的技能开工先自检**：要读安装 / 数据 / 账号目录与登录身份的技能，按 08 册四步判定；缺配置、未登录就停在该步，提示装软件 → 登录 → 复制安装口令，补完重跑。
 10. 🔴 **项目清单与记忆只由脚本写**：产物目录建好即 `fxai_project.py init` 建档，每完成一段用 `episode`/`stage`/`deliver` 登记；加工作业开工先用 `context` 定位项目；产出技能登记在 `check_standard.py` 的 `PRODUCERS`，缺指针体检报 ERROR、`--fix` 补齐。判据见 01 册。
-11. 🔴 **记忆先判层再写**：项目口径归 `B/_fxai_memory.md`（`fxai_project.py memory --add`，开工先读）；技能模板与判据归该技能 `references/`；跨技能规范归本技能。五层判据见 01 册，口径写回被操作对象，操作方只留通用判据。
+11. 🔴 **记忆先判层再写**：项目口径与日志归项目目录（`_fxai_memory.md` + `.workbuddy/memory/`）；技能判据归该技能 `references/`；跨技能规范归本技能；跨项目判据才进工作区。五层见 01 册。
 12. 🔴 **视频渲染中问进度一律查，不等终态**：问「第几镜 / 还剩几镜 / 还要多久」直接用 `shot_query`，判据＝保存目录里非 `merged/` 的分镜文件数，共用目录按任务窗口过滤。见 01 册。
 13. 🔴 **会话记忆只留现行口径**：口径进 `MEMORY.md`，日期日志只做变更台账；旧结论被推翻就地改写为现行口径，同一关键词全文只命中一处；标题写口径不写时间；日志不记过程叙述与操作流水。判据见 09 册。
 14. 🔴 **资源引用只填服务端相对路径**：`<子目录>/<文件名>`（三类基准不进串、子目录单层、正斜杠、多图逗号串）；rel 只从上传 / 生图 / 产物令牌、常量、接口列表取。判据见 10 册。
 15. 🔴 **出图规范只在 `fxai-poster`**：封面 / 海报 / 配图的设计规范与质检门禁归它（08 册要素、09 册三道门、10 册提示词、`qc.py` 判据）；其他技能只留指针，出图后跑 `qc.py pre|prompt|post`，退出码 2 即重做。
 16. 🔴 **对比片按源片画幅拼**：横屏上下、竖屏左右（判据见 01 册）。
 17. 🔴 **浏览器运行时走公共件**：Chrome 检测与缺失补装统一调 `scripts/ensure_chrome.py`，其他技能只留指针；判据见 11 册。
-18. 🔴 **交付成片总比特率最高 2000 kbps**：2000 是上限不是目标，2000 以内都合规、不重制不回压；码率数值只写在 `fxai-common/video_encode.py`，产线调统一出口，交付前跑 `scripts/video_bitrate.py` 只判上界；判据见 12 册。
-19. 🔴 **记忆真身恒在 `.workbuddy/memory/`**：别名目录（`.workbuddy-ai` 等）只做目录联接指向它，缺目录先建，多客户端同指一个工作区即共享记忆；开工跑 `scripts/ensure_memory_link.py <工作区> --apply`。判据见 09 册。
+18. 🔴 **交付成片总比特率最高 2000 kbps**：2000 是上限，以内合规不重制；码率数值只写在 `fxai-common/video_encode.py`，产线调统一出口，交付前跑 `scripts/video_bitrate.py` 只判上界；判据见 12 册。
+19. 🔴 **记忆真身分层**：项目层 `<项目根>/_fxai_memory.md` + `.workbuddy/memory/`（`MEMORY.md` 指向真身，日志落该目录）；工作区层 `<工作区>/.workbuddy/memory/`。判据见 09 册。
 
 ## 规范体检
 
 ```bash
 python scripts/check_standard.py <技能目录> [--junk] [--fix]   # 自身
 python scripts/check_standard.py --skills-root <技能根> [--fix] # 全包批量
-python scripts/check_project_clean.py <项目目录> [--strict] # 交付目录
+python scripts/check_project_clean.py <项目目录>            # 交付目录（判据全硬拦）
 python scripts/fxai_project.py check <项目目录>            # 清单结构
+python scripts/project_memory.py init|check|repair|audit   # 项目记忆空间 / 工作区错层审计
 python scripts/sync_categories.py --site <站点根> [--write] # 类别表 → 客户端页面
-python -B scripts/ensure_chrome.py --check-only --json  # 浏览器就绪自检（零下载零安装）
-python -B scripts/ensure_memory_link.py <工作区> [--apply]  # 记忆空间真身与别名对齐
+python -B scripts/ensure_chrome.py --check-only --json  # 浏览器就绪自检
+python -B scripts/ensure_memory_link.py <工作区> [--apply]  # 工作区记忆别名对齐
 ```
 
 清单与记忆的读写一律走 `scripts/fxai_project.py`（init / episode / deliver / stage / memory），

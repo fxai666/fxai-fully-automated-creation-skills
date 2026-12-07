@@ -400,7 +400,7 @@ def trio_slide(fields, w=None, h=None, media_w=None, portrait_media=None):
       logo              右栏主 logo 文字（金色）；给了 logo_img 则优先用图片
       logo_en           兼容保留（竖排窄栏里不放拉丁小字，横排版式才用）
       logo_img          logo 图片路径
-      tagline           右栏栏目名（缺省取 FRAME_BRAND「自动创作论」）
+      tagline           右栏栏目名（缺省取 FRAME_BRAND「自动化创作」）
       slogan            右栏一句（缺省取 FRAME_BRAND「一个人干一个团队的活」）
       media             中槽素材：单张路径，或一叠 list（段内轮播）。实际渲染走
                         trio_mask，素材由素材槽垫进来（图片/视频/多图转场都在那里做）

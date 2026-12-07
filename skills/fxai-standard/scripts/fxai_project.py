@@ -42,7 +42,11 @@ sys.dont_write_bytecode = True
 
 import argparse
 import io
+import os
 import json
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import project_memory  # 项目记忆空间：<项目根>/.workbuddy/memory/，口径与日志随项目走
 import os
 import time
 
@@ -261,7 +265,13 @@ def cmd_init(root, a):
         obj['title'] = os.path.basename(root.rstrip('\\/')) or '未命名项目'
     save(root, obj)
     made = ensure_memory(root, obj)
+    try:
+        space_acts = project_memory.init(root)
+    except Exception as e:  # 记忆空间建不起来不挡建档，门禁会拦
+        space_acts = ['记忆空间建立失败：%s' % e]
     tail = '；记忆骨架 %s 已建' % MEMORY if made else ''
+    if space_acts:
+        tail += '；' + '；'.join(space_acts)
     return 0, '清单已写入：%s（%s / %s）%s' % (obj['title'], obj['category'], MANIFEST, tail)
 
 
@@ -300,6 +310,26 @@ def cmd_stage(root, a):
             len(obj['episodes']), ' '.join('%s=%s' % (STAGE_CN[k], obj['stages'].get(k, '-')) for k in STAGES))
     save(root, obj)
     return 0, '项目阶段已更新：%s' % ' '.join('%s=%s' % (STAGE_CN[k], obj['stages'].get(k, '-')) for k in STAGES)
+
+
+def cmd_runtime(root, a):
+    """记录本次生成实际使用的服务地址（脚本提交前调用，不手写 JSON）。
+
+    清单不存在即拒收：提交生成前必须先建档，不允许自动补建。
+    """
+    obj = load(root)
+    if obj is None:
+        raise ValueError('%s 不存在：提交生成前先建档（fxai_project.py init）' % MANIFEST)
+    obj = norm(obj)
+    rt = obj.get('runtime')
+    if not isinstance(rt, dict):
+        rt = {}
+        obj['runtime'] = rt
+    rt['生成服务地址'] = a.url.strip()
+    if a.backend:
+        rt['生成后端'] = a.backend.strip()
+    save(root, obj)
+    return 0, '已记录生成服务地址：%s' % a.url.strip()
 
 
 def cmd_deliver(root, a):
@@ -352,8 +382,21 @@ def report(obj):
     return '\n'.join(lines)
 
 
-def validate(obj):
+def validate(obj, root=None):
     errs = []
+
+    def check_deliver(holder, label):
+        d = holder.get('deliver') or {}
+        for k, v in d.items():
+            if not isinstance(v, str) or not v.strip():
+                errs.append('%s deliver.%s 路径为空' % (label, k))
+                continue
+            p = os.path.join(root, v.replace('/', os.sep)) if root else v
+            if root and not os.path.isfile(p):
+                errs.append('%s deliver.%s 登记的文件不存在：%s' % (label, k, v))
+
+    if root:
+        check_deliver(obj, '项目级')
     if not str(obj.get('title') or '').strip():
         errs.append('缺 title')
     cat = str(obj.get('category') or '').strip()
@@ -369,6 +412,8 @@ def validate(obj):
         if no in seen:
             errs.append('第 %d 集重复登记' % no)
         seen.add(no)
+        if root:
+            check_deliver(ep, '第 %d 集' % no)
         for k, v in (ep.get('stages') or {}).items():
             if k not in STAGES:
                 errs.append('第 %d 集有未知阶段「%s」' % (no, k))
@@ -526,6 +571,11 @@ def main(argv):
     p.add_argument('--json', action='store_true')
     p.add_argument('--require', action='store_true', help='未定位到项目时返回 3')
 
+    p = sub.add_parser('runtime', help='记录本次生成实际使用的服务地址')
+    p.add_argument('root')
+    p.add_argument('--url', required=True, help='本次提交用的服务地址（含协议与端口）')
+    p.add_argument('--backend', default='', help='生成后端标识（如 ComfyUI@127.0.0.1:8188）')
+
     p = sub.add_parser('check', help='校验清单结构')
     p.add_argument('root')
     p.add_argument('--json', action='store_true')
@@ -560,7 +610,7 @@ def main(argv):
                 print(json.dumps({'ok': False, 'errors': [msg]}, ensure_ascii=False) if a.json else msg)
                 return 1
             obj = norm(obj)
-            errs = validate(obj)
+            errs = validate(obj, root)
             has_mem = os.path.isfile(memory_path(root))
             if a.json:
                 print(json.dumps({'ok': not errs, 'errors': errs, 'memory': has_mem},
@@ -573,7 +623,8 @@ def main(argv):
             return 0 if not errs else 1
 
         fn = {'init': cmd_init, 'episode': cmd_episode, 'stage': cmd_stage,
-              'deliver': cmd_deliver, 'memory': cmd_memory}[a.cmd]
+              'deliver': cmd_deliver, 'memory': cmd_memory,
+              'runtime': cmd_runtime}[a.cmd]
         code, msg = fn(root, a)
         print(msg)
         return code

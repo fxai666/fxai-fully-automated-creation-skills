@@ -806,7 +806,7 @@ def workflow_from_history(pid, url="", resolve=True):
     return full, url, wf, entry
 
 
-def resume(pid, url="", wait=False, timeout=7200, dry_run=False, end_index=-1,
+def resume(pid, url="", wait=False, timeout=None, dry_run=False, end_index=-1,
            only_this_task=None, save_dir="", expect_total=None, wf_file=None):
     """一键续跑：查已生成到第几镜 → 把工作流的「开始索引」改到下一镜 → 重新提交。
 
@@ -945,7 +945,7 @@ USAGE = """查「已生成到第几个分镜」（生成视频通用：短剧 / 
   原理：从 /history/<pid> 取回上次提交的完整工作流 → 查已生成到第几镜 →
         把「开始索引」改到下一镜 → 重新 POST /prompt（lines_data 保留全部镜头，
         合并节点照旧合并整集；已生成镜头命中节点缓存时直接复用）。
-        --dry-run 只算不提交；--wait 提交后就地等到终态。
+        --dry-run 只算不提交；--wait 提交后就地等到终态（默认无限等；--timeout 显式正数才限时）。
   （也可：comfy_watch.py resume <pid> …）
 
 选项（查询模式）：
@@ -1001,7 +1001,7 @@ def format_resume(r):
     out.append("  改动     : %s" % ("、".join(r.get("changed") or []) or "-"))
     if r.get("submitted"):
         out.append("  ✅ 已提交 : %s" % r["new_pid"])
-        out.append("  接着等   : comfy_watch.py wait %s --timeout 5400" % r["new_pid"])
+        out.append("  接着等   : comfy_watch.py wait %s（默认无限等终态，不要设 --timeout）" % r["new_pid"])
         if r.get("wait_status"):
             out.append("  等待结果 : %s" % r["wait_status"])
     else:
@@ -1018,7 +1018,7 @@ def main(argv=None):
               "r['next_index'] 即断点续跑的 start_index")
         return 0
     opt = {"dir": "", "total": None, "url": "", "json": False, "resume": False,
-           "files": False, "only": None, "wait": False, "timeout": 7200,
+           "files": False, "only": None, "wait": False, "timeout": None,
            "dry": False, "end_index": -1, "wf": None}
     mode = "shots"
     if argv and argv[0] == "resume":

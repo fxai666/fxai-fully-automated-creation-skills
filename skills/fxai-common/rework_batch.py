@@ -24,8 +24,15 @@
     python rework_batch.py --shots 3,7,9 \
         --cmd-template 'python produce_song.py --mv-segment={seg}'
 
-    python rework_batch.py --shots 3,7,9 --dry-run \
-        --cmd-template 'python drama_pipeline.py --single-shot {shot}'
+    # 不连续指定生成：一次提交，模板用 {scenes}
+    python rework_batch.py --scenes 6,2,9 \
+        --cmd-template 'python drama_pipeline.py --scene {scenes}'
+
+    # 连续区间 / 续跑：一次提交，模板用 {start} / {end}
+    python rework_batch.py --start-index 5 --end-index 7 \
+        --cmd-template 'python drama_pipeline.py --run-from {start} --run-to {end}'
+    python rework_batch.py --resume-from 8 \
+        --cmd-template 'python drama_pipeline.py --run-from {start}'
 
     # 也可以只算计划，不跑（给 Agent 看该提交哪几段）
     python rework_batch.py --shots 3,7,9 --plan-only
@@ -48,7 +55,13 @@ except ImportError:                                              # 允许直接�
 def main():
     ap = argparse.ArgumentParser(
         description="批量返修编排：多段一次提交，串行执行，全部完成才返回")
-    ap.add_argument("--shots", required=True, help="镜号，1 起：3,7,9 或 3-6")
+    sel = ap.add_mutually_exclusive_group()
+    sel.add_argument("--shots", help="逐镜串行：镜号 1 起，3,7,9 或 3-6；用于没有「指定场景」入口的技能")
+    sel.add_argument("--scenes", help="不连续指定生成：场景号 1 起，逗号分隔，如 6,2,9；一次提交")
+    sel.add_argument("--start-index", type=int, default=None, help="连续区间起点，0 起；一次提交")
+    sel.add_argument("--resume-from", type=int, default=None,
+                     help="续跑：断点的 0 起索引（与 shot_progress 的 next_index 同口径）")
+    ap.add_argument("--end-index", type=int, default=-1, help="连续区间终点，0 起；-1=到最后")
     ap.add_argument("--cmd-template", default="",
                     help="单段命令模板；{seg}=0 起索引 {shot}=1 起镜号 {pos}=第几个")
     ap.add_argument("--per-shot-min", type=float, default=9.0, help="每段预计分钟（只用于时间账）")
@@ -57,6 +70,51 @@ def main():
     ap.add_argument("--stop-on-fail", action="store_true", default=True,
                     help="某段失败立刻停（默认开，别改成 False）")
     a = ap.parse_args()
+
+    if not any(x is not None for x in (a.shots, a.scenes, a.start_index, a.resume_from)):
+        print("✗ 要给 --shots / --scenes / --start-index / --resume-from 之一")
+        return 2
+
+    # 指定场景 / 连续区间 / 续跑：一次提交就够，不进逐镜串行队列。
+    if a.scenes or a.resume_from is not None or a.start_index is not None:
+        if a.scenes:
+            plan = rw.plan_mode(scenes=a.scenes)
+        elif a.resume_from is not None:
+            plan = rw.plan_mode(resume_from=a.resume_from)
+        else:
+            plan = rw.plan_mode(start_index=a.start_index, end_index=a.end_index)
+        detail = ("第 %s 场" % "、".join(map(str, plan["scenes"]))
+                  if plan["scenes"] else
+                  "索引 %d~%s" % (plan["start_index"], plan["end_index"]))
+        print("[rework] %s：%s，一次提交" % (plan["mode"], detail), flush=True)
+        if a.plan_only:
+            print("\n（--plan-only：只出计划，不执行）")
+            return 0
+        if not a.cmd_template:
+            print("\n✗ 要给 --cmd-template，例如：")
+            print("   --cmd-template 'python drama_pipeline.py --scene {scenes}'")
+            print("   --cmd-template 'python drama_pipeline.py --run-from {start}'")
+            return 2
+        # 门禁：跑法和模板占位符必须对上，别让连续场景走指定场景通道。
+        if plan["mode"] == "连续区间" and "{scenes}" in a.cmd_template:
+            print("✗ 门禁：场景号连成一段，必须走连续通道；模板改用 {start}/{end}")
+            return 2
+        if plan["mode"] == "指定场景(不连续)" and "{scenes}" not in a.cmd_template:
+            print("✗ 门禁：场景号不连续，必须走指定场景通道；模板改用 {scenes}")
+            return 2
+        cmd = a.cmd_template.format(scenes=plan["scene_arg"], start=plan["start_index"],
+                                    end=plan["end_index"], seg=plan["start_index"],
+                                    shot=plan["start_index"] + 1, pos=1)
+        print("  → %s" % cmd, flush=True)
+        if a.dry_run:
+            print("\n（--dry-run 到此为止）")
+            return 0
+        rc = subprocess.call(cmd, shell=True)
+        if rc != 0:
+            print("✗ 提交失败（返回 %d）：%s" % (rc, cmd))
+            return 1
+        print("[rework] ✓ 已提交；等整片合并完成再验收，中途成片不算")
+        return 0
 
     seq = rw.plan_batch(a.shots, per_shot_min=a.per_shot_min, quiet=False)
     if not seq:

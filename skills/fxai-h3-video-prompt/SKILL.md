@@ -1,6 +1,6 @@
 ---
 name: fxai-h3-video-prompt
-description: MiniMax Hailuo H3 视频提示词写作规范（用户级，通用）。覆盖我们用到的两条分支——【首尾帧 FL2VA + 音频参考】（单场景/多场景）与【全参考 Ref2VA + 音频参考】（多参考），并强调"音频=原音频、不另行设计音轨"、"提示词必须契合文案内容与场景（含道具）"；另有「中文对白镜头（短剧分镜）写法硬规范」，覆盖站位/距离/视线/谁对谁说话/台词归属/运镜顺序。需要为自建 MiniMax 数字人 MV / 数字人口播视频写或审 H3 提示词、写/审短剧分镜提示词、排查人物/场景不一致或镜头乱动时使用。MV 与数字人口播共用这一套规范；配合 fxai-audio-video / fxai-mv-pipeline / fxai-digital-human-video / fxai-short-drama 使用；**打斗镜另需先向 fxai-combat-design 取招式术语与物理短语**（取词契约见 `references/05` / `06` 册与铁律 11）；**触发词（Combat V2 / Camera Motion LoRA）挂载见 `references/07` 册与铁律 13**——短剧管线 `build_lines_data(auto_triggers=True)` 已按镜型自动挂载，MV / 口播走 `build_ref2va_prompt(..., trigger_words=…)` 显式传。不做：音频分段计算（→fxai-audio-video）、生成任务提交与等待（→fxai-workflow / fxai-comfyui-watcher）。
+description: MiniMax Hailuo H3 视频提示词写作规范（用户级，通用）。覆盖我们用到的两条分支——【首尾帧 FL2VA + 音频参考】（单场景/多场景）与【全参考 Ref2VA + 音频参考】（多参考），并强调"音频=原音频、不另行设计音轨"、"提示词必须契合文案内容与场景（含道具）"；另有「对白镜头（短剧分镜）写法硬规范」，覆盖站位/距离/视线/谁对谁说话/台词归属/运镜顺序。需要为自建 MiniMax 数字人 MV / 数字人口播视频写或审 H3 提示词、写/审短剧分镜提示词、排查人物/场景不一致或镜头乱动时使用。MV 与数字人口播共用这一套规范；配合 fxai-audio-video / fxai-mv-pipeline / fxai-digital-human-video / fxai-short-drama 使用；**打斗镜另需先向 fxai-combat-design 取招式术语与物理短语**（取词契约见 `references/05` / `06` 册与铁律 11）；**触发词（Combat V2 / Camera Motion LoRA）挂载见 `references/07` 册与铁律 13**——短剧管线 `build_lines_data(auto_triggers=True)` 已按镜型自动挂载，MV / 口播走 `build_ref2va_prompt(..., trigger_words=…)` 显式传。不做：音频分段计算（→fxai-audio-video）、生成任务提交与等待（→fxai-workflow / fxai-comfyui-watcher）。
 ---
 
 # MiniMax H3 视频提示词写作规范（我们管线专用）
@@ -17,7 +17,7 @@ description: MiniMax Hailuo H3 视频提示词写作规范（用户级，通用�
 |---|---|
 | `references/01-FL2VA单场景与多场景.md` | 单/多场景（首尾帧）。三段式硬约束、首尾帧写什么、动作链 |
 | `references/02-Ref2VA多参考.md` | 多参考（四视图+场景图）。四种标签、六段写法、retention、模式映射表 |
-| `references/03-中文对白镜头.md` | 短剧分镜 / 有对白镜头。站位、视线、说话对象、称谓 |
+| `references/03-对白镜头.md` | 短剧分镜 / 有对白镜头。站位、视线、说话对象、称谓 |
 | `references/04-通用技巧与自查.md` | 通用技巧 7 条、pipeline 对接、段数、契合文案、铁律 |
 | `references/05-物理动作提示词示例.md` | 物体级物理行为（碰撞/弹跳/散射/轨迹）。关键词库 |
 | `references/06-运镜LoRA与运镜写法.md` | 写运镜、挂 Camera Motion LoRA。触发词、结构、词表 |
@@ -25,7 +25,7 @@ description: MiniMax Hailuo H3 视频提示词写作规范（用户级，通用�
 | `references/08-单发声者唇形同步规范.md` | 🔴 **音频复用（audio reuse）写/审提示词前必读**：MiniMax H3 模型级唯一事实源——指定唯一发声者、人数不限、无台词不写 `<d>`、第一帧开口、按人声窗口写时间轴；MV（`sing`）与口播（`speak`）共用，业务特化各看自家册 |
 | `references/base-modes-en.txt` | 官方字段：T2VA / I2VA / FL2VA / L2VA |
 | `references/full-reference-en.txt` | 官方字段：Ref2VA 六段式字段、标签 |
-| `h3_format_gate.py` + `references/09-门禁模块维护.md` | **门禁实现（源码）**：`audit_ref2va_six_segment` / `audit_short_drama_six_segment`。改动、冒烟、损坏恢复的流程见 09 册 |
+| `h3_format_gate.py` + `references/09-门禁模块维护.md` | **门禁实现（源码）**：`audit_ref2va_six_segment` / `audit_short_drama_six_segment`，以及人读版渲染 `render_six_segment_md()`（MV / 角色替换落盘共用）。改动、冒烟、损坏恢复的流程见 09 册 |
 
 **确定模式后只读对应那一册，其余一律不读。** 官方 txt 只在逐字段核对时翻。
 
@@ -69,7 +69,7 @@ description: MiniMax Hailuo H3 视频提示词写作规范（用户级，通用�
 
 ① 参考图都被分配了用途？② 人物身份/服装稳定？③ 主要动作有起因—推进—反应—终态？④ 运镜具体且绑定动作？⑤ 音频只标 `fully_copy`、音色词留空？⑥ 声音与事件同步？⑦ 跨镜头连续性保持？⑧ 形容词换成具体信息？
 
-中文对白镜头还要逐条过：摘要首句写死坐标？无虚距离？视线只写落点？每句台词「说话人 + 对着 <Subject M> + 台词」齐全？见 04。
+对白镜头还要逐条过：摘要首句写死坐标？无虚距离？视线只写落点？每句台词「说话人 + 对着 <Subject M> + 台词」齐全？见 04。
 
 🔴 **动作描述十条硬规矩的「规范 ↔ 门禁」对照表**在短剧 `references/01-提示词规范.md` 的「动作描述硬规矩对照表（2026-11-26 汇总）」一节，写之前照左边、交之前跑门禁照右边。十条全部硬拦（第 5 条大白话靠人工判断）。
 
@@ -78,6 +78,6 @@ description: MiniMax Hailuo H3 视频提示词写作规范（用户级，通用�
 所有镜头的「详细描述」按 5 槽骨架填：取景 / 建场 / 动作拍 / 台词拍 / 收尾拍。
 台词与表演十二条铁律（台词闭合、拟声词归位、画外主体独立图槽、动作大白话、主体全称、
 景别框住动作、台词后不裸动作、动作拍语法形态等）的完整表述与门禁落点见
-`references/03-中文对白镜头.md` 末尾「镜头描述通用范式」与「台词与表演十二条铁律」两节；
+`references/03-对白镜头.md` 末尾「镜头描述通用范式」与「台词与表演十二条铁律」两节；
 已实现条目由 `h3_format_gate.py` 硬拦。
 

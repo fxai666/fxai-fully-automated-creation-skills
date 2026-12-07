@@ -22,6 +22,7 @@ _SKILLS = os.path.dirname(_HERE)                        # 所有技能共同的�
 sys.path.insert(0, _HERE)
 sys.path.insert(0, os.path.join(_SKILLS, "fxai-common"))
 import fxai_common as fxc
+import second_person_guard as person_gate
 
 MAX_CHARS = 80          # 单条说话内容上限：官方 split_paragraph 的 token_max_n=80（中文按字符数算）
                         # 只算要念的正文，「用…的语气说<|endofprompt|>。」这段标签不计入
@@ -157,6 +158,9 @@ def tag_of(a, emotion="", mood="", tone=""):
 
 
 def render(tag, content):
+    # 千问模式（NO_TAG）下一次都不许拼 CosyVoice 标签，堵住任何绕过 tag_of 的调用
+    if NO_TAG:
+        return content
     return "%s<|endofprompt|>。%s" % (tag, content) if tag else content
 
 
@@ -193,13 +197,13 @@ def cut_pairs(pairs, n=MAX_CHARS):
 
 
 def mode_label(text, a, tag_lines=None):
-    """现成文案 → 只加标签，不动内容一个字。返回 [(标签, 内容)]。
+    """现成文案 → 加标签 + 第二人称改敬称（`你`→`您`，规范硬约束）。返回 [(标签, 内容)]。
 
     给了 tag_lines：按句逐句套标签 → 相邻同标签并成一块 → 块再按 80 字切。
     标签文件因此可以按「语气区块」写，一句话一个语气也认。
     """
     limit = a.max_chars or MAX_CHARS
-    paras = paras_of(polish(text, polite_second=False))   # A 模式不改写人称
+    paras = paras_of(polish(text, polite_second=not a.no_polite_second))
     if not tag_lines:
         return [(tag_of(a), ln) for para in paras for ln in cut(para, limit)]
 
@@ -238,7 +242,7 @@ def topic_of(sents, maxlen=28):
 
 def mode_generate(text, a):
     """忠实原文抽要点成篇：开头口语提问 → 中间核心句 → 结尾固定句。返回 [(标签, 内容)]。"""
-    sents = split_sentences(polish(text, polite_second=a.polite_second))
+    sents = split_sentences(polish(text, polite_second=not a.no_polite_second))
     if not sents:
         return []
     need = a.lines or 6
@@ -299,8 +303,9 @@ def main():
     ap.add_argument("--source-file", help="B 模式：原文素材（忠实提炼）")
     ap.add_argument("--tag-file", help="A 模式：标签文件（一行一个标签，按句子顺序套用；"
                                        "相邻同标签的句子自动并成一块，所以按「语气区块」写就行）")
-    ap.add_argument("--polite-second", action="store_true",
-                    help="把第二人称「你」转成敬语「您」（A 模式默认不转——那属于改写）")
+    ap.add_argument("--no-polite-second", action="store_true",
+                    help="保留原文第二人称「你」（默认按规范强制转成敬语「您」；"
+                         "仅在引用他人原话、必须逐字保留时才用）")
     ap.add_argument("--tag", help="整篇用一个标签（如 '用亲切、温暖、笑眯眯的语气说'）")
     ap.add_argument("--lang", default="", help="语言，如 普通话 / 四川话")
     ap.add_argument("--emotion", default="", help="情感，如 亲切 / 无奈")
@@ -333,6 +338,16 @@ def main():
     if not raw.strip():
         raise SystemExit("! %s 是空的" % src)
 
+    # 🔴 生成前门禁：CosyVoice 语气标签是它专用格式，千问没有 instruct 入口，
+    # 带进去会把「用…的语气说」念出来并吞字。原料自带标签时直接拒，不给生成。
+    if NO_TAG and fxc.MARK in raw:
+        hit = next(l for l in raw.splitlines() if fxc.MARK in l).strip()[:80]
+        raise SystemExit(
+            "! 当前引擎 %s 只收纯正文，原料 %s 里带了 CosyVoice 专用标签 %s。\n"
+            "  命中：%s…\n"
+            "  改法：把每段 `用…的语气说%s。` 前缀删掉，只留正文；或显式 --engine cosyvoice。"
+            % (eng, src, fxc.MARK, hit, fxc.MARK))
+
     limit = args.max_chars or MAX_CHARS
     tags = None
     if args.tag_file:
@@ -359,6 +374,14 @@ def main():
         out_lines = [render(t, c) for t, c in pairs]
         bad = fxc.check_script(out_lines, limit, require_tag=req_tag)
         raise SystemExit("! 自动修了 3 轮仍不过，请手动改文案：\n" + fxc.format_bad(bad))
+
+    # ⛔ 输出前门禁：第二人称「你」必须已转成敬称「您」（除非显式 --no-polite-second）。
+    # 这是最后一道闸：前面 polish() 转过了，这里复核有没有漏（如后续逻辑又带进「你」）。
+    if not args.no_polite_second:
+        bad_person = person_gate.check("\n".join(c for _, c in pairs), kind="md")
+        if bad_person:
+            raise SystemExit("! 口播稿第二人称门禁未过，已拒绝输出：\n  "
+                             + bad_person[0]["problem"] + "\n  " + bad_person[0]["fix"])
 
     script = "\n\n".join(out_lines)
     items = [{"index": i + 1, "instruct_text": t, "text": c} for i, (t, c) in enumerate(pairs)]

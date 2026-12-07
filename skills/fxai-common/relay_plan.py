@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
-"""场景续接计划：决定 lines_data 每一行（= 每一段）要不要勾「场景续接」。
+"""场景续接计划：决定 lines_data 每一行（= 每一段）是否勾选「场景续接」。
 
-口径（2026-11-28 用户定，节点侧已定型）：
+口径（2026-11-28 定，2026-12-05 用户补全智能判定，节点侧已定型）：
 - 勾在**接缝的前一段**：本段勾了 → 保存节点把末尾 1 帧写 `<段号+1>.pt`，下一段读它做第 0 帧硬锚定。
-- **同一场景跨分镜要续、换场景必须断**：H3 的 K 帧钉整帧，换场景还开续接会把上一段的旧场景带进来
-  （2026-11-27 实测：开续接 + 换场景图 → 成片还是上一段的旧房间）。
-- **显式优先**：段数据里写 relay / 场景续接 / 续接 就按它来；没写才按「同场景」自动推断。
+- H3 的 K 帧钉的是**整帧**，所以自动续接要同时满足三道门：同场景 + 人物绑定序列不变
+  （没人进/出、Subject 位没换）+ 连续续接未超上限（默认 3 次）；换场景、人物进出、
+  正反打换 Subject 位、续接链过长都必须断（2026-11-27 换场景实测带旧房间；2026-12-05
+  EP06 人物串位实测）。
+- **显式优先**：段数据里写 relay / 场景续接 / 续接 就按它来；没写才走上述自动判定。
 - 只服务**多参考 / 影视剧场**链；多场景整类不续接（写端显式 False、读端不接段序号），
   调用方自己决定用不用本模块，本模块不做链路判断。
 
@@ -87,40 +89,103 @@ def scene_key(item):
     return imgs[-1]
 
 
-def plan(keys, explicit=None, auto=True):
-    """算每段要不要勾续接。
+def subject_key(item):
+    """取本段的人物绑定序列（用于判「人物有没有进出 / Subject 位有没有换人」）。
 
-    keys: 每段的场景标识（同一条链路上顺序排列，长度 = 段数）。
-    explicit: 与 keys 等长的列表，元素 True/False/None；None = 按自动规则。
-    auto: False 时只认 explicit（缺省全 False）。
+    约定 images 里人物图在前、场景图在最后；所以去掉最后一张场景图后，
+    剩下的**有序**元组就是本段的主体绑定。用有序而非集合：换机位使 A/B 互换
+    Subject 位时也必须断续接，否则末帧会把 A 钉到 B 的位上（串位）。
+    拿不到人物（单人图 / 纯场景）返回空元组，自动判定跳过人物检查。
+    """
+    imgs = _images_of(item)
+    if len(imgs) < 2:
+        return ()
+    return tuple(imgs[:-1])
 
-    规则：本段与**下一段**同场景 → 本段勾 True（勾在接缝的前一段）。
-    最后一段没有下一段，恒 False。
+
+# 自动续接的三道门（2026-12-05 用户定，替代旧「只看同场景」）：
+#   ① 同场景；② 人物绑定序列不变（没有人进/出、没有换 Subject 位）；
+#   ③ 连续续接次数 < RELAY_RUN_LIMIT（默认 4，即最多 3 次续接）。
+# 用户口径：不写「≤3」，执行程序统一写「< 4」，避免边界歧义。
+# 显式 relay 永远优先；自动断开的接缝会被调用方打印原因，方便回分镜层改设计。
+RELAY_RUN_LIMIT = 4
+MAX_RELAY_RUN = RELAY_RUN_LIMIT - 1   # 兼容旧名：旧 max_run=3 ⇔ 新 limit=4
+
+
+def _resolve_limit(relay_run_limit, max_run):
+    """兼容旧 max_run 参数；新口径一律用 relay_run_limit（连续次数 < 4）。"""
+    if max_run is not None:
+        return max(2, int(max_run) + 1)
+    return max(2, int(relay_run_limit or RELAY_RUN_LIMIT))
+
+
+def plan_ex(keys, explicit=None, auto=True, subjects=None,
+            relay_run_limit=RELAY_RUN_LIMIT, max_run=None):
+    """算续接标记并返回原因。返回 (flags, reasons)，长度都等于段数。
+
+    keys: 每段场景标识；subjects: 每段人物绑定序列（subject_key() 的输出，可缺省）。
+    explicit: 与 keys 等长，True/False/None；None = 走自动。
+    relay_run_limit: 连续续接次数上限（开区间），默认 4 → 第 4 次不勾。
+    reasons 取值：relay / scene_change / subject_change / run_limit / explicit / auto_off / last。
     """
     keys = list(keys or [])
     n = len(keys)
     flags = [False] * n
-    if auto:
-        for i in range(n - 1):
-            k1, k2 = keys[i], keys[i + 1]
-            if k1 and k2 and k1 == k2:
-                flags[i] = True
-    if explicit:
-        for i, v in enumerate(explicit):
-            if i < n and v is not None:
-                flags[i] = bool(v)
+    reasons = ["last"] * n
+    run = 0
+    limit = _resolve_limit(relay_run_limit, max_run)
+    for i in range(n - 1):
+        if explicit and i < len(explicit) and explicit[i] is not None:
+            flags[i] = bool(explicit[i])
+            reasons[i] = "explicit"
+            run = run + 1 if flags[i] else 0
+            continue
+        if not auto:
+            reasons[i] = "auto_off"
+            run = 0
+            continue
+        k1, k2 = keys[i], keys[i + 1]
+        if not (k1 and k2 and k1 == k2):
+            reasons[i] = "scene_change"
+            run = 0
+            continue
+        s1 = subjects[i] if subjects and i < len(subjects) else None
+        s2 = subjects[i + 1] if subjects and i + 1 < len(subjects) else None
+        if s1 is not None and s2 is not None and s1 != s2:
+            reasons[i] = "subject_change"
+            run = 0
+            continue
+        # 用户口径：连续次数 < limit 才允许；run 是已勾的连续次数，本次是第 run+1 次
+        if not (run + 1 < limit):
+            reasons[i] = "run_limit"
+            run = 0
+            continue
+        flags[i] = True
+        reasons[i] = "relay"
+        run += 1
     if n:
-        flags[-1] = False   # 最后一段没有下一段，勾了只会白写一个接点
+        flags[-1] = False
+        reasons[-1] = "last"
+    return flags, reasons
+
+
+def plan(keys, explicit=None, auto=True, subjects=None,
+         relay_run_limit=RELAY_RUN_LIMIT, max_run=None):
+    """算每段是否勾选续接（只取 plan_ex 的 flags，兼容旧调用）。"""
+    flags, _ = plan_ex(keys, explicit=explicit, auto=auto, subjects=subjects,
+                       relay_run_limit=relay_run_limit, max_run=max_run)
     return flags
 
 
-def apply(rows, keys, explicit=None, auto=True):
+def apply(rows, keys, explicit=None, auto=True, subjects=None,
+          relay_run_limit=RELAY_RUN_LIMIT, max_run=None):
     """把续接标记补成 rows 的第 4 项（就地改，返回同一个 rows）。
 
     rows 形如 [[时长, 提示词, "图1,图2"], ...]；补完是 [..., True/False]。
     场景加载器（FxAiScreenManager）读第 4 项；老数据只有 3 项按关闭处理，所以这里恒补齐。
     """
-    flags = plan(keys, explicit=explicit, auto=auto)
+    flags = plan(keys, explicit=explicit, auto=auto, subjects=subjects,
+                 relay_run_limit=relay_run_limit, max_run=max_run)
     for r, f in zip(rows, flags):
         while len(r) < 3:
             r.append("")

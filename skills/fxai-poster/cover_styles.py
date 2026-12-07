@@ -165,7 +165,7 @@ CSS_MAG = """
 """
 
 
-def _magazine(bg, t1, t2, sub, w, h, kicker_l="凤希 AI · 自动创作论", kicker_r="EP.01",
+def _magazine(bg, t1, t2, sub, w, h, kicker_l="凤希 AI · 自动化创作", kicker_r="EP.01",
               hs=132, bs=38, ks=26, fs=24, cx=76, pad=64, padx=60,
               pos="bottom", cb=64, foot=None):
     """foot 显式传 "" 即裸出（媒体封面不带品牌署名，见 02 册硬规则）；缺省保留品牌行。"""
@@ -827,6 +827,16 @@ def print_styles():
     print("兜底：有底图 → photo_big，没底图 → cream_capsule。")
 
 
+def _inject_bilingual(html, text, w, h):
+    """叠加层路线的双语兜底行：中文标题 · 外语标题同框上屏。"""
+    fs = max(14, int(round(min(w, h) * 0.021)))
+    div = ("<div style=\"position:absolute;left:0;right:0;top:1.2%%;z-index:99;"
+           "text-align:center;font-family:'Microsoft YaHei','Tahoma',sans-serif;"
+           "font-size:%dpx;color:#fff;font-weight:600;letter-spacing:.06em;"
+           "text-shadow:0 2px 8px rgba(0,0,0,.9)\">%s</div>" % (fs, text))
+    return html.replace("</div></body>", div + "</div></body>", 1)
+
+
 def render(style, out_dir, name, bg=None, w=1080, h=1920, **kw):
     st = STYLES[style]
     if st["fn"] is None:
@@ -834,7 +844,10 @@ def render(style, out_dir, name, bg=None, w=1080, h=1920, **kw):
     if not bg and st.get("need_bg", True):
         raise SystemExit("样式 %s 需要 --bg 底图（cream_capsule 的人物/截图是可选的，"
                          "可改用 shot= 或都不传）" % style)
+    bilingual = kw.pop("bilingual", "")
     html = st["fn"](bg, w=w, h=h, **kw)
+    if bilingual:
+        html = _inject_bilingual(html, bilingual, w, h)
     html = html.replace("</head>", "<style>%s</style></head>" % slides._font_face_css(), 1)
     return slides.render(name, html, pathlib.Path(out_dir), w=w, h=h)
 

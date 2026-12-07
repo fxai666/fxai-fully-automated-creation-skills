@@ -17,6 +17,8 @@
 
 **caption 管「怎么唱」，lyrics 管「唱什么」，两者不混写。**
 
+> 写 caption 前先查风格词库：`fxai-music-style-dict` 的 `style_dict.py find --vocal duet --style mandopop`，取一张官方卡片（`show <ID>`）作骨架，再按本曲改词。对唱一律先 `--vocal duet` 筛。
+
 ### 2.1 Caption = 三段式结构化描述（固定三个标题、按顺序，约 300–500 字）
 
 | 段 | 写什么 |
@@ -25,18 +27,7 @@
 | **Vocal Details** | **人声性别与音色（必写！不写会漂成纯音乐）**、演唱方式（逐段）、和声/伴唱、人声 FX |
 | **Arrangement** | 当成**时间线**写：什么乐器从头到尾锚定、什么中途进/退，逐段的律动与强度变化 |
 
-对唱写法：
-
-```
-Global Metadata: bpm 72, key G major, 新中式古风 / 国风抒情。情绪从清雅铺陈渐入温润相合，尾声归于宁静。
-场景：宣纸画室、砚池墨光、山水长卷。混音温暖，人声居中靠前，古琴与弦乐铺底。
-Vocal Details: 男女对唱（duet），Singer A（男声）低沉温润的中低音；Singer B（女声）清亮柔和的女声。
-演唱分工固定：所有 [Verse] 段落由男声 Singer A 独唱；所有 [Chorus] 段落由女声 Singer B 独唱；
-[Bridge] 段落两人逐句交替应答（call-and-response），男声一句、女声一句轮换。两种音色对比鲜明。
-人声干净贴麦，中度混响，延迟只打在句尾。
-Arrangement: 主奏古琴走圆润散音与琵琶清亮轮指贯穿全曲；洞箫与竹笛在主歌轻声穿插；
-大提琴与弦乐长音铺底。前奏只有古琴与竹笛；主歌加入琵琶；副歌进入弦乐与轻鼓；尾奏回到古琴独奏。
-```
+对唱的 Vocal Details 按**官方四子项模板**写（来源：官方 `music-caption-rewriter` 的 duet 模板如 `mandopop-ballad_0003.txt`）：`Vocal Gender & Timbre` / `Vocal Style` / `Harmony/Backing Vocals` / `Vocal FX` 四个子项各占一行。开头用 `Singer A (Male) and Singer B (Female)` 绑定两位歌手性别与音色；**分工写在 `Vocal Style` 那段自然语言里**（如 "alternate lead lines in the verses, merge in the choruses"），不逐段列归属表、不写另一声部静默。判据见第三节门禁。
 
 ### 2.2 Lyrics = 英文段落标签 + 歌词（**标签独占一行**）
 
@@ -53,15 +44,25 @@ Arrangement: 主奏古琴走圆润散音与琵琶清亮轮指贯穿全曲；洞�
 2. **标签是唯一的结构指令**；歌词正文只负责内容与情绪，别在歌词里写「（男）」「（女）」——会被**当歌词唱出来**。
 3. **想让副歌重复就再写一遍歌词**，只重复标签不重复歌词无效。
 
-## 三、对唱怎么分工（**关键**）
+## 三、对唱分工门禁（**提交生成前必跑**）
 
-官方**没有**「逐句演唱者」标签。对唱靠两条腿：
+```bash
+python music3_duet_gate.py <歌词单.md>     # 退出码 0 通过 / 1 拦截
+```
 
-1. **Caption 的 Vocal Details 里显式声明歌手**：给两个歌手起名（`Singer A（男声）` / `Singer B（女声）`），并写清**演唱分工**。
-2. **用段落标签承载分工**（最可靠）：`[Verse]` 归男声、`[Chorus]` 归女声、`[Bridge]` 两人逐句交替——然后在 Vocal Details 里把这条规则写明。
+门禁直接读歌词单里送模的 lyrics 与 Vocal Details 两块来判，不查中间表。判据表：
 
-> ⚠️ **仍是「引导式」，不是硬保证。** 生成后**必须**用基频（f0）验证实际人声，**以实际音频为准**回填 `- sing:`（方法见 `07-双人对唱.md` 第四、五节）。
-> 若某一版对唱比例不理想，可换 `seed` 重抽（M3 非确定性），或把段落级分工写得更死。
+| 检查对象 | 判据 | 命中处置 |
+|---|---|---|
+| lyrics 段落 | 只准官方结构标签（白名单 14 类），标签独占一行、可带数字编号 | 改写为白名单标签 |
+| lyrics 正文 | 不得出现人声标签（`[male vocal]` / `[duet]` 等）、演唱者标记（`男：` / `（女）`）、标签带 `Male/Female` 后缀 | 删标签，分工移入 Vocal Details |
+| Vocal Details | 官方四子项齐备：`Vocal Gender & Timbre` / `Vocal Style` / `Harmony/Backing Vocals` / `Vocal FX`（中英标题皆认） | 补齐缺项 |
+| Vocal Details | 开头用 `Singer A (Male)` / `Singer B (Female)` 绑定两歌手性别（须同时有 male 与 female 绑定）；分工写进 `Vocal Style` 自然语言 | 补性别绑定、把分工写进 Vocal Style |
+| Vocal Details | 只写正面配置，不得写另一声部静默（静默 / 沉默 / silent / muted 等）；**不逐段列归属表** | 删静默句与逐段表 |
+
+> 判据来源是官方 duet 模板实证，不是社区实测。旧口径「逐段归属表 + 禁 Singer A/B + 禁静默」里只有「禁静默」是对的，前两条已废弃。
+
+**声部归属是引导式，不是硬保证**：结构合规只保证送模格式正确，不保证模型逐段照唱。生成后用 f0 验证实际人声，以实际音频为准回填 `- sing:`（见 `07-双人对唱.md` 第四、五节）。比例不理想换 `seed` 重抽（M3 非确定性）。
 
 ### 与分镜模板的关系
 

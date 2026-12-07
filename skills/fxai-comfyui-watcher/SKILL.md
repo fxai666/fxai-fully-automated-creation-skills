@@ -32,7 +32,7 @@ description: ComfyUI 任务进度广播监听与「等任务完成」通知（�
 
 | 需求 | 命令 |
 |------|------|
-| **等某个任务跑完（首选）** | `$WATCH wait <prompt_id> --timeout 5400` |
+| **等某个任务跑完（首选）** | `$WATCH wait <prompt_id>`（**默认无限等终态**，不要传 `--timeout`） |
 | 看进度/产物/最近日志 | `$WATCH status <prompt_id>`（前缀即可，如 `status 1c8d942e`） |
 | 在跑的任务 | `$WATCH top` |
 | **查已生成到第几镜** | `$WATCH shots <prompt_id> [--dir 保存目录] [--total 总镜数] [--files]` |
@@ -41,11 +41,11 @@ description: ComfyUI 任务进度广播监听与「等任务完成」通知（�
 | 取监听自己的 clientId | `$WATCH sid` |
 | 停掉常驻监听 | `$WATCH stop` |
 
-`wait` 退出码：**0=success / 1=error·interrupted / 2=超时**，完成时直接打印成片文件名。`next <pid>` 等「全部保存完毕」就退出并触发会话通知；`progress <pid>` 读本地游标看中途进度；`--log` 让过程落盘供事后查。
+`wait` 退出码：**0=success / 1=error·interrupted / 2=未拿到终态**（默认无限等；只有显式传正数 `--timeout` 才有"限时"概念），完成时直接打印成片文件名。`next <pid>` 等「全部保存完毕」就退出并触发会话通知；`progress <pid>` 读本地游标看中途进度；`--log` 让过程落盘供事后查。
 
 ## 标准流程：提交 → 提交 wait → 等通知
 
-提交渲染拿到 `prompt_id`（写进 `epNN_pid.txt`）后立刻起一个 wait 放后台，它出终态时本会话会收到通知，收到后跑 `acceptance_burn` 烧字幕：`python ".../comfy_watch.py" wait <prompt_id> --timeout 5400`。
+提交渲染拿到 `prompt_id`（写进 `epNN_pid.txt`）后立刻起一个 wait 放后台，它出终态时本会话会收到通知，收到后跑 `acceptance_burn` 烧字幕：`python ".../comfy_watch.py" wait <prompt_id>`。**不要传 `--timeout`**——长任务没有超时，没出终态就一直等。
 
 ## 台账文件（运行时目录 `~/.workbuddy/runtime/comfy_ws`，可用 `COMFY_WATCH_HOME` 改）
 

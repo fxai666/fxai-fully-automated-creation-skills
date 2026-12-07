@@ -1,6 +1,6 @@
 ---
 name: fxai-poster
-description: 图片设计（全类型：视频封面 / 海报 / 文章配图 / 社交图 / 电商图 / 信息图 / 视频内嵌图）。主线是 AI 生图打底再叠文案层：hybrid（默认，生图+叠字）/ image（纯画面）/ web（中文须精确或大段文字）；类型与必备要素见 `08` 册，三道质检门（规格预检 / 提示词要素 / 成图指标）见 `09` 册。封面另有 9 种样式（含竖排、奶油胶囊卡），按类别自动选也可指定（`cover_styles.py`，`--list-styles` 查表），产物 PNG 可直接铺到视频首帧。不做：视频本体生成（→fxai-audio-video / fxai-mv-pipeline / fxai-short-drama）、纯配音（→fxai-voiceover）。
+description: 图片设计（视频封面/海报/文章配图/社交图/电商图/信息图/视频内嵌图）。AI 生图打底再叠文案：hybrid（默认）/ image / web；类型与要素见 08 册，三道质检门见 09 册。封面 9 种样式见 cover_styles.py（--list-styles），PNG 可铺视频首帧。视频本体生成与纯配音转交其他技能。
 agent_created: true
 ---
 
@@ -24,11 +24,13 @@ agent_created: true
 | `references/09-质检门禁.md` | **交付前必读**：三道门的判据与返修路径 |
 | `references/10-千问2.1提示词规范.md` | **写提示词必读**：六段骨架、引号规则、人物绑定、尺寸、跨技能调用 |
 | `references/11-封面多尺寸与平台规格.md` | 跨平台封面：尺寸 key / 留白侧 / 生图优先 / 验收 |
+| `../fxai-mv-pipeline/references/11-多语种双语显示规范.md` | 🔴 多语种歌必读：封面须中文标题 + 原语种标题双显示，由 `bilingual_guard` 强制 |
 | `references/svg-icons.md`、`infographic-template.html` | 图标与信息图版式实例 |
 | `poster.py`、`cover_batch.py` | 出图入口；`--gen-cover` 带字 / `--gen-base` 底图 |
 | `cover_styles.py`、`cover_side.py` | 9 种样式（`render` / `render_matrix`）；按留白判文字侧 |
 | `cover_prompt.py` | 版式 → 生图提示词，六段骨架第三段写足排版 |
 | `cover_sizes.json` | 平台封面尺寸与站点规格唯一真源（片头卡尺寸不写死，运行时取视频） |
+| `live_cover.py` | 🔴 **直播封面模板（程序固化）**：只出视频号 3:4 + B站 4:3 两张 JPG；换文案改 CONTENT 字典或 `--content` JSON，不出 16:9 |
 | `video_size.py` / `check_head_size.py` | 视频宽高探测、32 倍数换算、片头卡尺寸门禁 |
 | `qc.py` | 三检 `pre`/`prompt`/`post`/`types` |
 

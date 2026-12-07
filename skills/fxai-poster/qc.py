@@ -23,6 +23,8 @@ import sys
 
 _SKILLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(_SKILLS, "fxai-audio-video"))
+sys.path.insert(0, os.path.join(_SKILLS, "fxai-common"))
+import bilingual_guard as _bi   # noqa: E402  多语种双显示判定唯一源
 
 # 用途类型库：尺寸与字数上限是唯一出处，08 册引本表
 TYPES = {
@@ -181,10 +183,11 @@ OUTFIT = re.compile(r"衬衫|外套|西装|裙|纱|卫衣|风衣|毛衣|上衣|T
 EXPOSE_RISK = re.compile(r"裸露|裸肩|赤裸|上身无衣|无上衣|全裸")
 # 多人场景里用剪影 / 隐脸规避第二张参考图，会让那位人物变成自由发挥的路人
 SILHOUETTE_EVADE = re.compile(
-    r"剪影|侧影|只留轮廓|看不清脸|不露脸|面部隐在|隐在.{0,6}(?:阴影|逆光|树影)|避免.{0,6}张脸|第二张脸")
+    r"剪影|侧影|只留轮廓|看不清脸|不露脸|面部隐在|隐在.{0,6}(?:阴影|逆光|树影)|"
+    "\u907f\u514d" r".{0,6}张脸|第二张脸")
 
 
-def check_prompt(text, has_role=False, need_text=True, role_count=None):
+def check_prompt(text, has_role=False, need_text=True, role_count=None, bilingual=False):
     """提示词要素检查：缺哪类补哪类。need_text=True 时按文案生在图上查文字区。
 
     role_count = 本次生成实际传入的参考图张数（>0 时启用数量硬门禁）。
@@ -206,9 +209,18 @@ def check_prompt(text, has_role=False, need_text=True, role_count=None):
         for name, why, pat in TEXT_RULES:
             add(name, re.search(pat, t, re.I), why, f"补「{name}」：{why}")
         quoted = re.findall(r'["“]([^"”]{1,40})["”]', t)
-        add("文案条数", len(quoted) <= 4, "≤4 条（主标 / 副标 / 徽章 / 底栏）",
-            "文案超过四条模型会合并或丢条：保留主标 + 副标 + 徽章 + 底栏，其余挪到叠加层",
+        limit = 5 if bilingual else 4
+        expect = ("≤5 条（多语种封面：主标 / 外语原名 / 副标 / 徽章 / 底栏）" if bilingual
+                  else "≤4 条（主标 / 副标 / 徽章 / 底栏）")
+        add("文案条数", len(quoted) <= limit, expect,
+            "文案超过上限模型会合并或丢条：保留中文主标 + 外语原名，其余挪到叠加层",
             value=f"{len(quoted)} 条")
+        if bilingual:
+            zh_ok = any(_bi.has_cjk(q) for q in quoted)
+            for_ok = any(_bi.has_foreign(q) for q in quoted)
+            add("中文+外语双显示", zh_ok and for_ok,
+                "中文标题与外语原名同时进引号，逐字写清",
+                "封面.json 补 title（中文）与 title_foreign（该语种），两者都要写进提示词")
         long_lines = [q for q in quoted if len(q) > 14]
         add("引号内字数", not long_lines, "单条 ≤14 字；主标另按 ≤7 字（横版 ≤9）",
             f"超长文案：{'、'.join(long_lines[:3])}；拆成两行或换短词，长句模型会漏字折行",

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""片头卡尺寸门禁：片头卡 PNG 必须严格等于成片分辨率，1:1 拼接，禁止 scale 缩放。
+"""片头卡尺寸门禁：片头卡 PNG 必须严格等于成片分辨率，1:1 拼接，不得用 scale 缩放。
 
 2026-11-28 立。根因：拿平台横封面 1920×1080 缩放塞进 1280×768 成片，
 一道 scale 把文字边缘抹糊。正确做法：ffprobe 读成片宽高 → 向上取 32 倍数原生生图
@@ -67,7 +67,7 @@ def main():
                   % (nw, nh, expect[0], expect[1]), file=sys.stderr)
             return 4
         if hw > nw or hh > nh or (nw - hw) >= 32 or (nh - hh) >= 32:
-            print("FAIL 原生 %dx%d → 成品 %dx%d 不是合法裁切（应只裁 ≤31px，禁止缩放）"
+            print("FAIL 原生 %dx%d → 成品 %dx%d 不是合法裁切（应只裁 ≤31px，不得缩放）"
                   % (nw, nh, hw, hh), file=sys.stderr)
             return 4
         print("只裁不缩校验：原生 %dx%d → 成品 %dx%d（裁掉 %d×%d px）"
@@ -77,7 +77,7 @@ def main():
         msg = ("FAIL 片头卡尺寸 != 成片尺寸：拼接会走 scale 缩放，文字/人物发虚。"
                "重出命令：cover_batch.py --project <项目> --gen-cover "
                "--gen-size video_head --video <成片.mp4>；"
-               "或显式 --video-size WxH。禁止用 scale 补救。")
+               "或显式 --video-size WxH。scale 补救不得启用。")
         if a.allow_scale:
             print("WARN " + msg + "（--allow-scale 已放行，交付禁用）", file=sys.stderr)
             return 0

@@ -13,7 +13,7 @@
 就是 ×4.44，force_style 里写 28 实际烧成 124px em，是「字幕巨大」的根因。
 旧「字号 ∝ 短边（横 0.056 / 竖 0.048、横 0.050 / 竖 0.042）」连续比例算法已彻底删除。
 2026-12-01 起改为**离散档位**：竖屏按短边分 704→32 / 1080→48 两档、横屏 38，
-仍禁止任何连续缩放或外部覆盖；档位只在本模块登记，全技能同步。
+连续缩放与外部覆盖均不得启用；档位只在本模块登记，全技能同步。
 """
 import re
 
@@ -88,7 +88,7 @@ def assert_fixed_header(ass_text, w, h):
     ph = re.search(r"PlayResY:\s*(\d+)", ass_text)
     actual = (int(pw.group(1)), int(ph.group(1))) if pw and ph else (-1, -1)
     if fs != expect:
-        raise RuntimeError(f"[字幕字号门禁] 期望固定档 {expect}，实际 {fs}；禁止按比例缩放字号")
+        raise RuntimeError(f"[字幕字号门禁] 期望固定档 {expect}，实际 {fs}；按比例缩放字号不得启用")
     if actual != (int(w), int(h)):
         raise RuntimeError(f"[字幕 PlayRes 门禁] 期望 {w}x{h}，实际 {actual[0]}x{actual[1]}")
     return fs

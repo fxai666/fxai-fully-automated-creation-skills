@@ -26,6 +26,7 @@ if _VC_ROOT not in _sys.path:
     _sys.path.insert(0, _VC_ROOT)
 import video_encode as _venc
 import subtitle_style as _sub_style   # ASS 字号/样式唯一真相源（全技能通用）
+import bilingual_guard as _bi        # 多语种「中文 + 原语种」双显示门禁（唯一判定源）
 # <<< 交付码率统一出口 <<<
 import os
 import re
@@ -277,17 +278,21 @@ def _align_lines_words(words, lyrics, sections=None, gap=0.6):
         nw = len(pw)
         if nw >= nlines:
             # 按字数权重切词块；保证每行至少 1 词
+            # ★ 上界要留够后面每一行的 1 词（nw - 剩余行数），旧写法少留 1 个词，
+            #   词数恰等于行数时会切出空块 → blk[0] IndexError（2026-12-06 修）。
             bounds, c = [0], 0
             for i in range(i1, i2 + 1):
                 c += w[i]
-                bounds.append(max(bounds[-1] + 1, min(nw - (nlines - len(bounds) - 1),
-                                                       int(round(nw * c / tot)))))
+                cap = nw - (nlines - len(bounds))  # 本行最多切到这里，后面每行留 1 词
+                bounds.append(max(bounds[-1] + 1, min(cap, int(round(nw * c / tot)))))
             bounds[-1] = nw
             for k, i in enumerate(range(i1, i2 + 1)):
                 wa, wb = bounds[k], bounds[k + 1]
                 if wb <= wa:
                     wb = min(nw, wa + 1)
                 blk = pw[wa:wb]
+                if not blk:  # 兜底：切空时退到该短语末尾 1 词，绝不丢行
+                    blk = pw[min(wa, nw - 1):min(wa, nw - 1) + 1] or pw[-1:]
                 items.append({
                     "index": i + 1,
                     "start": round(blk[0][0], 2), "end": round(blk[-1][1], 2),
@@ -569,7 +574,8 @@ def _is_inst_placeholder(txt):
 
 
 def write_subtitles(items, out_dir, out_name="字幕", karaoke=False,
-                    max_line_sec=10.5, video_size=None, style=DEFAULT_STYLE):
+                    max_line_sec=10.5, video_size=None, style=DEFAULT_STYLE,
+                    translations=None, main_script=""):
     """按歌词时间轴写 字幕.srt / 字幕.ass（UTF-8 无 BOM，FontName=Microsoft YaHei）。
 
 ★ 超长句（> max_line_sec）自动切成两拍显示：歌词文本不变，只是分两行、各占对应时长，
@@ -577,23 +583,35 @@ def write_subtitles(items, out_dir, out_name="字幕", karaoke=False,
 ★ video_size=(w,h)：ASS 的 PlayResX/Y 写**视频真实分辨率**（竖屏必备）；
   字号取离散档横 38 / 竖屏短边<960→32、≥960→48，不按比例缩放（公共模块 subtitle_style.py）。
 ★ 器乐/间奏占位（「（器乐，无词）」等）自动跳过，不上屏（见 _is_inst_placeholder）。
+★ translations=[逐句中文译文]（与歌词行 1 起 index 对应）：多语种歌必须传，
+  每条字幕写「原语种 + 中文」双行；ASS 用行内 \\fn 给两种文字各选可显示字体。
 """
 
+    if translations and len(translations) < max(
+            [int(it.get("index") or 0) for it in items] or [0]):
+        raise RuntimeError("[双语门禁] 中文译文 %d 条，少于歌词行数；逐句补齐" % len(translations))
     srt, ev, n = [], [], 0
     for it in items:
         s, e, txt = it["start"], it["end"], it.get("lyric", "")
         if _is_inst_placeholder(txt):
             continue
+        idx = int(it.get("index") or 0)
+        tr = (translations[idx - 1] if translations and idx > 0
+              and idx <= len(translations) else "")
         dur = max(0.0, e - s)
         cur = s
         pieces = _split_long_line(txt, dur, max_line_sec)
+        tr_pieces = _split_long_line(tr, dur, max_line_sec) if tr else []
         for j, (seg_txt, ratio) in enumerate(pieces):
             seg_end = e if j == len(pieces) - 1 else round(cur + dur * ratio, 2)
+            seg_tr = tr_pieces[min(j, len(tr_pieces) - 1)][0] if tr_pieces else tr
             n += 1
             srt.append(str(n))
             srt.append("%s --> %s" % (_srt_time(cur), _srt_time(seg_end)))
-            srt.append(seg_txt)
+            srt.append(_bi.srt_line(seg_txt, seg_tr) if seg_tr else seg_txt)
             srt.append("")
+            ass_txt = (_bi.ass_line(seg_txt, seg_tr, main_script)
+                       if seg_tr else seg_txt)
             if karaoke:
                 nch = max(1, len(seg_txt.replace(" ", "")))
                 per = max(1, int(round((seg_end - cur) * 100.0 / nch)))  # \k 单位=厘秒
@@ -602,7 +620,7 @@ def write_subtitles(items, out_dir, out_name="字幕", karaoke=False,
                           % (_ass_time(cur), _ass_time(seg_end), kar))
             else:
                 ev.append("Dialogue: 0,%s,%s,Default,,0,0,0,%s"
-                          % (_ass_time(cur), _ass_time(seg_end), seg_txt))
+                          % (_ass_time(cur), _ass_time(seg_end), ass_txt))
             cur = seg_end
     p1 = os.path.join(out_dir, out_name + ".srt")
     p2 = os.path.join(out_dir, out_name + ".ass")
@@ -611,6 +629,8 @@ def write_subtitles(items, out_dir, out_name="字幕", karaoke=False,
     _w, _h = video_size if video_size else (1280, 768)
     with open(p2, "w", encoding="utf-8", newline="\n") as f:
         f.write(ass_header(_w, _h, style=style) + "\n".join(ev) + "\n")
+    if translations:
+        _bi.verify_ass(p2)   # 写后自检：每条字幕都必须原语种 + 中文双显示
     return p1, p2
 
 
@@ -894,7 +914,8 @@ def _absorb_orphan_phrases(items, passes, gap=2.5, min_len=0.4):
 
 def run_align(audio, lyrics_text, out_dir, out_name="字幕", karaoke=False,
               transcript=None, video_size=None, multi_pass=0, verify=True,
-              duration=None, style=DEFAULT_STYLE, seg_lens=DEFAULT_SEG_LENS):
+              duration=None, style=DEFAULT_STYLE, seg_lens=DEFAULT_SEG_LENS,
+              translations=None, main_script=""):
     """whisper 多分段各一版（默认 9/11/13 三版）→ 正确歌词替换 → 行级校对位置（通用主入口）。
 
 video_size=(w,h)：用于生成正确 PlayRes 的 ASS。
@@ -1008,7 +1029,7 @@ video_size=(w,h)：用于生成正确 PlayRes 的 ASS。
         raise RuntimeError("对齐失败：whisper 多分段与兜底路径都没产出（%s）" % audio)
 
     write_subtitles(items, out_dir, out_name, karaoke=karaoke, video_size=video_size,
-                    style=style)
+                    style=style, translations=translations, main_script=main_script)
     json.dump([list(x) for x in spans],
               open(os.path.join(out_dir, "_vocal_spans.json"), "w", encoding="utf-8"),
               ensure_ascii=False)
@@ -1038,7 +1059,7 @@ video_size=(w,h)：用于生成正确 PlayRes 的 ASS。
 
     # 后重新写字幕
     write_subtitles(items, out_dir, out_name, karaoke=karaoke, video_size=video_size,
-                    style=style)
+                    style=style, translations=translations, main_script=main_script)
     json.dump([list(x) for x in spans],
               open(os.path.join(out_dir, "_vocal_spans.json"), "w", encoding="utf-8"),
               ensure_ascii=False)

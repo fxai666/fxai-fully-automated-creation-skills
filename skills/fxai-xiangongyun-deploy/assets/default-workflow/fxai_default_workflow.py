@@ -46,9 +46,24 @@ ORIG_RE = re.compile(r"/\*FXAI_ORIG_K:([A-Za-z0-9+/=]+)\*/")
 MARK_HTML_START = "<!--FXAI_DF_START-->"
 MARK_HTML_END = "<!--FXAI_DF_END-->"
 
-K_START = "var K={"
-K_START_PATCHED = "var K="
-K_END = ",_e=JSON.stringify(K)"
+# 序列化那一句是 `,_e=JSON.stringify(G)`；变量名随前端打包重排变化（1.60 是 K，1.61 是 G），
+# 所以不写死变量名，从这一句反查图对象。
+SERIALIZE_RE = re.compile(r",_e=JSON\.stringify\(([A-Za-z_$][\w$]*)\)")
+
+
+def locate_graph(t, start=0):
+    """定位内置默认图：返回 (定义起点, 序列化逗号位置, 变量名)，找不到给 None。"""
+    m = SERIALIZE_RE.search(t, start)
+    if not m:
+        return None
+    var = m.group(1)
+    pat = re.compile(r"(?<![\w$.])" + re.escape(var) + r"=\{last_node_id:")
+    last = None
+    for mm in pat.finditer(t, start, m.start()):
+        last = mm
+    if not last:
+        return None
+    return last.start(), m.start(), var
 
 
 def static_dirs():
@@ -66,18 +81,19 @@ def load_graph_json():
 def patch_bundle(path, graph, digest, check=False, revert=False):
     t = open(path, encoding="utf-8", errors="replace").read()
     mark = MARK_RE.search(t)
+    body = mark.end() if mark else 0
 
     if revert:
         if not mark:
             return "OK：未打过补丁"
         m = ORIG_RE.search(t)
         if not m:
-            return "FAIL：没有原始 K 备份，无法还原"
+            return "FAIL：没有原始段备份，无法还原"
         orig = base64.b64decode(m.group(1)).decode("utf-8")
-        a = t.find(K_START_PATCHED, mark.end())
-        b = t.find(K_END, a) if a >= 0 else -1
-        if a < 0 or b < 0:
-            return "FAIL：定位不到自定义 K 段"
+        hit = locate_graph(t, body)
+        if not hit:
+            return "FAIL：定位不到自定义默认图段"
+        a, b, _var = hit
         t2 = t[:a] + orig + t[b:]
         t2 = MARK_RE.sub("", t2)
         t2 = ORIG_RE.sub("", t2)
@@ -89,29 +105,32 @@ def patch_bundle(path, graph, digest, check=False, revert=False):
         return "OK：已是自定义默认图（哈希一致，无需重打）"
 
     if mark:
-        a = t.find(K_START_PATCHED, mark.end())
-        b = t.find(K_END, a) if a >= 0 else -1
-        if a < 0 or b < 0:
-            return "FAIL：找不到已打补丁的 K 段"
+        hit = locate_graph(t, body)
+        if not hit:
+            return "FAIL：找不到已打补丁的默认图段"
+        a, b, var = hit
+        eq = t.find("=", a)
         t2 = (t[:mark.start()] + "/*FXAI_DEFAULT_GRAPH_V1:%s*/" % digest
-              + t[mark.end():a] + "var K=" + graph + t[b:])
+              + t[mark.end():eq + 1] + graph + t[b:])
         if not check:
             open(path, "w", encoding="utf-8").write(t2)
         return "OK：已更新自定义默认图（工作流有改动）"
 
-    a = t.find(K_START)
-    b = t.find(K_END, a) if a >= 0 else -1
-    if a < 0 or b < 0:
-        return "SKIP：找不到 var K{ / _e 锚点（前端版本可能变了）"
-
-    orig = t[a:b]                       # 'var K={...}' 整段
+    hit = locate_graph(t, 0)
+    if not hit:
+        return "SKIP：找不到内置默认图变量（前端版本可能变了）"
+    a, b, var = hit
+    eq = t.find("=", a)
+    if eq < 0 or eq > b:
+        return "SKIP：默认图变量结构不认识"
+    orig = t[a:b]                       # 'K={...}' / 'G={...}' 整段
     b64 = base64.b64encode(orig.encode("utf-8")).decode("ascii")
     t2 = ("/*FXAI_DEFAULT_GRAPH_V1:%s*/" % digest
           + "/*FXAI_ORIG_K:" + b64 + "*/"
-          + t[:a] + "var K=" + graph + t[b:])
+          + t[:eq + 1] + graph + t[b:])
     if not check:
         open(path, "w", encoding="utf-8").write(t2)
-    return "OK：已替换内置默认图（%d → %d 字节）" % (len(orig), len(graph) + 6)
+    return "OK：已替换内置默认图 %s（%d → %d 字节）" % (var, len(orig), len(graph) + len(var) + 1)
 
 
 def strip_index(path, check=False):

@@ -16,12 +16,18 @@
     与最终版并存即不合规，判据见 01 册「产物落点」。
   - 分层目录：video / music / doc / audio / output 属旧布局，交付物一律放项目根
     （图片多才允许 image/）。
-  - 项目清单：项目根应写 _fxai_project.json（category + title）。
-  - 项目记忆：项目根应写 _fxai_memory.md（跨会话续做靠它接口径）。
+  - 文本格式：项目内（过程区除外）与清单 deliver 段的 .txt 一律不合规，文本交付物用 .md。
+  - 清单素材路径：交付清单.json 任一字段值出现本机盘符绝对路径即不合规，服务端素材只记相对路径。
+  - 生成服务地址：_fxai_project.json 须有 runtime.生成服务地址（http(s)），提交生成时写入。
+  - 提示词文档：项目根须有 提示词.md，六段小标题齐全且每段一个独立代码块（程序落盘）。
+  - 项目清单：项目根须写 _fxai_project.json（category + title），缺项即不合规。
+  - 项目记忆：项目根须有 `_fxai_memory.md`，且项目目录内自带记忆空间
+    `.workbuddy/memory/`（MEMORY.md 指向口径真身、日志落这里），缺一即不合规。
 
 退出码：0 = 干净；1 = 有不合规项；2 = 目录不存在。
---strict 把「过程目录 / 归档目录 / 过程区残留 / 过程文件 / 分层目录 / 历史版本 / 清单缺失」
-一并计入失败。
+全部判据默认即失败（2026-12-06 起不再分「提示项」）：过程目录 / 归档目录 / 过程区残留 /
+过程文件 / 分层目录 / 历史版本 / 清单缺失 / 文本格式 / 清单路径 / 服务地址 / 提示词文档 /
+项目记忆（含记忆空间）任一项不满足即退出码 1。`--strict` 保留为兼容参数，行为与默认一致。
 不删除、不移动、不修改任何文件——只出报告，整改由调用方执行。
 """
 import sys
@@ -31,6 +37,12 @@ sys.dont_write_bytecode = True
 import json
 import os
 import re
+
+# 六段式段名表与公共门禁同源（不在此处写死段名）
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _HERE)
+sys.path.insert(0, os.path.normpath(os.path.join(
+    _HERE, '..', '..', 'fxai-h3-video-prompt')))
 
 JUNK_DIRS = {
     '__pycache__', 'node_modules', '.git', '.svn', '.hg', '.idea', '.vscode',
@@ -66,6 +78,10 @@ STALE_WORD_RE = re.compile(
     r'|(?:^|_)old|(?:^|_)bak|(?:^|_)backup|(?:^|_)temp|(?:^|_)test', re.I)
 STALE_VER_RE = re.compile(r'(?:^|[_\-])v\d+(?:[_\-]|$)|v\d+(?=\.)|(?:^|[_\-])final[_\-]?\d+', re.I)
 DELIVER_EXT = MEDIA_EXT | {'.mp3', '.wav', '.flac', '.m4a', '.pdf', '.md', '.docx', '.pptx', '.xlsx'}
+
+# 文本交付物格式：纯文本一律 .md；.txt 只允许出现在过程区（_tmp 等，交付时清空）
+TEXT_WRONG_EXT = '.txt'
+TEXT_OK_EXT = '.md'
 
 # 旧的分层布局目录：交付物一律放项目根，图片多才允许 image/
 LAYER_DIRS = {'video', 'videos', 'music', 'doc', 'docs', 'audio', 'output', 'outputs', '成片', '视频', '音频'}
@@ -110,7 +126,7 @@ def is_stale_version(name):
 
 
 def scan(root):
-    junk, work, stray, procs, layers, stale = [], [], [], [], [], []
+    junk, work, stray, procs, layers, stale, text_wrong = [], [], [], [], [], [], []
     for cur, dirs, files in os.walk(root):
         rel = os.path.relpath(cur, root)
         rel = '' if rel == '.' else rel.replace('\\', '/')
@@ -142,6 +158,8 @@ def scan(root):
                 junk.append({'path': path, 'kind': 'file', 'why': f})
             elif is_process_file(f):
                 procs.append(path)
+            elif os.path.splitext(f)[1].lower() == TEXT_WRONG_EXT:
+                text_wrong.append({'path': path, 'should': f[:-len(TEXT_WRONG_EXT)] + TEXT_OK_EXT})
             elif is_stale_version(f):
                 stale.append(path)
     # 过程区残留：_tmp 等交付时应清空到 0
@@ -154,7 +172,7 @@ def scan(root):
                     tmp_left['bytes'] += os.path.getsize(os.path.join(cur, f))
                 except OSError:
                     pass
-    return junk, work, stray, procs, layers, stale, tmp_left
+    return junk, work, stray, procs, layers, stale, text_wrong, tmp_left
 
 
 def check_manifest(root):
@@ -178,6 +196,128 @@ def check_manifest(root):
     return {'ok': True, 'msg': ''}
 
 
+# 服务端素材在交付清单里只记服务端相对路径（<子目录>/<文件名>）；
+# 本机盘符绝对路径（C:/ I:/ K:\ 等）不得出现在任何清单字段值里。
+ABS_DRIVE_RE = re.compile(r'(?:^|[^\w])[A-Za-z]:[\\/]')
+
+
+def is_gen_project(root):
+    """本项目是否提交过生成（ComfyUI 路线）。
+
+    判据：项目根有 提示词.md，或 交付清单.json 的「生成链路.后端/脚本」非空，
+    或 _fxai_project.json 已记录 runtime.生成服务地址。
+    纯本地项目（封面 HTML 渲染、剪辑合成、转写烧字幕）两项判 N/A；
+    生成项目硬查 runtime_url 与 prompt_doc。
+    """
+    if os.path.isfile(os.path.join(root, '提示词.md')):
+        return True
+    p = os.path.join(root, '交付清单.json')
+    if os.path.isfile(p):
+        try:
+            with open(p, 'r', encoding='utf-8') as fp:
+                gl = json.load(fp).get('生成链路') or {}
+            if str(gl.get('后端') or '').strip() or str(gl.get('脚本') or '').strip():
+                return True
+        except Exception:
+            pass
+    p = os.path.join(root, MANIFEST)
+    if os.path.isfile(p):
+        try:
+            with open(p, 'r', encoding='utf-8') as fp:
+                rt = json.load(fp).get('runtime') or {}
+            if str(rt.get('生成服务地址') or '').strip():
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def check_runtime_url(root):
+    """提交生成须在 _fxai_project.json 记录实际服务地址；缺项即不合规。"""
+    if not is_gen_project(root):
+        return ''
+    p = os.path.join(root, MANIFEST)
+    if not os.path.isfile(p):
+        return '缺 %s，无法记录生成服务地址' % MANIFEST
+    try:
+        with open(p, 'r', encoding='utf-8') as fp:
+            obj = json.load(fp)
+    except Exception as e:
+        return '%s 解析失败：%s' % (MANIFEST, e)
+    rt = obj.get('runtime') or {}
+    if not isinstance(rt, dict):
+        return 'runtime 段不是对象'
+    u = str(rt.get('生成服务地址') or '').strip()
+    if not u:
+        return '缺 runtime.生成服务地址：提交生成前须记录实际服务地址'
+    if not re.match(r'^https?://', u):
+        return 'runtime.生成服务地址 不是合法的 http(s) 地址：%s' % u
+    return ''
+
+
+def check_delivery_refs(root):
+    """交付清单里出现本机盘符绝对路径即判不合规；返回命中字段路径与值。"""
+    p = os.path.join(root, '交付清单.json')
+    if not os.path.isfile(p):
+        return []
+    try:
+        with open(p, 'r', encoding='utf-8') as fp:
+            obj = json.load(fp)
+    except Exception:
+        return []
+    bad = []
+
+    def walk(node, path):
+        if isinstance(node, dict):
+            for k, v in node.items():
+                walk(v, '%s.%s' % (path, k) if path else str(k))
+        elif isinstance(node, list):
+            for i, v in enumerate(node):
+                walk(v, '%s[%d]' % (path, i))
+        elif isinstance(node, str) and ABS_DRIVE_RE.search(node):
+            bad.append({'field': path, 'value': node[:120]})
+
+    walk(obj, '')
+    return bad
+
+
+def check_prompt_doc(root):
+    """交付必须有标准六块版式的 提示词.md（程序落盘，非手写随意排版）。
+
+    判据：文件存在 → 六段小标题齐全 → 每段一个独立 ```text 代码块 →
+    块内正文非空。段名与顺序取公共门禁 SEG_ORDER，本脚本不另立段名表。
+    返回 '' 表示通过，否则返回不合规原因。
+    """
+    if not is_gen_project(root):
+        return ''
+    p = os.path.join(root, '提示词.md')
+    if not os.path.isfile(p):
+        return '缺 提示词.md（提交生成时由 char_swap.py 自动落盘）'
+    try:
+        with open(p, 'r', encoding='utf-8') as fp:
+            body = fp.read()
+    except Exception as e:
+        return '提示词.md 读取失败：%s' % e
+    try:
+        import h3_format_gate as gate
+        segs = gate.SEG_ORDER
+    except Exception:
+        return '公共门禁 h3_format_gate 不可用，无法校验提示词版式'
+    shots = re.findall(r'(?m)^##\s+(镜头|分镜|场景)\s*\d+', body)
+    if not shots:
+        return '提示词.md 缺镜头节（应写 ## 镜头 N · 简述（起止秒），见 07 册）'
+    heads = re.findall(r'(?m)^###\s+(.+?)\s*$', body)
+    missing = [s for s in segs if s not in heads]
+    if missing:
+        return '提示词.md 缺六段小标题：%s（当前 %s）' % ('、'.join(missing), '、'.join(heads) or '无')
+    blocks = re.findall(r'```(?:text|plaintext)?\s*\n(.*?)\n```', body, re.S | re.I)
+    if len(blocks) < len(segs):
+        return '提示词.md 代码块只有 %d 个，六段须各自独立成块（见 07 册）' % len(blocks)
+    if any(not b.strip() for b in blocks[:len(segs)]):
+        return '提示词.md 有空的段落代码块'
+    return ''
+
+
 def check_memory(root):
     p = os.path.join(root, MEMORY)
     if not os.path.isfile(p):
@@ -189,7 +329,15 @@ def check_memory(root):
         return {'ok': False, 'msg': '%s 读取失败：%s' % (MEMORY, e)}
     if not body.strip():
         return {'ok': False, 'msg': '%s 为空' % MEMORY}
-    return {'ok': True, 'msg': '%d 字符' % len(body)}
+    # 项目记忆空间必须在项目目录内（2026-12-06 用户定：记忆随项目走，不散在工作区）
+    try:
+        import project_memory as _pm
+    except Exception as e:
+        return {'ok': False, 'msg': '记忆空间校验不可用：%s' % e}
+    ok, msg, _d = _pm.check(root)
+    if not ok:
+        return {'ok': False, 'msg': '项目记忆空间不合规：' + msg}
+    return {'ok': True, 'msg': '%d 字符 / %s' % (len(body), msg)}
 
 
 def brief(items, limit=15):
@@ -211,13 +359,19 @@ def main(argv):
         print('目录不存在：%s' % root)
         return 2
 
-    junk, work, stray, procs, layers, stale, tmp_left = scan(root)
+    junk, work, stray, procs, layers, stale, text_wrong, tmp_left = scan(root)
     man = check_manifest(root)
     mem = check_memory(root)
+    abs_refs = check_delivery_refs(root)
+    runtime_err = check_runtime_url(root)
+    prompt_err = check_prompt_doc(root)
     soft = (len(stray) + len(procs) + len(layers) + len(stale)
             + (1 if tmp_left['files'] else 0)
-            + (0 if man['ok'] else 1) + (0 if mem['ok'] else 1))
-    failed = bool(junk) or (strict and soft > 0)
+            + (0 if man['ok'] else 1))
+    # 全部判据默认硬失败（2026-12-06 用户定：能程序判断的一律当失败项，
+    # --strict 为兼容参数，行为同默认）。
+    failed = (bool(junk) or bool(text_wrong) or bool(abs_refs) or bool(runtime_err)
+              or bool(prompt_err) or (not mem['ok']) or soft > 0)
 
     if as_json:
         print(json.dumps({
@@ -230,6 +384,10 @@ def main(argv):
             'process_files': procs,
             'layer_dirs': layers,
             'stale_versions': stale,
+            'text_format': text_wrong,
+            'abs_refs': abs_refs,
+            'runtime_url': runtime_err or 'OK',
+            'prompt_doc': prompt_err or 'OK',
             'manifest': man,
             'memory': mem,
         }, ensure_ascii=False, indent=2))
@@ -258,11 +416,27 @@ def main(argv):
     if stale:
         print('疑似历史版本 %d 个（交付结果只留最终版，见 01 册「产物落点」）：' % len(stale))
         print('\n'.join(brief(stale)))
-    print('项目清单：%s' % ('%s OK' % MANIFEST if man['ok'] else 'WARN ' + man['msg']))
-    print('项目记忆：%s' % ('%s OK（%s）' % (MEMORY, mem['msg']) if mem['ok'] else 'WARN ' + mem['msg']))
+    if text_wrong:
+        print('文本格式不合规 %d 个（纯文本一律 .md，见 01 册「文本类交付物」）：' % len(text_wrong))
+        for t in text_wrong:
+            print('  %s  ->  %s' % (t['path'], t['should']))
+    if abs_refs:
+        print('清单素材路径不合规 %d 处（服务端素材只记相对路径，见 10 册）：' % len(abs_refs))
+        for a in abs_refs:
+            print('  %s = %s' % (a['field'], a['value']))
+    gen = is_gen_project(root)
+    if runtime_err:
+        print('生成服务地址：不合规 — %s（提交生成前须写入项目清单）' % runtime_err)
+    elif not gen:
+        print('生成服务地址：N/A（本项目无 ComfyUI 生成提交）')
+    if prompt_err:
+        print('提示词文档：不合规 — %s（见 07 册「人读版排版」）' % prompt_err)
+    elif not gen:
+        print('提示词文档：N/A（本项目无生成提示词）')
+    print('项目清单：%s' % ('%s OK' % MANIFEST if man['ok'] else '不合规 — ' + man['msg']))
+    print('项目记忆：%s' % ('%s OK（%s）' % (MEMORY, mem['msg']) if mem['ok']
+                          else '不合规 — %s（项目口径与记忆空间只落项目目录，见 01 册「记忆分层」）' % mem['msg']))
     tail = '不合规，按上面清单整改后重跑' if failed else '通过'
-    if not failed and soft:
-        tail = '通过；过程文件/清单有 %d 项提示，交付前用 --strict 收紧' % soft
     print('结论：%s' % tail)
     return 1 if failed else 0
 

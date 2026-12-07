@@ -1,7 +1,7 @@
 {
   "note": "封面尺寸唯一真源。站点台账只引用 key，绝不各自写像素。改尺寸只改这一个文件，全部站点自动跟随。",
-  "version": 5,
-  "updated_at": "2026-11-28",
+  "version": 6,
+  "updated_at": "2026-12-06",
 
   "policy": {
     "principle": "能统一就统一，不统一才分裂。同一个竖屏尺寸能过就不许再出一张。",
@@ -9,9 +9,11 @@
     "minimal_set_why": "竖屏站全部吃 1080×1920；横版站与所有「视频封面位」吃 1920×1080。两张覆盖全部 13 站。平台上传框比例（如抖音竖 3:4 / 横 4:3）是平台自己的裁切框，不是另出第三张的理由。",
     "default_output": ["vert_9x16", "horiz_16x9"],
     "default_output_why": "项目 封面.json 的 sizes 默认只列这两个 key；其余 key 是历史备选产物，不默认生成、不默认交付。",
-    "full_set": ["vert_9x16", "vert_3x4", "square_1x1", "horiz_16x9", "wechat_235"],
+    "full_set": ["vert_9x16", "vert_3x4", "square_1x1", "horiz_16x9", "horiz_4x3", "wechat_235"],
     "full_set_when": "仅历史备选；只有站点明确给出专用位、且裁切会切到字、并经用户明确同意才追加。默认不走。",
-    "never": "不许把竖版硬塞进横版位，也不许让平台替我们裁字。竖排文字须落在 3:4 安全区内。"
+    "live_cover_set": ["vert_3x4", "horiz_4x3"],
+    "live_cover_set_why": "🔴 直播封面专用集（用户 2026-12-06 定）：只做视频号 3:4 与 B站 4:3 两张，**不出 horiz_16x9**（16:9 对直播封面是错误尺寸）。适用「直播封面」场景，普通视频封面仍走 minimal_set。模板已程序固化为 live_cover.py：换文案改 CONTENT 字典或传 --content JSON，直接出两张 JPG。",
+    "never": "不许把竖版硬塞进横版位，也不许让平台替我们裁字。竖排文字须落在 3:4 安全区内。直播封面不许拿 1920×1080 顶替 B站 4:3。"
   },
 
   "crop_safe_zone": {
@@ -24,6 +26,10 @@
       "safe": [0.125, 0.0, 0.75, 1.0],
       "why": "抖音横 4:3 框从 16:9 中央裁，保留 x 12.5%~87.5%"
     },
+    "horiz_4x3": {
+      "safe": [0.05, 0.08, 0.95, 0.92],
+      "why": "B站主封面 4:3；个人空间按 16:10 显示会裁上下，故上下各留 8% 边距，主标与清单集中在中部"
+    },
     "cross_platform": "跨站通发时取两者交集：竖版只把字放在中央 3:4 内，横版只把字放在中央 4:3 内。",
     "landscape_into_portrait": "横屏作品发竖版站，一律出「横图完整居中（1080×608，y=656）+ 模糊铺底」的零裁切竖版，判据是中央 3:4 完整包含前景图。"
   },
@@ -35,7 +41,7 @@
     },
     "vert_3x4": {
       "w": 1080, "h": 1440, "ratio": "3:4", "layout": "portrait", "anchor": "top",
-      "note": "历史备选：图文社区首图位更紧凑。默认不生成。"
+      "note": "🔴 视频号直播封面专用尺寸。直播封面场景默认用它，不拿 9:16 顶替。主标大字可不收字号向右压过去。"
     },
     "square_1x1": {
       "w": 1080, "h": 1080, "ratio": "1:1", "layout": "portrait", "anchor": "top",
@@ -43,11 +49,15 @@
     },
     "horiz_16x9": {
       "w": 1920, "h": 1080, "ratio": "16:9", "layout": "landscape", "anchor": "center",
-      "note": "横版统一尺寸。模糊底铺满 + 主体居中不裁人，所有视频封面位都用它。"
+      "note": "横版统一尺寸。模糊底铺满 + 主体居中不裁人，所有视频封面位都用它。🔴 直播封面场景不用它（B站直播封面是 4:3，详见 12 册）。"
+    },
+    "horiz_4x3": {
+      "w": 1440, "h": 1080, "ratio": "4:3", "layout": "landscape", "anchor": "center",
+      "note": "🔴 B站投稿/直播封面专用。标准 1200×900（2023-11 起，旧 16:10/1146×717 弃用），出 1440×1080 等比放大更清晰；关键文字居中避二次裁切。"
     },
     "video_head": {
       "w": 1280, "h": 768, "ratio": "跟随成片", "layout": "landscape", "anchor": "center",
-      "note": "🔴 视频首帧片头卡专用，不是交付平台的封面（平台双封面仍是 vert_9x16 + horiz_16x9 两张）。这里的 w/h 只是兜底默认：运行时必须用 cover_batch.py --video <成片.mp4>（ffprobe 自动读宽高）或 --video-size WxH 覆盖，最终 PNG 必须严格等于成片分辨率。千问2.1 只能原生出 32 倍数，因此按成片宽高向上取 32 倍数生图，再只裁不缩回到成片尺寸；全程禁止 scale。拿平台横封面缩放塞进视频会发虚。"
+      "note": "🔴 视频首帧片头卡专用，不是交付平台的封面（平台双封面仍是 vert_9x16 + horiz_16x9 两张）。这里的 w/h 只是兜底默认：运行时必须用 cover_batch.py --video <成片.mp4>（ffprobe 自动读宽高）或 --video-size WxH 覆盖，最终 PNG 必须严格等于成片分辨率。千问2.1 只能原生出 32 倍数，因此按成片宽高向上取 32 倍数生图，再只裁不缩回到成片尺寸；全程不得用 scale。拿平台横封面缩放塞进视频会发虚。"
     },
     "wechat_235": {
       "w": 900, "h": 383, "ratio": "2.35:1", "layout": "landscape", "anchor": "center",
@@ -64,9 +74,9 @@
     "xiaohongshu":     {"prefer": "vert_9x16", "min": [720, 1280], "ratio_ok": ["9:16", "3:4"], "crop": true,  "evidence": "经验", "note": "竖屏站，9:16 可过；3:4 仅在专门首图位更优"},
     "zhihu":           {"prefer": "vert_9x16", "min": [720, 1280], "ratio_ok": ["9:16", "16:9"], "crop": true, "evidence": "经验", "note": "视频发布页封面可裁，竖版可过"},
     "weibo":           {"prefer": "vert_9x16", "min": [720, 1280], "ratio_ok": ["9:16", "3:4"], "crop": true,  "evidence": "实测", "note": "封面上传本地图，竖版可过"},
-    "bilibili":        {"prefer": "horiz_16x9", "min": [1146, 717], "ratio_ok": ["16:9"], "crop": true, "evidence": "实测", "note": "投稿封面 16:9，低于 1146×717 被拒"},
-    "baijiahao":       {"prefer": "horiz_16x9", "min": [960, 540], "ratio_ok": ["16:9", "3:4"], "crop": true, "evidence": "经验", "note": "横版封面位"},
-    "toutiao":         {"prefer": "horiz_16x9", "min": [960, 540], "ratio_ok": ["16:9", "3:4"], "crop": true, "evidence": "经验", "note": "横版封面位"},
+    "bilibili":        {"prefer": "horiz_4x3", "min": [1200, 900], "ratio_ok": ["4:3"], "crop": true, "evidence": "用户 2026-12-06 确认 + 公开查证", "note": "投稿封面 4:3 标准 1200×900（2023-11 起；旧 16:10/1146×717 已弃用）。显示端手机首页 4:3 / 个人空间 16:10 / 播放器 16:9，关键文字居中安全区。直播封面同规格，程序模板 live_cover.py"},
+    "baijiahao":       {"prefer": "horiz_16x9", "min": [960, 540], "ratio_ok": ["16:9", "3:4"], "evidence": "经验", "note": "横版封面位"},
+    "toutiao":         {"prefer": "horiz_16x9", "min": [960, 540], "ratio_ok": ["16:9", "3:4"], "evidence": "经验", "note": "横版封面位"},
     "csdn":            {"prefer": "horiz_16x9", "min": [960, 540], "ratio_ok": ["16:9"], "crop": false, "evidence": "实测", "note": "裁剪下限 960×540：竖版裁完 614×346 被拒收，只能用横版"},
     "youtube":         {"prefer": "horiz_16x9", "min": [1280, 720], "ratio_ok": ["16:9"], "crop": true, "evidence": "实测", "note": "缩略图 1280×720，单图 ≤2MB"},
     "wechat_mp":       {"prefer": "wechat_235", "min": [900, 383], "ratio_ok": ["2.35:1"], "crop": true, "evidence": "经验", "note": "公众号首图专用比例，其他比例会被裁"}

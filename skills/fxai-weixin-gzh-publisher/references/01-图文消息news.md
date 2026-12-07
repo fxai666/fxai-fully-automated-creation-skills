@@ -11,14 +11,14 @@
  freepublish/publish（微信 freepublish/submit 的 media_id）→ 已发表
 ```
 
-正文 HTML 里的图写**本地绝对路径**即可，`draft-add` 会逐个上传、自动替换成微信图床 URL，不用自己先传素材。建完草稿核对回包的 `images_uploaded`，**为 0 就不发布**。
+正文 HTML 里的图写**本地绝对路径**即可，`draft-add` 会逐个上传、自动替换成微信图床 URL，不用自己先传素材。建完草稿核对回包的 `images_uploaded`，**为 0 就不发布**；再跑一次 `draft-get` 回读 `author`，不等于「凤希AI」就重建（见 1.2）。
 
 ## 1.2 字段规范（官方 draft/add，逐条照抄）
 | 字段 | 必填 | 规范 |
 |---|---|---|
 | `article_type` | 否 | 图文消息填 `"news"`（不填默认就是它） |
 | `title` | **是** | **≤32 字**（接口按 32 字校验） |
-| `author` | 否 | ≤16 字 |
+| `author` | **是（我们必填）** | ≤16 字，固定「凤希AI」。🔴 不填不会报错——微信后台会按账号默认作者名静默兜底，发出去的名字就不是「凤希AI」；`draft-add` 已做三档兜底（`--author` → `config.json/default_author` → 固定值），建完仍须回读核对 |
 | `digest` | 否 | ≤120 字；不填自动取正文前 54 字 |
 | `content` | **是** | HTML；支持标签，必须少于 2 万字符且 <1M；**JS 会被去除**，图 URL 必须是上传接口返回的 |
 | `content_source_url` | 否 | 「阅读原文」链接，≤1KB（保留 `https://www.fxai.site/`） |

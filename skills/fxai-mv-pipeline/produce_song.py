@@ -29,6 +29,7 @@
 歌再多脚本体积也不增长；加新歌 = 建项目目录 + 写这几个文件，**不改代码**。
   项目目录 {WORKSPACE}/{歌名}/
   ├ 歌曲.md      【输入·创作源】## 创作思路 / ## 曲风 / ## 穿搭 / ## 歌词
+  │              （多语种歌另写 ## 中文对照，与歌词逐行对应；见 references/11）
   ├ 场景素材.md  【输入】创意素材池：`## 素材 N｜名称` + img/sdesc/cam/camf/act
   │             （只提供场景氛围 + 各自运镜，**数量不由它决定**，由时间规则算）
   ├ 分镜剧本.md  【输入/输出】N 条最终分镜（唯一创作档，脚本回读解析）
@@ -62,16 +63,20 @@ sys.path.insert(0, SKILL)
 sys.path.insert(0, os.path.join(os.path.dirname(SKILL), "fxai-audio-video"))
 # 六段式提交门禁的唯一事实源（与短剧共用同一条，见 h3_format_gate.audit_ref2va_six_segment）
 sys.path.insert(0, os.path.join(os.path.dirname(SKILL), "fxai-h3-video-prompt"))
+sys.path.insert(0, os.path.join(os.path.dirname(SKILL), "fxai-common"))
+import bilingual_guard as _bi
 import audio_video as _av
 from mv_pipeline import (gen_music, gen_char_view, gen_scene_image, gen_mv,
-                         url_to_rel, cleanup_song_tmp)
+                         url_to_rel, cleanup_song_tmp, split_fourview_front)
+from comfy_client import upload_image as _upload_image
 from mv_config import (load_config, get_character,
                        resolve_ref, cn)
 # ★ 歌词精确对齐（Lyric-First）：音乐之后立刻对齐，供分镜创作判定「哪段在唱」
 import lyrics_align
 from lyrics_align import (run_align, classify_segments, write_timeline,
                           parse_transcript, filter_vocal_segments,
-                          load_timeline, burn_subtitle, ffmpeg_path)
+                          load_timeline, burn_subtitle, ffmpeg_path,
+                          write_subtitles)
 
 # 音乐工作区根：优先读环境变量 MUSIC_WORKSPACE（跨机器/换盘通用化），缺省回退默认
 WORKSPACE = os.environ.get("MUSIC_WORKSPACE") or os.getcwd()
@@ -153,6 +158,8 @@ def load_song_project(song_dir, song):
     style = sec.get("曲风", "").strip()
     if not style:
         raise RuntimeError("歌曲.md 缺少「## 曲风」段：%s" % song_md)
+    # ★ 多语种铁律：含非中文语种时，必须有逐句中文对照，否则整条管线直接拦下。
+    bi = _bi.check_lyrics(song_dir, lyrics)
 
     pool_path = os.path.join(song_dir, "场景素材.md")
     scenes = []
@@ -202,6 +209,10 @@ def load_song_project(song_dir, song):
         # ★ 音乐最长时长（秒）：仅 minimax3 生效（占位符 fxai_music_duration，模型可提前结束）。
         "music_duration": int(prod.get("music_duration") or 300),
         "lyrics": lyrics,
+        # ★ 多语种双语：None=纯中文歌；dict=translations / main_script 等，字幕必须双行上屏
+        "bilingual": bi,
+        "lyric_translations": (bi or {}).get("translations") or [],
+        "main_script": (bi or {}).get("main_script") or "",
         "scenes": scenes,
         "camera_library": prod.get("camera_library") or [],
         "compose_variants": prod.get("compose_variants") or [],
@@ -590,9 +601,10 @@ seg: 来自 lyrics_align.classify_segments 的分段信息
             if _sj not in _singers:
                 _singers.append(_sj)
         _sing_ref = "、".join("<Subject %d> (S%d)" % (sj, sj) for sj in _singers)
+        _sing_ref_sum = "、".join("<Subject %d>" % sj for sj in _singers)  # 摘要不带 (Sx)
         audio_desc = ("<Audio 1> 是本段对应的原声音轨（含清晰人声演唱与伴奏），"
                       "作为 %s 的音色参考和目标视频的完整最终音轨。" % _sing_ref)
-        _duet = "（本段为对唱，%s 分别开口）" % _sing_ref if len(_singers) > 1 else ""
+        _duet = "（本段为对唱，%s 分别开口）" % _sing_ref_sum if len(_singers) > 1 else ""
         summary = ("[reference generation + audio reuse] 本段画面中是 %s 站在 <Subject %d> 的实景里。"
                    "目标视频展示 %s 在 <Subject %d> 中演唱，收在最后一个音符落下、双唇轻轻闭合的安静神情。"
                    "本段为「%s」，音频中有人声演唱%s。"
@@ -654,15 +666,32 @@ seg: 来自 lyrics_align.classify_segments 的分段信息
             _first = True
             _lip = ("嘴唇正对镜头、口型随 <Audio 1> 的每一句歌词逐字精准开合，全程只有她一人开口、唇形与歌声严格同步；"
                     if k < 2 else "唇形与 <Audio 1> 中的人声精准同步开合，")
+            # ★ 合唱：同一时间窗里的多名歌手合并成一个事件（2026-12-06）。
+            #   不合并的话，后一个人的事件时间戳会回退到已经唱过的时间点，时间轴乱序，
+            #   H3 会把两个声部当成"轮流唱"，合唱段就唱成了接唱。
+            _grp = []
             for _sj, _a, _b in plan:
+                if _grp and abs(_grp[-1][0] - _a) < 0.02 and abs(_grp[-1][1] - _b) < 0.02:
+                    _grp[-1][2].append(_sj)
+                else:
+                    _grp.append((_a, _b, [_sj]))
+            for _a, _b, _sjs in _grp:
                 if _a > _cur + 0.05:
                     _parts.append(("%s （起唱前）：%s" % (_av.fmt_at(_cur), _pre_tail))
                                   if not _first else
                                   ("（起唱前）：%s" % _pre_tail))
                 _lead = "" if _first else (_av.fmt_at(_a) + " ")
-                _parts.append(
-                    "%s（演唱）：<Subject %d> (S%d) 开口演唱，%s%s%s，%s"
-                    % (_lead, _sj, _sj, _lip, _act_txt, _face, _perf_tail))
+                if len(_sjs) > 1:
+                    _who = "、".join("<Subject %d> (S%d)" % (x, x) for x in _sjs)
+                    _parts.append(
+                        "%s（合唱）：%s 同时开口演唱，两人的唇形各自与 <Audio 1> 中自己的声部同步开合，"
+                        "一个唱低声部、一个唱高声部、口型不必完全一致，%s%s%s"
+                        % (_lead, _who, _act_txt, _face, _perf_tail))
+                else:
+                    _sj = _sjs[0]
+                    _parts.append(
+                        "%s（演唱）：<Subject %d> (S%d) 开口演唱，%s%s%s，%s"
+                        % (_lead, _sj, _sj, _lip, _act_txt, _face, _perf_tail))
                 _first = False
                 _cur = _b
             # 人声窗口终点 = 该段真实收音点；到点才收，不提前 1 秒闭唇
@@ -717,7 +746,7 @@ seg: 来自 lyrics_align.classify_segments 的分段信息
         _pair_lock = (k >= 2)
     if _pair_lock and k >= 2:
         _pl = ("（构图锁定）镜头始终保持在能同时容纳 %s 的距离，两人全程同时出现在同一画面内，"
-               "不得推进到只框住其中一人、不得切到单人特写；" % people)
+               "不得把镜头收窄成单人特写、不得切到只拍一个人；" % people)
         if head and timeline.startswith(head):
             timeline = head + "\n" + _pl + "\n" + timeline[len(head):].lstrip("\n")
         else:
@@ -737,9 +766,18 @@ seg: 来自 lyrics_align.classify_segments 的分段信息
         _pair_lock = (k >= 2)
     if _pair_lock and k >= 2:
         _frame_tail = ("构图全程保持人物同框：%s 始终同时出现在同一画面内，"
-                       "镜头不得只框住其中一人、不得推成单人特写；" % people) + _frame_tail
+                       "镜头不得收窄成单人特写、不得推成只拍一个人；" % people) + _frame_tail
     # 🔴 六段小标题一律中文（2026-11-24 用户定，规范见 references/10 §1）：
     # 门禁已支持中英段名归一化（实测中文段名 PASS），MV 与短剧都用中文小标题。
+    # ★ 裸代词归一（2026-12-06）：双人段把 act / 首帧句 / 器乐拍里的「她、他」换成
+    #   <Subject N> 全称——H3 靠主体名判断动作落到哪张脸上，裸代词会让它押错人。
+    if k >= 2:
+        _wi = next((i for i, d in enumerate(char_descs, 1) if "女" in d), None)
+        _mi = next((i for i, d in enumerate(char_descs, 1) if "男" in d), None)
+        if _wi and _mi:
+            timeline = timeline.replace("他们", "两人").replace("她们", "两人")
+            timeline = re.sub(r"(?<!其)她", "<Subject %d>" % _wi, timeline)
+            timeline = re.sub(r"(?<!其)他", "<Subject %d>" % _mi, timeline)
     return (
         "主体定义:\n"
         + "\n".join(subj_defs) + "\n" + audio_desc + "\n"
@@ -776,7 +814,9 @@ def audit_ref2va_prompts(prompts, prompt_rules=None, seg_meta=None):
     prompt_rules / seg_meta 由调用点传入，用于校验配置类规则 ⑥⑦。
     """
     from h3_format_gate import audit_ref2va_six_segment
-    bad = audit_ref2va_six_segment(prompts)
+    # MV / 口播是「原音频驱动」写法：时间轴按【起/承/合】与（人声结束）走，正文自然叙述，
+    # 不套短剧对白镜头的「建场句 → 时间轴拍 / 禁裸代词」范式（2026-12-06）。
+    bad = audit_ref2va_six_segment(prompts, profile="audio_driven")
     rules = prompt_rules or {}
     metas = seg_meta or []
     for i, p in enumerate(prompts or [], 1):
@@ -803,9 +843,13 @@ def audit_ref2va_prompts(prompts, prompt_rules=None, seg_meta=None):
             bad.append("跨镜头延续：head_by_seg 未覆盖全部段号，缺 %s——每段须承接上一段收尾（规范 §3.6）"
                        % _missing[:8])
     # ⑦ full_sing 一致性（规范 §3.7）：演唱段有段内人声断档时须开 full_sing
+    #   ★ 对唱例外（2026-12-06）：写了 `- sing:` 的双人段，断档由「演唱者计划」逐窗驱动
+    #     （换人/换气时自然闭唇，见 _parse_sing_plan 的（起唱前）句），不需要 full_sing；
+    #     full_sing 是单人音频驱动的写法，套到对唱上会强制「只有她一人开口」。
     _has_gap = any((m.get("vocal") and len(m.get("vocal_windows") or []) > 1)
                    for m in metas)
-    if _has_gap and not rules.get("full_sing"):
+    _duet_plan = any((m.get("sing") or "").strip() for m in metas)
+    if _has_gap and not rules.get("full_sing") and not _duet_plan:
         bad.append("演唱段存在段内人声断档（多 vocal_windows）却未开 full_sing——段内静音不被处理（规范 §3.7）")
     # ⑧ 同框锁（规范 §3.5.1）：主体定义里 ≥3 个主体（≥2 人 + 1 场景）时，构图句须写同框约束，
     #   否则模型在唇形句重复出现时会把镜头推成单人特写（林间信段 6/7/10 实测漂移）。
@@ -828,6 +872,16 @@ def audit_ref2va_prompts(prompts, prompt_rules=None, seg_meta=None):
     return True
 
 
+def render_ref2va_md(p):
+    """人读版 `运镜提示词.md` 的六块渲染 —— 转发公共门禁，本技能不另立规则。
+
+    提交给 ComfyUI 的 lines_data 仍用原始 p，排版不污染出片真值。
+    """
+    from h3_format_gate import render_six_segment_md
+    txt = p if isinstance(p, str) else str(p.get("prompt") or "")
+    return render_six_segment_md(txt, "运镜提示词")
+
+
 # ★ 演唱表情编排队列（2026-11-24 用户定）：
 #   「不同的歌词、不同的歌曲段，人物之间的表情互动都要做到位，别弄得太严肃」。
 #   此前演唱行固定一句「表情安静专注」——20 段 188 秒里"笑"只出现 3 次、
@@ -836,7 +890,7 @@ def audit_ref2va_prompts(prompts, prompt_rules=None, seg_meta=None):
 SING_EXPRESSIONS = [
     "<Subject 1> 眉眼放松、嘴角带着一点没完全醒的笑意，唱到长音时眼睫垂下再抬起，句尾 <Subject 1> 侧头看 <Subject 2> 一眼，<Subject 2> 也在看 <Subject 1>",
     "<Subject 1> 眼睛里带着暖意、眉梢随乐句抬起，像在说一件只有两个人知道的事，唱完一句 <Subject 1> 抬眼正撞上 <Subject 2> 的视线，<Subject 1> 与 <Subject 2> 一起笑了",
-    "<Subject 1> 神情温柔而专注，唱到高处时下巴微抬、嘴角上扬，<Subject 2> 抬眼看 <Subject 1>、跟着 <Subject 1> 的节奏点头",
+    "<Subject 1> 神情温柔而专注，唱到高处时把脸抬起来望向远处、嘴角上扬，<Subject 2> 抬眼看 <Subject 1>、跟着 <Subject 1> 的节奏点头",
     "<Subject 1> 唇边一直挂着浅笑，唱到动情处眉眼低下来、声音放轻，<Subject 1> 再抬眼看 <Subject 2>，<Subject 2> 的手就停在 <Subject 1> 手边没挪开",
     "<Subject 1> 眼睛发亮、笑意一直没从脸上退下去，唱到欢快的句子 <Subject 1> 转向 <Subject 2>，<Subject 2> 挑眉配合 <Subject 1>，两人对视着笑",
     "<Subject 1> 神情认真，眼睛却含着笑，唱到某一句时抬眼看 <Subject 2>，<Subject 2> 愣了一下，随即也笑了",
@@ -1050,7 +1104,7 @@ seg_info: lyrics_align.classify_segments 的结果（含 type / vocal / vocal_wi
                 scene_table[_j]["img"] = (
                     scene_table[_j]["img"]
                     + "；画面环境呼应此段歌词意境：「" + _lyr
-                    + "」，但只表现其中的自然与环境意象（花田、光线、微风、天空、水面等），"
+                    + "」，但只表现其中的自然与环境意象（光线、天气、天空、地面与空气里的细节），"
                     + "保持空镜、不出现任何人物")
 
     out = []
@@ -1363,6 +1417,8 @@ def main():
     print("[lyrics] 读取项目歌曲文件 ->", lyrics_path_root)
 
     LYRICS = spec["lyrics"]
+    TRANS = spec.get("lyric_translations") or []
+    MAIN_SCRIPT = spec.get("main_script") or ""
     STYLE = spec["style"]
     # ★ 实际喂给音乐模型的提示词：优先用「## 音乐描述」（M3 的结构化 Caption），否则回退「## 曲风」。
     MUSIC_PROMPT = spec.get("music_prompt") or STYLE
@@ -1488,6 +1544,16 @@ def main():
             _s["lyrics"] = [dict(x, lyric=x.get("text", "")) for x in _s.get("lyrics", [])]
         lyric_items = tl.get("lyric_lines") or []
         step("1.5/6 复用已有歌词对齐（字幕.ass + 歌词时间轴.json）")
+        if TRANS:
+            try:
+                _bi.verify_ass(SUB_ASS)   # 复用旧字幕也要过双语门
+            except RuntimeError:
+                step("1.5/6 旧字幕未双显示 → 复用时间轴重建双语字幕（不重跑 whisper）")
+                _items = [dict(x, lyric=x.get("text", x.get("lyric", "")))
+                          for x in lyric_items]
+                write_subtitles(_items, SONG_DIR, out_name="字幕",
+                                video_size=(MV_W, MV_H),
+                                translations=TRANS, main_script=MAIN_SCRIPT)
     else:
         step("1.5/6 歌词精确对齐（whisper 时间轴 → 与歌词强制对齐）")
         # 已有转写就复用，不重跑 whisper（whisper 没变，重跑纯浪费时间）
@@ -1496,7 +1562,8 @@ def main():
         # 否则竖屏（768x1280）会按横屏画布算坐标，字幕位置错乱。
         lyric_items = run_align(ALIGN_AUDIO, LYRICS, SONG_DIR, out_name="字幕",
                                 transcript=_trs0 if os.path.isfile(_trs0) else None,
-                                video_size=(MV_W, MV_H))
+                                video_size=(MV_W, MV_H),
+                                translations=TRANS, main_script=MAIN_SCRIPT)
         # ★ 人声判定用「whisper 原始时间刻度」做交集：
         # 不用歌词强制对齐结果（后者会把真唱段当幻觉丢掉，误判成无人声）。
         _trs = os.path.join(SONG_DIR, "_transcript.txt")
@@ -1643,8 +1710,20 @@ def main():
             _char, _rel = gen_char_view(_desc, ref=_ref, views=4,
                                         tag="%s_%d" % (T["char"], _idx),
                                         subdir="song_charview", num=_idx - 1)
-            char_rels.append(_rel)
-            archive(_char, IMG_DIR, "人物%d.png" % _idx)  # ★ 归档：四视图 -> 图片/人物N.png
+            archive(_char, IMG_DIR, "人物%d.png" % _idx)  # ★ 归档：四视图 -> 图片/人物N.png（给人看的角色设定）
+            # ★ 关键（2026-12-07 固化）：Ref2VA 的人物参考图必须是【单张正面全身照】。
+            #   四视图里有 4 个同一个人 → H3 会在画面里复制出两个人；且首格半身像与后三格
+            #   全身的配饰信息矛盾（帽子一会儿有、一会儿没）→ 同一支片子里配饰漂移。
+            #   所以四视图只做归档，真正喂 multiref 的是从第 2 格裁出来的单张。
+            _single, _ok = split_fourview_front(_char, os.path.join(IMG_DIR, "人物%d_单.png" % _idx))
+            if not _ok:
+                print("[warn] 人物%d 四视图裁单张失败，退回四视图当参考图——可能出现人物复制" % _idx, flush=True)
+                char_rels.append(_rel)
+            else:
+                _up = _upload_image(_single, subdir="song_charview", filename="%03d.png" % (_idx - 1),
+                                    overwrite=True)
+                char_rels.append("song_charview/" + _up)
+                print("[char] 人物%d 参考图 = 单张正面全身（%s）" % (_idx, _up), flush=True)
         results["char_rels"] = char_rels
         char_rel = char_rels[0] if char_rels else None  # 兼容旧字段：lead 人物图
         results["char_rel"] = char_rel
@@ -1735,7 +1814,8 @@ def main():
             _nseg = {"vocal": _nxt.get("vocal", True)}
         _hit = int(sc.get("index", _i + 1)) in RULE_SEGMENTS
         _seg_meta.append({"index": _seg["index"], "vocal": _seg["vocal"],
-                          "vocal_windows": _seg["vocal_windows"]})
+                          "vocal_windows": _seg["vocal_windows"],
+                          "sing": _seg["sing"]})
         ref2va.append(build_segment_prompt(char_descs_all, sc["sdesc"], sc["cam"], sc["camf"],
                                            sc["act"], _seg, next_seg=_nseg, prop_descs=prop_descs,
                                            inst_beats=INST_BEATS,
@@ -1745,14 +1825,16 @@ def main():
     with open(os.path.join(SONG_DIR, "运镜提示词.md"), "w", encoding="utf-8") as f:
         f.write("# 运镜提示词 · %s\n\n" % ACTIVE_SONG)
         f.write("> 每个音频分段一套 H3 Ref2VA 六段式提示词（行数 = 分段数，一一对应）。\n")
-        f.write("> 无人声段（前奏/间奏/尾奏）已强制「不演唱、不开口、双唇闭合」，改为肢体表演。\n\n")
+        f.write("> 无人声段（前奏/间奏/尾奏）已强制「不演唱、不开口、双唇闭合」，改为肢体表演。\n")
+        f.write("> 六段各有独立代码块，与短剧 `镜头六段式提示词.md` 同款；"
+                "提交给 ComfyUI 的 `lines_data` 仍是下面的原始真值。\n\n")
         for i, (sc, p) in enumerate(zip(SCENES, ref2va), 1):
             f.write("## 分镜 %d：%s（%.1fs - %.1fs）｜%s（%s）\n\n" % (
                 i, sc.get("name", ""), sc.get("start", 0), sc.get("end", 0),
                 sc.get("type", ""), "有人声" if sc.get("vocal") else "无人声"))
             if sc.get("lyric"):
                 f.write("歌词意象：%s\n\n" % sc["lyric"])
-            f.write("```\n" + p + "\n```\n\n")
+            f.write(render_ref2va_md(p) + "\n")
 
     # 5) 多参考完整 MV（分辨率 = MV_W×MV_H）
     # ★ seg_prompts：行数 = 分段数，第 i 个音频分段精确命中第 i 条提示词（不再循环复用同一条）

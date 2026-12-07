@@ -140,25 +140,26 @@ def ref_note(images, idx_names):
     return "、".join("`%s`" % p for p in parts)
 
 
-def _negative_block():
-    """提交时 `build_workflow` 自动追加的负面约束段（six sections 之后，`shots` 里看不到）。
+def _summary_line():
+    """提交时 `build_workflow` 自动接在「摘要」段末尾的禁字幕句（`shots` 里看不到）。
 
-    六段式 md 要当完整真值交付，这段必须一并写在文首——否则人复核时
+    六段式 md 要当完整真值交付，这句必须写在文首——否则人复核时
     只看到六段、以为全片没做字幕抑制。取不到时退回 None，文档这一节就不输出。
     """
     try:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import drama_pipeline as D
-        return getattr(D, "NEGATIVE_CONSTRAINTS_BLOCK", None)
+        return getattr(D, "SUMMARY_NO_SUBTITLE_LINE", None)
     except Exception:
         return None
 
 
 def _with_triggers(shot):
-    """按 drama_pipeline 的同一规则补出触发词行 + 摘要末尾禁字幕短句——交付文档要与提交 H3 的提示词一致。
+    """按 drama_pipeline 的同一规则补出触发词行 + 摘要末尾禁字幕句——交付文档要与提交 H3 的提示词一致。
 
-    `build_workflow` 提交时会自动注入触发词、并在「摘要」段末尾追加「此场景不需要生成字幕和字幕条。」
-    （竖屏防 H3 自绘字幕，技能规范硬规则），run 脚本里的 shots 看不到这两处；
+    `build_workflow` 提交时会自动注入触发词、并在「摘要」段末尾接上禁字幕句
+    （不需要生成和叠加字幕/字幕条/对白字幕 + 不出现乱码字形，竖屏防 H3 自绘字幕的硬规则），
+    run 脚本里的 shots 看不到这两处；
     本文件是「提示词真值」交付物，必须把同一规则补出来，否则人复核时会以为没挂。
     取不到 drama_pipeline 时退回原始提示词（不报错，只是这些行不出现）。
     """
@@ -187,8 +188,8 @@ def build_doc(shots, ep_dir, w1="", board=None, width=1280, height=768, audio_mo
          "> 改画面节奏动前者，改出片效果动后者；两者必须同镜号一一对应。",
          "> 段内软换行已合并成一句一行（只动换行位置，与提交 H3 的提示词语义相同）。",
          "",
-         "**规格**：横屏 %d×%d ｜ %d 镜 / %d 秒 ｜ 音频=%s ｜ suppress_subtitles（画面禁字幕、后期烧录）"
-         % (width, height, len(shots), total, audio_mode),
+         "**规格**：%s %d×%d ｜ %d 镜 / %d 秒 ｜ 音频=%s ｜ suppress_subtitles（画面禁字幕、后期烧录）"
+         % ("竖屏" if height > width else "横屏", width, height, len(shots), total, audio_mode),
          ""]
 
     if w1:
@@ -198,18 +199,17 @@ def build_doc(shots, ep_dir, w1="", board=None, width=1280, height=768, audio_mo
           "代码块里原样保留换行与标签，可直接整段复制去喂 H3。",
           "", "---", ""]
 
-    neg = _negative_block()
-    if neg:
-        L += ["# 禁字幕（竖屏双层抑制，每镜自动追加）", "",
-              "`build_workflow` 提交时（`suppress_subtitles` 默认开）自动做两层，"
-              "**都不用手抄进 run 脚本**（抄了就重复两遍）：",
+    nosub = _summary_line()
+    if nosub:
+        L += ["# 禁字幕（只注入摘要末句，每镜自动追加）", "",
+              "`build_workflow` 提交时（`suppress_subtitles` 默认开）自动把下面这句接在"
+              "**每镜「摘要」正文末尾**，**不用手抄进 run 脚本**（抄了就重复两遍）：",
               "",
-              "1. **摘要段最后一句**：每镜「摘要」正文末尾自动追加一行 `此场景不需要生成字幕和字幕条。`——"
-              "竖屏 H3 容易在画面里自绘字幕 / 乱码字，在任务类型摘要里直接压一次。"
-              "下方每镜的「摘要」代码块已按提交真值补出这一行。",
-              "2. **整条提示词末尾负向约束段**：独立的 `negative_constraints` 小段：",
+              "```text", nosub, "```",
               "",
-              "```text", neg.strip(), "```", "",
+              "🔴 2026-12-04 起 `negative_constraints` 段**已从技能彻底删除**：H3 不认这个字段，"
+              "那段只是普通文字、压不住字幕；负向要求统一并进摘要末句。",
+              "",
               "**范围只到「字幕 + 乱码文字」为止**，扩写成「任何文字 / 文本 / 标题」会把"
               "片尾 slogan、招牌、卷宗封面这些有意要生成的可见文字一起误杀。",
               "", "---", ""]
@@ -264,6 +264,9 @@ def main():
     ap.add_argument("--run", required=True, help="该集的 run 脚本（含 shots）")
     ap.add_argument("--board", default=None, help="完整分镜脚本.md，用来取镜头名")
     ap.add_argument("-o", default=None, help="输出 md，默认 <run 同目录>/镜头六段式提示词.md")
+    ap.add_argument("--width", type=int, default=1280, help="成片宽（默认 1280；竖屏集传 704）")
+    ap.add_argument("--height", type=int, default=768, help="成片高（默认 768；竖屏集传 1280）")
+    ap.add_argument("--audio", default="系统生成", help="音频模式，默认「系统生成」")
     a = ap.parse_args()
 
     run_file = os.path.abspath(a.run)
@@ -275,7 +278,8 @@ def main():
     total = sum(int(s["duration"]) for s in shots)
 
     w1 = getattr(mod, "W1", "") or getattr(mod, "WORLD", "") or getattr(mod, "world_constraint", "")
-    export_md(shots, ep_dir, out=out, w1=w1, board=board)
+    export_md(shots, ep_dir, out=out, w1=w1, board=board,
+              width=a.width, height=a.height, audio_mode=a.audio)
     print("已导出 %d 镜 / %d 秒 -> %s" % (len(shots), total, out))
 
 

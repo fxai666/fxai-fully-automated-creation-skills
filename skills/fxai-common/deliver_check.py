@@ -22,6 +22,7 @@ import sys
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
+import bilingual_guard as _bi   # 多语种「中文 + 原语种」双显示交付门禁
 
 DUR_RATIO = 0.95          # 成片时长下限：短于源片这个比例判为不完整
 SEG_NAME_RE = re.compile(r"^\d+$")
@@ -250,6 +251,20 @@ def check_project(root):
     if pages:
         for p in pages:
             out.extend(check_html(p))
+
+    song_md = os.path.join(root, "歌曲.md")
+    if os.path.isfile(song_md):
+        try:
+            bi = _bi.check_lyrics(root)
+            if bi:
+                _bi.verify_ass(os.path.join(root, "字幕.ass"))
+            _bi.check_cover(root)
+            out.append(_res("多语种双语显示", True,
+                            "歌词字幕与封面均满足中文 + 原语种双显示" if bi
+                            else "纯中文歌，无需双语"))
+        except Exception as exc:
+            out.append(_res("多语种双语显示", False, str(exc)[:240],
+                            "补 歌曲.md「## 中文对照」与 封面.json 的外语标题"))
 
     finals = [v for v in vids if os.path.basename(v).startswith("成片_最终")]
     if finals:

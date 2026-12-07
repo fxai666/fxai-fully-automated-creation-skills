@@ -42,7 +42,7 @@ _WARNED_LANDSCAPE = [False]
 FRAME_BRAND = {
     "logo": "凤希AI",
     "logo_en": "FENGXI AI",
-    "tagline": "自动创作论",
+    "tagline": "自动化创作",
     "slogan": "一个人干一个团队的活",
 }
 
@@ -340,7 +340,7 @@ def frame_slide(fields, w=None, h=None):
       logo              底部主 logo 文字（金色）；给了 logo_img 则优先用图片
       logo_en           logo 下方拉丁小字（可选）
       logo_img          logo 图片路径（想用书法字/正式 logo 时传这个）
-      tagline           竖排栏目名（缺省取 FRAME_BRAND「自动创作论」）
+      tagline           竖排栏目名（缺省取 FRAME_BRAND「自动化创作」）
       slogan            底部右侧一句（缺省取 FRAME_BRAND「一个人干一个团队的活」）
       media             中区素材：单张路径，或一叠 list（段内轮播）。实际渲染走 frame_mask，
                         素材由素材槽垫进来（图片/视频/多图转场都在那里做）；

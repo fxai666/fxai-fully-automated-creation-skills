@@ -90,7 +90,7 @@ def crop_box(native, target, anchor="center"):
     nw, nh = native
     tw, th = target
     if tw > nw or th > nh:
-        raise ValueError("目标 %dx%d 大于生图 %dx%d，不能用裁切得到（禁止缩小）"
+        raise ValueError("目标 %dx%d 大于生图 %dx%d，裁切无法得到（缩小不得启用）"
                          % (tw, th, nw, nh))
     a = (anchor or "center").lower()
     if a in ("left", "right"):

@@ -337,6 +337,27 @@ def loudnorm_all(paths, target=None):
             os.remove(tmp)
 
 
+def _guard_no_foreign_tag(tasks, args):
+    """按最终生效引擎拦截「串台格式」：语气/情绪标签是 CosyVoice 专用，
+    千问 Qwen3-TTS 没有 instruct 入口，带进去会把「用…的语气说」整段念出来并吞字。
+    提交合成前硬拦，覆盖 --text / --text-file / --script 三种入口。"""
+    eng = tc.norm_engine(args.engine or tc.default_engine())
+    if eng != "qwen3tts":
+        return
+    if args.instruct_text:
+        raise SystemExit(
+            "! 千问 Qwen3-TTS 没有 instruct 入口，--instruct-text 是 CosyVoice 专用，不许传。")
+    bad = [(i, t) for i, (t, _p, _ins) in enumerate(tasks, 1) if fxc.MARK in str(t)]
+    if bad:
+        sample = bad[0][1][:80]
+        raise SystemExit(
+            "! 千问 Qwen3-TTS 不收 CosyVoice 语气标签 %s：第 %s 段带了标签。\n"
+            "  千问文案必须是纯正文，标签会把「用…的语气说」念出来并吞字。\n"
+            "  示例：%s…\n"
+            "  改法：删掉每段 `用…的语气说%s。` 前缀，只留正文；要用标签请显式 --engine cosyvoice。"
+            % (fxc.MARK, "、".join(str(i) for i, _ in bad), sample, fxc.MARK))
+
+
 def _build_parser():
     ap = argparse.ArgumentParser(
         description="数字人口播音频生成（CosyVoice3 apiv3 API · 本机优先 · 产物落项目目录）",
@@ -456,6 +477,9 @@ def main():
             tasks.append((txt, os.path.join(audio_dir, prefix + _pad(i) + ext), instruct))
     else:
         raise SystemExit("! 给活干：--text / --text-file / --script（或先用 --check / --list 看环境）")
+
+    # 🔴 生成前门禁：千问文案不得混入 CosyVoice 专用语气标签（合成前最后一道，一条不过全退）
+    _guard_no_foreign_tag(tasks, args)
 
     results = []
     for i, (txt, path, instruct) in enumerate(tasks, start=1):

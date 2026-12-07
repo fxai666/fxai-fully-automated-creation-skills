@@ -39,6 +39,10 @@ import cover_styles as CS       # noqa: E402
 import cover_side as SIDE       # noqa: E402
 import cover_prompt as CP       # noqa: E402
 import video_size as VS         # noqa: E402
+_COMMON = str(_HERE.parent / "fxai-common")
+if _COMMON not in sys.path:
+    sys.path.insert(0, _COMMON)
+import bilingual_guard as _bi   # noqa: E402  多语种封面双显示门禁
 
 
 def _reg():
@@ -53,10 +57,11 @@ def _side_for_generation(cfg, cli_side):
     return "right"      # 主体默认偏左，文字贴右；与 cover_side 的兜底一致
 
 
-def _qc_or_die(prompt, has_role, need_text, skip_qc, role=None):
+def _qc_or_die(prompt, has_role, need_text, skip_qc, role=None, bilingual=False):
     print("\n----- 生图提示词 -----\n" + prompt)
     verdict, fails, summary = CP.qc_prompt(prompt, has_role=has_role,
-                                           need_text=need_text, role=role)
+                                           need_text=need_text, role=role,
+                                           bilingual=bilingual)
     print("----- 提示词质检：%s（%s）-----" % (verdict, summary))
     for f in fails:
         print("  FAIL " + f)
@@ -143,7 +148,8 @@ def _generate_cover(cfg, size_key, side, role, outdir, custom_prompt, skip_qc,
     outdir.mkdir(parents=True, exist_ok=True)
 
     prompt = custom_prompt or CP.build_prompt(cfg, size_key, side=side, role=role or None)
-    _qc_or_die(prompt, has_role=bool(role), need_text=True, skip_qc=skip_qc, role=role)
+    _qc_or_die(prompt, has_role=bool(role), need_text=True, skip_qc=skip_qc,
+               role=role, bilingual=bool(cfg.get("_bilingual")))
 
     raw = outdir / ("_gen_raw_%dx%d.png" % (gw, gh))
     if size_key == "video_head":
@@ -170,7 +176,8 @@ def _generate_base(cfg, size_key, side, role, outdir, custom_prompt, skip_qc, fo
     outdir.mkdir(parents=True, exist_ok=True)
     prompt = custom_prompt or CP.build_prompt(cfg, size_key, side=side,
                                               no_text=True, role=role or None)
-    _qc_or_die(prompt, has_role=bool(role), need_text=False, skip_qc=skip_qc, role=role)
+    _qc_or_die(prompt, has_role=bool(role), need_text=False, skip_qc=skip_qc,
+               role=role, bilingual=False)
     dst = outdir / ("_base_generated_%dx%d.png" % (gw, gh))
     print("叠加层专用无字底图：%dx%d  role=%s（本路线才写「画面无任何文字」）"
           % (gw, gh, role or "纯场景"))
@@ -253,6 +260,9 @@ def main() -> int:
     if not cfg_p.is_file():
         raise SystemExit("缺配置文件：%s" % cfg_p)
     c = json.loads(cfg_p.read_text(encoding="utf-8"))
+    foreign = _bi.check_cover(str(proj), c)   # 多语种歌：缺中文/外语标题直接拦
+    c["_foreign_title"] = foreign or ""
+    c["_bilingual"] = bool(foreign)
     outdir = pathlib.Path(a.outdir) if a.outdir else proj / "封面"
 
     # ---- 🔴 片头卡尺寸来源：视频实际宽高，不手填 cover_sizes.json ----
@@ -272,7 +282,7 @@ def main() -> int:
         CP.GEN_PIXELS["video_head"] = (gw, gh)
         # 🔴 沿用同向平台封面的画幅说法，只改生成像素尺寸。
         #    实测把「16:9 横版画幅」换成「1280×768 视频首帧画幅」会让模型
-        #    把原本贴右的竖排标题挪到画面中间——版式口径一个字都不能动。
+        #    把原本贴右的竖排标题挪到画面中间——版式口径一个字都不得改。
         base_key = "horiz_16x9" if vw >= vh else "vert_9x16"
         CP.RATIO_WORD["video_head"] = CP.RATIO_WORD[base_key]
         native = (gw, gh)
@@ -333,7 +343,8 @@ def main() -> int:
         side = a.side or c.get("text_side", "auto")
 
     theme = c.get("theme", {})
-    kw = dict(t1=c["title"], en=c.get("title_en", ""), kick=c.get("kicker", ""),
+    kw = dict(t1=c["title"], en=c.get("_foreign_title") or c.get("title_foreign")
+              or c.get("title_en", ""), kick=c.get("kicker", ""),
               sub=c.get("subtitle", ""), brand=c.get("footer", ""),
               gold=theme.get("gold", "#d8c39a"), paper=theme.get("paper", "#f7f2e9"),
               side=side,
@@ -344,6 +355,8 @@ def main() -> int:
     fn = CS.STYLES[style]["fn"]
     params = set(inspect.signature(fn).parameters) if fn else set()
     kw = {k: v for k, v in kw.items() if k in params}
+    if c.get("_bilingual"):
+        kw["bilingual"] = "%s · %s" % (c["title"], c["_foreign_title"])
 
     keys = requested_keys or project_keys or None
     name = "封面_%s" % c["title"]

@@ -22,6 +22,9 @@ import html_guard
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
 CONFIG_PATH = SKILL_DIR / "config.json"
+# 草稿作者固定值（规范见 01 册 1.2）：--author 不传、config.json 没配时也落这个，
+# 绝不允许空着交给微信后台按账号默认作者兜底（会静默变成别的名字）。
+DEFAULT_AUTHOR = "凤希AI"
 # 公众号凭据落点：用户级 ~/.workbuddy/fxai_global.json 的 weixin_gzh 字段
 GLOBAL_CONFIG_PATH = Path.home() / ".workbuddy" / "fxai_global.json"
 
@@ -439,7 +442,7 @@ def guard_content(html):
 
 
 def relay_build_and_add(args):
-    """构建图文并建草稿，返回 (media_id, 上传图片数, 正文修复记录)。"""
+    """构建图文并建草稿，返回 (media_id, 上传图片数, 正文修复记录, 作者)。"""
     cfg = load_cfg_soft()
     html = read_content(args.content)
     html, html_fixes = guard_content(html)
@@ -450,9 +453,15 @@ def relay_build_and_add(args):
     thumb, _ = relay_upload_cover(cover)
     if not thumb:
         fail(-1, "封面图上传失败")
+    # 作者：--author > config.json/default_author > 固定值，三档兜底，永不为空
+    author = str(getattr(args, "author", "") or "").strip()
+    if not author:
+        author = str(cfg.get("default_author", "") or "").strip()
+    if not author:
+        author = DEFAULT_AUTHOR
     params = {
         "title": str(args.title or "").strip(),
-        "author": str(getattr(args, "author", "") or cfg.get("default_author", "") or "").strip(),
+        "author": author,
         "digest": str(getattr(args, "digest", "") or "").strip(),
         "content": html,
         "thumb_media_id": thumb,
@@ -465,7 +474,7 @@ def relay_build_and_add(args):
     if cfg.get("only_fans_can_comment") is not None:
         params["only_fans_can_comment"] = int(cfg.get("only_fans_can_comment", 0))
     res = relay_call("freepublish/draftadd", params)
-    return res.get("media_id"), n_img, html_fixes
+    return res.get("media_id"), n_img, html_fixes, author
 
 
 def relay_material_add(args):
@@ -475,10 +484,12 @@ def relay_material_add(args):
 
 
 def relay_draft_add(args):
-    media_id, n_img, html_fixes = relay_build_and_add(args)
+    media_id, n_img, html_fixes, author = relay_build_and_add(args)
     payload = {"ok": True, "media_id": media_id, "images_uploaded": n_img,
-               "title": str(args.title or "").strip(),
+               "title": str(args.title or "").strip(), "author": author,
                "next": "用 publish --media-id 发布，或 mass --media-id 群发"}
+    if author != str(getattr(args, "author", "") or "").strip():
+        payload["author_note"] = f"未传 --author，已按规范落「{author}」"
     if html_fixes:
         payload["html_fixed"] = html_fixes
     out(payload)
@@ -511,7 +522,7 @@ def relay_publish(args):
     else:
         if not (args.title and args.content and args.cover):
             fail(-1, "要么给 --media-id，要么同时给 --title/--content/--cover")
-        media_id, _, _ = relay_build_and_add(args)
+        media_id, _, _, _ = relay_build_and_add(args)
     res = relay_call("freepublish/publish", {"media_id": media_id})
     out({"ok": True, "publish_id": res.get("publish_id"), "draft_media_id": media_id,
          "note": "freepublish 异步，不推送粉丝、不占群发额度；几分钟后用 publish-status 查"})
@@ -1008,8 +1019,12 @@ def relay_draft_add_newspic(args):
     if not imgs:
         fail(-1, "贴图至少要一张图：--images a.jpg b.jpg ...（一个 --images 后面跟多个路径）")
     ids, reused = ensure_material_ids(imgs)
+    cfg = load_cfg_soft()
+    author = (str(getattr(args, "author", "") or "").strip()
+              or str(cfg.get("default_author", "") or "").strip() or DEFAULT_AUTHOR)
     params = {
         "title": str(args.title or "").strip(),
+        "author": author,
         "content": read_plain(args.content),
         "image_media_id": ",".join(ids),
         "need_open_comment": 1 if args.comments is None else int(args.comments),
@@ -1020,7 +1035,7 @@ def relay_draft_add_newspic(args):
     n = res.get("image_count", len(ids))
     out({"ok": True, "media_id": res.get("media_id"), "image_count": n,
          "images_uploaded": len(ids) - reused, "reused_from_index": reused,
-         "title": str(args.title or "").strip(),
+         "title": str(args.title or "").strip(), "author": author,
          "next": "核对 image_count 是否等于图片张数，再用 publish --media-id 发布"})
 
 
@@ -1038,8 +1053,9 @@ def relay_draft_update(args):
     art = {"content": content}
     if args.title:
         art["title"] = str(args.title).strip()
-    if getattr(args, "author", ""):
-        art["author"] = str(args.author).strip()
+    _cfg_u = load_cfg_soft()
+    art["author"] = (str(getattr(args, "author", "") or "").strip()
+                     or str(_cfg_u.get("default_author", "") or "").strip() or DEFAULT_AUTHOR)
     if getattr(args, "digest", ""):
         art["digest"] = str(args.digest).strip()
     if getattr(args, "image_media_id", ""):
@@ -1164,6 +1180,7 @@ def main():
     p = sub.add_parser("draft-add-newspic",
                        help="创建贴图/图集草稿（newspic）：图自动转永久素材，命中素材索引则复用")
     p.add_argument("--title", required=True)
+    p.add_argument("--author", default="", help=f"作者，不传按配置/固定值落「{DEFAULT_AUTHOR}」")
     p.add_argument("--content", required=True, help="纯文本，或文本文件路径（.md/.txt）")
     p.add_argument("--images", nargs="+", required=True,
                    help="图片路径，按展示顺序；一个 --images 后面跟多个路径")

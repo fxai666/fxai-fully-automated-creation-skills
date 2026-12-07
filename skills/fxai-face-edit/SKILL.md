@@ -37,14 +37,14 @@ agent_created: true
 |---|---|
 | `references/05-人脸精修ComfyUI链.md` | 走本机整片精修时：工作流、占位符、调参、接缝、排障 |
 | `references/06-角色替换ComfyUI链.md` | 本机换人 / 换脸：LoRA、提示词、主体绑定、镜头切段、逐镜质检闭环、排障 |
-| `references/07-交付清单存储规范.md` | 建档 / 交付：目录、清单字段、对比片画幅、命名 |
+| `references/07-交付清单存储规范.md` | 建档 / 交付：目录、清单字段、对比片画幅、命名、提示词人读版 Markdown 排版 |
 | `references/08-全场景替换工作流.md` | 全场景替换：拆镜头、分组模板、配乐、验收 |
 | `references/09-指定人物删除.md` | 删人物 / 只留一位：源片预处理、验收、清单 |
 | `references/10-主体替换工作流.md` | 主体替换：只换主体不动场景、模板、保留段、验收 |
 | `references/11-只换脸工作流.md` | 只换脸：一张头像、只换脸、发型/服装/体型全保留、模板、验收 |
-| `assets/全场景替换提示词-*.txt`、`assets/纯器乐配乐caption-*.txt` | 全场景替换选提示词模板与 BGM caption 档位时 |
-| `assets/主体替换提示词-*.txt` | 主体替换选提示词模板时（默认＝人物、动物＝动物与静物） |
-| `assets/只换脸提示词-默认.txt` | 只换脸选提示词模板时 |
+| `assets/全场景替换提示词-*.md`、`assets/纯器乐配乐caption-*.md` | 全场景替换选提示词模板与 BGM caption 档位时 |
+| `assets/主体替换提示词-*.md` | 主体替换选提示词模板时（默认＝人物、动物＝动物与静物） |
+| `assets/只换脸提示词-默认.md` | 只换脸选提示词模板时 |
 
 **确定本次要做什么之后，只读对应的那一册，其余一律不读。**
 
@@ -57,7 +57,7 @@ python "$R" 源视频.mp4 --out-dir .                      # 整片精修（只�
 python "$S" 源视频.mp4 --ref avatar/000.png --out-dir . # 整片换人（默认角色替换）
 python "$S" 源视频.mp4 --start-index 0 --end-index 2    # 试片：只跑 3 段
 python "$S" 源视频.mp4 --ref 头像.jpg \
-    --prompt @~/.workbuddy/skills/fxai-face-edit/assets/只换脸提示词-默认.txt \
+    --prompt @~/.workbuddy/skills/fxai-face-edit/assets/只换脸提示词-默认.md \
     --out-dir .                                        # 只换脸
 ```
 

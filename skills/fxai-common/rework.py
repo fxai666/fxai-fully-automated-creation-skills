@@ -94,6 +94,90 @@ def parse_shots(text, total=None):
     return out
 
 
+def parse_scene_order(text):
+    """1 起场景号，保留填写顺序（逗号/顿号/空格/范围），去重。
+
+    与 `parse_shots()` 不同：那个给批量串行用、按镜号排序；这个给「指定场景」
+    用，生成顺序就是用户写的顺序。
+    """
+    if text is None:
+        return []
+    if isinstance(text, (list, tuple, set)):
+        raw = list(text)
+    else:
+        raw = []
+        for chunk in str(text).replace("，", ",").replace("、", ",").split(","):
+            chunk = chunk.strip()
+            if not chunk:
+                continue
+            if "-" in chunk:
+                a, b = chunk.split("-", 1)
+                try:
+                    raw.extend(range(int(a), int(b) + 1))
+                except ValueError:
+                    continue
+            else:
+                try:
+                    raw.append(int(chunk))
+                except ValueError:
+                    continue
+    out = []
+    seen = set()
+    for x in raw:
+        x = int(x)
+        if x >= 1 and x not in seen:
+            seen.add(x)
+            out.append(x)
+    return out
+
+
+def scene_arg(scenes):
+    """1 起场景号 → 生成控制器「指定场景序号」的逗号串（保留填写顺序）。"""
+    return ",".join(str(n) for n in parse_scene_order(scenes))
+
+
+def validate_scene_indices(scenes, total=None):
+    """校验 1 基场景号；空或越界直接抛错，不静默回退连续模式。"""
+    nums = parse_scene_order(scenes)
+    if not nums:
+        raise ValueError("指定场景序号无效：填 1 基场景号，逗号分隔，如 6,2,9")
+    if total is not None:
+        bad = [n for n in nums if n > int(total)]
+        if bad:
+            raise ValueError("指定场景号超出总场数 %d：%s" % (int(total), ",".join(map(str, bad))))
+    return nums
+
+
+def plan_mode(scenes=None, start_index=None, end_index=-1, resume_from=None):
+    """区分三种跑法，返回能直接喂给产线的参数。
+
+    指定场景（不连续）：场景号之间有缺口 → 一次提交，写「指定场景序号」，按填写顺序逐场生成。
+    连续区间：start_index/end_index 限定一段；或场景号连成一段（如 5,6,7）→ 强制走连续通道。
+    续跑：resume_from 是断点的 0 起索引（与 shot_progress 的 next_index 同口径）→ 从那里往后。
+    整片：都没给 → start=0, end=-1。
+    """
+    if scenes is not None:
+        nums = validate_scene_indices(scenes)
+        ordered = sorted(nums)
+        if ordered == list(range(ordered[0], ordered[-1] + 1)):
+            # 场景号连成一段 → 强制走连续通道，哪怕用户是按场景号填的。
+            return {"mode": "连续区间", "scenes": nums, "scene_arg": "",
+                    "start_index": ordered[0] - 1, "end_index": ordered[-1] - 1,
+                    "one_submission": True}
+        return {"mode": "指定场景(不连续)", "scenes": nums, "scene_arg": scene_arg(nums),
+                "start_index": 0, "end_index": -1, "one_submission": True}
+    if resume_from is not None:
+        return {"mode": "续跑", "scenes": [], "scene_arg": "",
+                "start_index": int(resume_from), "end_index": -1, "one_submission": True}
+    if start_index is not None or (end_index is not None and int(end_index) != -1):
+        s = 0 if start_index is None else int(start_index)
+        e = -1 if end_index is None else int(end_index)
+        return {"mode": "连续区间", "scenes": [], "scene_arg": "",
+                "start_index": s, "end_index": e, "one_submission": True}
+    return {"mode": "整片", "scenes": [], "scene_arg": "",
+            "start_index": 0, "end_index": -1, "one_submission": True}
+
+
 # ---------------------------------------------------------------- 批量语义
 # 服务端合并规则（2026-10-21 用户强调「技能里记录得很清楚」的那条）：
 # 每一次单段渲染提交，服务端都会拿**已缓存的其它段**拼成完整成片返回。

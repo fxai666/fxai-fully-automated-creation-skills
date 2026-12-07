@@ -6,7 +6,8 @@
     python check_storyboard.py --root <项目根> --min-seconds 60 --pattern "*完整分镜脚本.md"
 
 检查: 每集文件存在 / 镜头数 / 序号连续 / 总时长 >= 阈值 / 资产清单与技术注意小节 /
-      第1镜时长>0(3秒钩子在位) / 中英混排 / 头部规格行 / 因果链四段。
+      第1镜时长>0(3秒钩子在位) / 中英混排 / 头部规格行 / 因果链四段 /
+      同场景续接链长度(连续>=4镜给 WARN，提醒切镜)。
 退出码: 0=全绿或仅 WARN; 1=有 ERROR(先修完再进渲染)。
 """
 import argparse
@@ -87,6 +88,22 @@ def parse_shots(src):
     return pairs, True
 
 
+def parse_scene_runs(src, relay_run_limit=4):
+    """找同一场景连续超长的镜段：连续 N 镜 = N-1 次续接，续接次数达到 <4 上限就提醒切镜。"""
+    scenes = [s.strip() for _, _, s, _ in SHOT_RE.findall(src)]
+    runs = []
+    if len(scenes) < relay_run_limit:
+        return runs
+    start = 0
+    for i in range(1, len(scenes) + 1):
+        if i == len(scenes) or scenes[i] != scenes[start]:
+            run_len = i - start
+            if run_len >= relay_run_limit:
+                runs.append((start + 1, i, scenes[start], run_len))
+            start = i
+    return runs
+
+
 def check_file(path, min_seconds):
     src = load(path)
     issues, warns = [], []
@@ -119,6 +136,12 @@ def check_file(path, min_seconds):
             (warns if loose else issues).append(f"缺{name}小节")
     if loose:
         warns.append("历史写法分镜：只校验镜数与序号，时长/小节校验降级为提示")
+
+    # 场景续接链长度（2026-12-05 用户定）：同场景连续 >=4 镜（=3 次续接）就提醒切镜
+    for first, last, scene, run_len in parse_scene_runs(src):
+        warns.append(
+            f"镜头{first}-{last}同一场景「{scene}」连续{run_len}镜（续接次数已达 `< 4` 上限），"
+            "下一镜请切反打/特写/空镜/另一场景，或显式 relay: false")
 
     # 中英混排
     for line in src.splitlines():

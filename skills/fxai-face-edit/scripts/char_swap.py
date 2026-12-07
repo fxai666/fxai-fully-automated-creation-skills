@@ -17,6 +17,8 @@
 import argparse
 import json
 import os
+import re
+import subprocess
 import sys
 import time
 
@@ -65,10 +67,16 @@ TONE_CHOICES = ("增益", "偏移", "不启用")
 # 认作「本地图片」的后缀（命中且文件存在才走上传）
 IMG_EXT = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
 
-# 默认换人提示词模板：assets/换人提示词-默认.txt（H3 三段式：subject_definitions / summary /
-# detailed_description，与工作流存档同款）。
+# 默认换人提示词模板：assets/换人提示词-默认.md（H3 六段式，与工作流存档同款）。
 # 换了参考图不需要改模板——它靠 <Picture 1> / <Video 1> 指代，不写死人物描述。
-PROMPT_FILE = os.path.normpath(os.path.join(_HERE, "..", "assets", "换人提示词-默认.txt"))
+PROMPT_FILE = os.path.normpath(os.path.join(_HERE, "..", "assets", "换人提示词-默认.md"))
+
+# 提示词六段式章节键：中文段名（MV / 短剧标准版式）与英文别名等价。
+# 别名表复用公共门禁 fxai-h3-video-prompt/h3_format_gate.py，本处不另立映射。
+_H3_GATE = os.path.normpath(os.path.join(_HERE, "..", "..", "fxai-h3-video-prompt"))
+if _H3_GATE not in sys.path:
+    sys.path.insert(0, _H3_GATE)
+from h3_format_gate import SEG_ORDER as PROMPT_SECTIONS, SEG_ALIAS as _SEG_ALIAS
 
 
 def default_prompt():
@@ -82,21 +90,139 @@ def default_prompt():
     return text
 
 
+def record_runtime(out_dir, url, backend=""):
+    """提交前把实际服务地址写进项目清单；未建档或缺地址即拒收（规范强制）。"""
+    script = os.path.normpath(os.path.join(
+        _HERE, "..", "..", "fxai-standard", "scripts", "fxai_project.py"))
+    py = sys.executable
+    cmd = [py, "-B", script, "runtime", out_dir,
+           "--url", url, "--backend", backend]
+    r = subprocess.run(cmd, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+    if r.returncode:
+        raise RuntimeError("生成服务地址未写入项目清单，提交中止：%s" %
+                           ((r.stdout or r.stderr or "")[-400:]))
+    print("[char-swap] 已记录服务地址到项目清单：%s" % url, flush=True)
+
+
+def record_prompt(out_dir, text, shots=None, params=None):
+    """提交前把本次实际用的提示词真值落盘成标准人读版 `提示词.md`。
+
+    完整版式（见 07 册）：# 标题 → > 说明 → ## 镜头 N · 简述（起止秒）
+    → 每段 ### 段名 + 独立代码块 → ## 本片参数。
+    - 文件不存在 → 用公共渲染器生成；
+    - 已存在且真值与本次一致 → 保留人读版原样（不破坏手工写的说明与参数表）；
+    - 已存在但真值不同 → 以本次提交为准重写，保证文档与出片依据一致。
+    段名、顺序与版式唯一事实源 = 公共门禁 render_six_segment_md()。
+    """
+    path = os.path.join(out_dir, "提示词.md")
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as f:
+            old = extract_prompt(f.read().strip())
+        if old == text.strip():
+            return path
+    sys.path.insert(0, os.path.normpath(os.path.join(
+        _HERE, "..", "..", "fxai-h3-video-prompt")))
+    from h3_format_gate import render_six_segment_md
+    md = render_six_segment_md(
+        text, "提示词 · 角色替换",
+        "本次提交给生成服务的提示词真值，由 char_swap.py 落盘。",
+        shots=shots, params=params)
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(md)
+    print("[char-swap] 已落盘标准提示词文档：%s" % path, flush=True)
+    return path
+
+
+def prompt_meta(src_dur, duration, max_side, seed, tone, subdir, url):
+    """为提示词人读版生成镜头节与参数表（版式判据见 07 册）。
+
+    镜头节按语义镜头写：本次提交一个片段即「镜头 1」，时间轴取该片段时长；
+    服务端的 4 秒分段属技术切段，不是镜头，不写成多个镜头。
+    """
+    span = "0.0s - %.1fs" % src_dur if src_dur > 0 else ""
+    shots = [(1, "角色替换", span)]
+    params = [
+        ("工作流模式", "角色替换"),
+        ("源片时长 / 帧率", ("%.2fs" % src_dur) if src_dur > 0 else "—"),
+        ("生成长边", str(max_side)),
+        ("分段时长 / 随机种子", "%.0fs / %d" % (duration, seed)),
+        ("影调迁移", tone or "不启用"),
+        ("服务端子目录", subdir or "默认"),
+        ("生成服务地址", url or "本机优先"),
+    ]
+    return shots, params
+
+
+def validate_prompt(text, source=""):
+    """提交前校验六段式与占位符：缺段 / 带【】即拒收。程序即规则，见 references/06。"""
+    # 中英段名都认：英文别名先归一化成中文键，再逐段查缺。
+    heads = set()
+    for line in text.splitlines():
+        m = re.match(r"^\s*([^:\s]+)\s*:", line)
+        if m:
+            heads.add(_SEG_ALIAS.get(m.group(1), m.group(1)))
+    missing = [k for k in PROMPT_SECTIONS if k not in heads]
+    if missing:
+        raise ValueError("提示词缺六段式章节：%s%s" % (
+            "、".join(missing), "（%s）" % source if source else ""))
+    if "【" in text or "】" in text:
+        raise ValueError("提示词含未替换的【】占位符%s" % ("（%s）" % source if source else ""))
+
+
+# 人读版提示词用 Markdown 排版（标题 / 说明 / 独立代码块 / 参数表），
+# 与短剧「镜头六段式提示词.md」同款：六段各有三级标题 + 一个 ```text 代码块。
+# 原因：<Subject N> / <Picture N> / <d>[Chinese]…</d> 是模型指令标签，
+# 写在普通段落里会被 Markdown 当 HTML 吞掉；代码块里原样保留换行与标签。
+# 提交时把「段名标题 + 块内正文」拼回裸六段，与 MV「人读 md + 机器读 lines_data」同口径。
+_PROMPT_BLOCK_RE = re.compile(r"```(?:text|plaintext)?[ \t]*\n(.*?)\n```", re.S | re.I)
+_PROMPT_HEAD_RE = re.compile(r"(?m)^#{3,6}[ \t]*(.+?)[ \t]*$")
+
+
+def extract_prompt(text):
+    """人读版按块拼回裸六段；单代码块取块内正文；裸六段原样返回。"""
+    blocks = list(_PROMPT_BLOCK_RE.finditer(text))
+    if not blocks:
+        return text.strip()
+    heads = list(_PROMPT_HEAD_RE.finditer(text))
+    parts = []
+    for b in blocks:
+        seg = ""
+        for h in heads:
+            if h.end() <= b.start():
+                cand = _SEG_ALIAS.get(h.group(1).strip(), h.group(1).strip())
+                if cand in PROMPT_SECTIONS:
+                    seg = cand
+        body = b.group(1).strip()
+        parts.append((seg + ":\n" + body) if seg else body)
+    if len(parts) == 1:
+        return parts[0]
+    return "\n\n".join(parts)
+
+
 def read_prompt(prompt=""):
-    """取提示词：空 → 内置模板；以 @ 开头或指向已存在的文件 → 读文件；否则当正文。"""
+    """取提示词：空 → 内置模板；以 @ 开头或指向已存在的文件 → 读文件；否则当正文。
+
+    文本交付物一律 .md；人读版自动抽取代码块真值；六段式与占位符提交前校验。
+    """
     if not prompt:
-        return default_prompt()
-    if prompt.startswith("@"):
-        prompt = prompt[1:]
-        if not os.path.isfile(prompt):
-            raise ValueError("提示词文件不存在：%s" % prompt)
-    if os.path.isfile(prompt):
-        with open(prompt, encoding="utf-8") as f:
+        text = default_prompt()
+        validate_prompt(text, PROMPT_FILE)
+        return text
+    path = prompt[1:] if prompt.startswith("@") else prompt
+    if os.path.isfile(path):
+        if not path.lower().endswith(".md"):
+            raise ValueError("提示词文件须为 .md：%s" % path)
+        with open(path, encoding="utf-8") as f:
             text = f.read().strip()
         if not text:
-            raise ValueError("提示词文件是空的：%s" % prompt)
+            raise ValueError("提示词文件是空的：%s" % path)
+        text = extract_prompt(text)
+        validate_prompt(text, path)
         return text
-    return prompt.strip() or default_prompt()
+    text = prompt.strip()
+    validate_prompt(text)
+    return text
 
 
 def is_local_image(item):
@@ -231,6 +357,9 @@ def char_swap(video, out_dir="", ref="", prompt="", seed=42, max_side=MAX_SIDE,
         print("[dry-run] 工作流: %s" % wf_path)
         print("[dry-run] 注入: %s" % json.dumps(show, ensure_ascii=False, indent=2))
         print("[dry-run] 落点: %s" % out_dir)
+        # dry-run 也落盘标准提示词文档，便于先验收排版再真提交
+        _shots, _params = prompt_meta(src_dur, duration, max_side, seed, tone, subdir, url)
+        record_prompt(out_dir, text, _shots, _params)
         return ""
 
     # 本机优先：本机 8188 探得通就用本机，不计费；探不通才由 require_comfyui 走云
@@ -247,6 +376,12 @@ def char_swap(video, out_dir="", ref="", prompt="", seed=42, max_side=MAX_SIDE,
     params["fxai_videoinput"] = video
     params["fxai_imageinput"] = ref
 
+    # 提交前把本次实际用的提示词真值落盘成标准人读版文档（程序化，不靠手写）。
+    _shots, _params = prompt_meta(src_dur, duration, max_side, seed, tone, subdir, base)
+    record_prompt(out_dir, text, _shots, _params)
+    # 提交前把本次实际用的服务地址写进项目清单（程序化写入，统一由脚本落盘）。
+    # 找不到 _fxai_project.json 就停：项目未建档，不允许提交生成。
+    record_runtime(out_dir, base, "ComfyUI@%s" % base)
     print("[char-swap] 服务端: %s" % base, flush=True)
     print("[char-swap] 源视频: %s" % video, flush=True)
     print("[char-swap] 参考角色图: %s" % ref, flush=True)
