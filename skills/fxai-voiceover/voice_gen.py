@@ -353,7 +353,7 @@ def _guard_no_foreign_tag(tasks, args):
         raise SystemExit(
             "! 千问 Qwen3-TTS 不收 CosyVoice 语气标签 %s：第 %s 段带了标签。\n"
             "  千问文案必须是纯正文，标签会把「用…的语气说」念出来并吞字。\n"
-            "  示例：%s…\n"
+            "  命中：%s…\n"
             "  改法：删掉每段 `用…的语气说%s。` 前缀，只留正文；要用标签请显式 --engine cosyvoice。"
             % (fxc.MARK, "、".join(str(i) for i, _ in bad), sample, fxc.MARK))
 

@@ -1,0 +1,154 @@
+{
+ "families": [
+  {
+   "id": "east-asian-modern",
+   "cues": "Mandopop, C-pop, Cantopop, J-pop with electronic, R&B, hip-hop, dance, funk, rock, or metal production",
+   "disambiguation": "Use the heritage family for acoustic, orchestral, traditional, or conventional ballad writing",
+   "index": "index-east-asian-modern.md"
+  },
+  {
+   "id": "east-asian-ballad-heritage",
+   "cues": "Mandopop, C-pop, Cantopop, J-pop ballad, guofeng pop, acoustic or orchestral East Asian pop",
+   "disambiguation": "Add roots/traditional only when traditional instruments are central rather than decorative",
+   "index": "index-east-asian-ballad-heritage.md"
+  },
+  {
+   "id": "modern-rnb-neo-soul",
+   "cues": "Contemporary R&B, alternative R&B, neo-soul, trap soul, atmospheric R&B",
+   "disambiguation": "Lo-fi R&B may also use hip-hop; classic soul belongs to soul/blues/gospel",
+   "index": "index-modern-rnb-neo-soul.md"
+  },
+  {
+   "id": "soul-blues-gospel",
+   "cues": "Soul, blues, blues rock, gospel, worship, soul-blues",
+   "disambiguation": "Route jazz-blues primarily by the user's stated identity and groove",
+   "index": "index-soul-blues-gospel.md"
+  },
+  {
+   "id": "cinematic-pop-ballad",
+   "cues": "Cinematic pop, cinematic ballad, orchestral pop song, soundtrack-like vocal ballad",
+   "disambiguation": "Use cinematic orchestral when score, trailer, orchestra, or choir is the main identity",
+   "index": "index-cinematic-pop-ballad.md"
+  },
+  {
+   "id": "cinematic-orchestral-epic",
+   "cues": "Film score, orchestral, trailer, epic choral, symphonic soundtrack, contemporary classical",
+   "disambiguation": "`Cinematic` alone is normally a modifier, not enough to choose this family",
+   "index": "index-cinematic-orchestral-epic.md"
+  },
+  {
+   "id": "electronic-synth-ambient-pop",
+   "cues": "Synth-pop, electropop, dream pop, ambient pop, darkwave, retrowave, downtempo",
+   "disambiguation": "Use club/EDM only when the request emphasizes drops, club grooves, house, trance, or festival energy",
+   "index": "index-electronic-synth-ambient-pop.md"
+  },
+  {
+   "id": "jazz-swing-big-band",
+   "cues": "Vocal jazz, jazz ballad, big band, swing, bossa nova, lounge jazz",
+   "disambiguation": "Traditional crooner pop without strong jazz ensemble cues may use traditional vocal/stage",
+   "index": "index-jazz-swing-big-band.md"
+  },
+  {
+   "id": "traditional-vocal-stage",
+   "cues": "Traditional pop, crooner, doo-wop, a cappella, musical theatre, show tune, cabaret",
+   "disambiguation": "Use jazz/swing when the rhythm section or big-band language is dominant",
+   "index": "index-traditional-vocal-stage.md"
+  },
+  {
+   "id": "hip-hop-rap",
+   "cues": "Hip-hop, rap, trap, drill, lo-fi hip-hop, conscious rap, melodic rap",
+   "disambiguation": "R&B singing over trap drums may use modern R&B as primary and hip-hop as secondary",
+   "index": "index-hip-hop-rap.md"
+  },
+  {
+   "id": "metal-heavy-rock",
+   "cues": "Metalcore, power metal, symphonic metal, nu-metal, hard rock, post-hardcore",
+   "disambiguation": "Alternative and pop rock without heavy-metal technique belong to pop/alternative rock",
+   "index": "index-metal-heavy-rock.md"
+  },
+  {
+   "id": "pop-alternative-rock",
+   "cues": "Pop rock, alternative rock, indie rock, arena rock, J-rock, punk, post-grunge",
+   "disambiguation": "Country rock, blues rock, and folk rock follow their roots family when that identity is primary",
+   "index": "index-pop-alternative-rock.md"
+  },
+  {
+   "id": "contemporary-folk-acoustic",
+   "cues": "Indie folk, contemporary folk, folk pop, singer-songwriter, modern acoustic pop",
+   "disambiguation": "Use roots/traditional for heritage, regional, maritime, Celtic, or traditional folk identity",
+   "index": "index-contemporary-folk-acoustic.md"
+  },
+  {
+   "id": "roots-traditional-global",
+   "cues": "Traditional folk, Celtic, Chinese traditional, folk blues, reggae, maritime, global folk fusion",
+   "disambiguation": "Guofeng pop remains East Asian pop when pop songwriting is primary",
+   "index": "index-roots-traditional-global.md"
+  },
+  {
+   "id": "general-pop-ballad",
+   "cues": "Pop, contemporary pop, pop ballad, broadly described emotional song",
+   "disambiguation": "Use only as fallback when no more specific genre family is supported",
+   "index": "index-general-pop-ballad.md"
+  },
+  {
+   "id": "dance-pop-disco-funk",
+   "cues": "Dance-pop, nu-disco, funk-pop, disco revival, groove-led pop",
+   "disambiguation": "House, trance, hardstyle, and festival drops belong to club/EDM",
+   "index": "index-dance-pop-disco-funk.md"
+  },
+  {
+   "id": "club-edm-house-trance",
+   "cues": "EDM, house, trance, hardstyle, dubstep, techno, festival electronic",
+   "disambiguation": "Electronic pop without a club or drop structure belongs to electronic/synth/ambient pop",
+   "index": "index-club-edm-house-trance.md"
+  },
+  {
+   "id": "country-americana",
+   "cues": "Country, Americana, bluegrass, country rock, country pop, rockabilly",
+   "disambiguation": "Folk-country follows the user's primary label; read contemporary folk second only when necessary",
+   "index": "index-country-americana.md"
+  }
+ ],
+ "aliases": [
+  {
+   "term": "华语流行、国语流行",
+   "normalize": "Mandopop / C-pop"
+  },
+  {
+   "term": "粤语流行",
+   "normalize": "Cantopop"
+  },
+  {
+   "term": "国风流行",
+   "normalize": "East Asian pop, optionally roots/traditional"
+  },
+  {
+   "term": "氛围 R&B、另类节奏布鲁斯",
+   "normalize": "Alternative R&B"
+  },
+  {
+   "term": "复古电子",
+   "normalize": "Resolve from synthwave/retrowave versus disco/house cues"
+  },
+  {
+   "term": "朋克流行",
+   "normalize": "Pop-punk"
+  },
+  {
+   "term": "后摇感",
+   "normalize": "Alternative rock unless the user explicitly requests post-rock"
+  },
+  {
+   "term": "电影感",
+   "normalize": "A modifier; choose cinematic as primary only for score-led writing"
+  },
+  {
+   "term": "史诗感",
+   "normalize": "A modifier; choose cinematic orchestral only with orchestral, trailer, or choral evidence"
+  },
+  {
+   "term": "燃、炸、强烈",
+   "normalize": "Energy cues, never genre evidence by themselves"
+  }
+ ]
+}

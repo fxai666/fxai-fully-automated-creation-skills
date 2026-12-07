@@ -1,4 +1,4 @@
-# 凤希AI-全自动化创作短剧MV数字人生成技能包V2.8
+# 凤希AI-全自动化创作短剧MV数字人生成技能包V3.0
 
 本压缩包包含一套可直接安装到 [WorkBuddy](https://www.workbuddy.cn/events/invite/?inviteCode=q8j94equzsvuskb) 的技能（Skill），
 用于自动化完成相关创作/运营任务。
@@ -11,7 +11,7 @@
 - `合规使用边界.md` / `已知合规缺口清单.md` / `字体与素材授权台账.md`：**分发必备的合规三件套**，装完先读第一份
 - 相关资源（如工作流 JSON 等，见各技能说明）
 
-## 本包包含 46 个目录
+## 本包包含 50 个目录
 - `fxai-ad-video`
 - `fxai-asset-library`
 - `fxai-character-styling`
@@ -30,9 +30,11 @@
 - `fxai-h3-video-prompt`
 - `fxai-image-to-jpeg`
 - `fxai-infocard`
+- `fxai-local-server`
 - `fxai-lyric-subtitle`
 - `fxai-material-collect`
 - `fxai-mixed-layout`
+- `fxai-music-style-dict`
 - `fxai-mv-pipeline`
 - `fxai-novel-writing`
 - `fxai-outro-card`
@@ -59,6 +61,7 @@
 - `fxai-workflow`
 - `fxai-xiangongyun-deploy`
 - `fxai-yue2`
+- `fxai-yue2-cover`
 - `专家包`（公共工作流目录，不是技能，与各技能同级）
 
 ## 附带的独立文档
