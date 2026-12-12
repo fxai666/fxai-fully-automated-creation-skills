@@ -16,6 +16,7 @@ agent_created: true
 | `references/01-素材登记表规范.md` | 定字段含义、多级子目录命名、登记规则时 |
 | `references/02-提示词与风格写法.md` | 改提示词构建逻辑、加减风格预设、核对与仓库原文一致性时 |
 | `references/03-选图与出图接口.md` | 选人/选服装/选姿势、调工作流、路径传参、素材传到服务端时 |
+| `references/04-推荐站点与安装流程.md` | 用户说「安装知识库」、要拉素材、核对站点授权时 |
 | `scripts/registry.py` | 素材登记：init / add / scan / catalog / check |
 | `scripts/prompt_builder.py` | 提示词构建器：`build_recipe_prompt()`，逐字对应仓库 TS 原文 |
 | `scripts/select.py` | 选图：按类型+用户自建子目录筛选，输出 `图片` 路径 |
@@ -49,7 +50,6 @@ python $S/registry.py catalog
 # 2) 选图（按类型+用户自建子目录逐层过滤）
 python $S/select.py pick --类型 姿势
 python $S/select.py find --关键词 仰卧 --类型 姿势
-
 # 3) 构建提示词（照抄仓库原文，不改写法）
 python $S/prompt_builder.py --人物 avatar/000.png --服装 <服装路径> --姿势 <姿势路径> --姿势名 仰卧V字开腿 --角度 正面 --风格 realistic
 
@@ -63,6 +63,39 @@ python $S/styling_api.py --人物 avatar/000.png --服装 <服装路径> --姿�
   --服装名 <名称> --姿势名 <名称> --角度 正面 --风格 realistic            # 去 --dry-run 真提交
 ```
 
+## 外源素材与推荐站点（只登记，不含抓取实现）
+
+**合规前提**：素材有版权，**不随本技能包分发、不转售、不镜像公开**。
+
+**技能包里只有站点名单和流程说明，没有任何抓取代码。** 怎么扒、扒哪些，
+由智能体在用户提出「安装知识库」时**自行探测、自行实现**；实现留在本地项目里，不进包。
+
+- 站点名单：`data/sources.json`（机器可读）
+- 流程与授权：`references/04-推荐站点与安装流程.md`
+
+**安装流程（智能体执行）**：
+
+1. 读 `data/sources.json` 选站点，读 `references/04` 核对授权与落点
+2. 自行访问站点，判断数据结构（JSON 清单 / HTML 图集 / SPA 前端数据）
+3. 自行实现抓取（翻页、会话令牌、前端打包文件解析等），脚本放临时目录，**不进包**
+4. 落到姿势库（**图片**）：`fxai/image/<pose|clothes>/<一级分类>/<二级分类>/`
+5. 用 `scripts/registry.py` 把结果登记进 `data/assets.csv`
+6. 抽查几个文件能否被服务端读到，确认链接没断
+
+**抓取时必须遵守**：
+
+| 输入形态 | 处理方式 |
+|---|---|
+| JSON 清单 | 认 `原图/img/url/src/图片`、`名称/name/title`、`体系/分类`、`角度`、`标签` |
+| 图片/视频直链 | 下这一个，按名称或文件名登记 |
+| 网页 / SPA | 抓 `<img>/<video>/<source>` 与 `srcset`；SPA 先找它加载的 JSON 索引 |
+
+- **分类不许瞎塞**：清单有 `体系/分类` 直接用；网页有目录结构取目录名当一级分类；都没有就先问用户放哪个图集，不猜
+- **落点**：`<ComfyUI>/fxai/image/<pose|clothes>/<一级分类>/<二级分类>/<文件名>`；没配 ComfyUI 回落 `data/image/...`
+- **只管图片**：本技能只处理姿势/服装图片；视频（动作库/素材库）与 3D 模型走别的技能，别混进来
+- **差量铁律**：已存在跳过、不覆盖同名、不删源、不判定内容
+- **付费内容不碰**：只取站点公开部分，付费内容不抓
+
 ## 铁律速查
 
 1. 🔴 **提示词照抄仓库**：`prompt_builder.py` 与 `data/styles.json` 逐字对应 `aiGenerator.ts` 的 `buildRecipePrompt()` / `STYLE_PRESETS`，不自行发挥（用户硬规矩）。
@@ -72,6 +105,7 @@ python $S/styling_api.py --人物 avatar/000.png --服装 <服装路径> --姿�
 5. 🔴 **用户自建子目录**：姿势→服务端 `image/pose/`、服装/套装→`image/` 下套装目录；使用者自建任意层级子文件夹，`scan` 按真实目录索引（深层折叠进三级分类）。
 6. 🔴 **只记路径不搬图**：`add`/`scan` 只写表，不移动/复制/删除任何图片。
 7. 🔴 **本机出图尺寸**：本机固定按下游 `fxai-workflow` 的 `default_max_side()` 档位（16G→960），不自行抬档。
+8. 🔴 **技能包不含抓取实现**：只登记站点名单（`data/sources.json`）；抓取由智能体现场实现、脚本留本地临时目录；素材不随包分发。
 
 ## 指针
 

@@ -57,13 +57,53 @@ def locate_graph(t, start=0):
     if not m:
         return None
     var = m.group(1)
-    pat = re.compile(r"(?<![\w$.])" + re.escape(var) + r"=\{last_node_id:")
+    # 官方 bundle 里是对象字面量 `G={last_node_id:...}`（裸键），但我们打进去的
+    # 是 json.dumps 产物 `G={"last_node_id":"..."}`（带引号键）。两种都要认，
+    # 否则「已打过补丁、但图变了要更新/还原」这一路会一律 FAIL 定位不到。
+    pat = re.compile(r"(?<![\w$.])" + re.escape(var)
+                     + r"=\{\s*[\"']?last_node_id[\"']?\s*:")
     last = None
     for mm in pat.finditer(t, start, m.start()):
         last = mm
     if not last:
         return None
     return last.start(), m.start(), var
+
+
+def object_span(t, eq):
+    """从 '=' 位置往后找对象字面量的 [起点, 终点)，跳过字符串里的括号。
+
+    官方 bundle 是 `G={last_node_id:...}`（裸键、键序固定），我们写进去的是
+    json.dumps 产物 `G={"last_node_id":...}`（带引号键、键序跟源文件一致）。
+    所以「已打过补丁、图变了要更新」和「--revert 还原」这两路都不能靠
+    `{last_node_id:` 前缀认位置，只能括号配平。
+    """
+    if eq < 0:
+        return None
+    i = t.find("{", eq)
+    if i < 0:
+        return None
+    depth = 0
+    q = None
+    k, n = i, len(t)
+    while k < n:
+        c = t[k]
+        if q:
+            if c == "\\":
+                k += 2
+                continue
+            if c == q:
+                q = None
+        elif c in "\"'":
+            q = c
+        elif c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                return i, k + 1
+        k += 1
+    return None
 
 
 def static_dirs():
@@ -78,6 +118,29 @@ def load_graph_json():
     return json.dumps(d, ensure_ascii=True, separators=(",", ":"))
 
 
+def assign_eq(t, pos):
+    """跳过紧随其后的 /*FXAI_ORIG_K:...*/ 备份注释，再返回赋值号 '=' 的位置。
+
+    🔴 不能直接 t.find("=", pos)：base64 备份段本身常以 '=' 补位结尾，
+    第一个 '=' 会落进注释内部，切的时候把注释的收尾 `*/` 一起切掉，
+    整段就成了未闭合注释，前端直接 `SyntaxError: Invalid or unexpected token`
+    （2026-12-12 真事故，界面打不开）。必须先吃完 ORIG 注释再找 '='。
+    """
+    m = ORIG_RE.match(t, pos)
+    if m:
+        pos = m.end()
+    return t.find("=", pos)
+
+
+def write_checked(path, text):
+    """写回前兜底校验：注释开闭必须配平，否则宁可不动也不要把 bundle 写成坏 JS。"""
+    a, b = text.count("/*"), text.count("*/")
+    if a != b:
+        raise SystemExit("拒绝写入 %s：注释开闭不配平（%d 个 /* vs %d 个 */），"
+                         "写下去前端会直接 SyntaxError" % (path, a, b))
+    open(path, "w", encoding="utf-8").write(text)
+
+
 def patch_bundle(path, graph, digest, check=False, revert=False):
     t = open(path, encoding="utf-8", errors="replace").read()
     mark = MARK_RE.search(t)
@@ -90,30 +153,32 @@ def patch_bundle(path, graph, digest, check=False, revert=False):
         if not m:
             return "FAIL：没有原始段备份，无法还原"
         orig = base64.b64decode(m.group(1)).decode("utf-8")
-        hit = locate_graph(t, body)
-        if not hit:
+        eq = assign_eq(t, body)
+        span = object_span(t, eq)
+        if not span:
             return "FAIL：定位不到自定义默认图段"
-        a, b, _var = hit
-        t2 = t[:a] + orig + t[b:]
+        _a, b = span
+        oeq = orig.find("=")
+        t2 = t[:eq + 1] + orig[oeq + 1:] + t[b:]
         t2 = MARK_RE.sub("", t2)
         t2 = ORIG_RE.sub("", t2)
         if not check:
-            open(path, "w", encoding="utf-8").write(t2)
+            write_checked(path, t2)
         return "OK：已还原官方默认图"
 
     if mark and mark.group(1) == digest:
         return "OK：已是自定义默认图（哈希一致，无需重打）"
 
     if mark:
-        hit = locate_graph(t, body)
-        if not hit:
+        eq = assign_eq(t, body)
+        span = object_span(t, eq)
+        if not span:
             return "FAIL：找不到已打补丁的默认图段"
-        a, b, var = hit
-        eq = t.find("=", a)
+        _a, b = span
         t2 = (t[:mark.start()] + "/*FXAI_DEFAULT_GRAPH_V1:%s*/" % digest
               + t[mark.end():eq + 1] + graph + t[b:])
         if not check:
-            open(path, "w", encoding="utf-8").write(t2)
+            write_checked(path, t2)
         return "OK：已更新自定义默认图（工作流有改动）"
 
     hit = locate_graph(t, 0)
@@ -123,13 +188,17 @@ def patch_bundle(path, graph, digest, check=False, revert=False):
     eq = t.find("=", a)
     if eq < 0 or eq > b:
         return "SKIP：默认图变量结构不认识"
-    orig = t[a:b]                       # 'K={...}' / 'G={...}' 整段
+    span = object_span(t, eq)
+    if not span:
+        return "SKIP：默认图对象括号不配平"
+    _sa, sb = span
+    orig = t[a:sb]                      # 'K={...}' / 'G={...}' 整段
     b64 = base64.b64encode(orig.encode("utf-8")).decode("ascii")
     t2 = ("/*FXAI_DEFAULT_GRAPH_V1:%s*/" % digest
           + "/*FXAI_ORIG_K:" + b64 + "*/"
-          + t[:eq + 1] + graph + t[b:])
+          + t[:eq + 1] + graph + t[sb:])
     if not check:
-        open(path, "w", encoding="utf-8").write(t2)
+        write_checked(path, t2)
     return "OK：已替换内置默认图 %s（%d → %d 字节）" % (var, len(orig), len(graph) + len(var) + 1)
 
 
