@@ -1,4 +1,4 @@
-# 凤希AI-全自动化创作短剧MV数字人生成技能包V3.0
+# 凤希AI-全自动化创作短剧MV数字人生成技能包V3.2
 
 本压缩包包含一套可直接安装到 [WorkBuddy](https://www.workbuddy.cn/events/invite/?inviteCode=q8j94equzsvuskb) 的技能（Skill），
 用于自动化完成相关创作/运营任务。
@@ -11,19 +11,22 @@
 - `合规使用边界.md` / `已知合规缺口清单.md` / `字体与素材授权台账.md`：**分发必备的合规三件套**，装完先读第一份
 - 相关资源（如工作流 JSON 等，见各技能说明）
 
-## 本包包含 50 个目录
+## 本包包含 60 个目录
+- `fxai-acting-design`
 - `fxai-ad-video`
 - `fxai-asset-library`
-- `fxai-character-styling`
 - `fxai-asset-registry`
 - `fxai-audio-video`
 - `fxai-auto-update`
 - `fxai-browser-publish`
+- `fxai-character-styling`
 - `fxai-combat-design`
 - `fxai-comfyui-image-gen`
+- `fxai-comfyui-upgrade`
 - `fxai-comfyui-watcher`
 - `fxai-common`
 - `fxai-content-review`
+- `fxai-dance-design`
 - `fxai-digital-human-video`
 - `fxai-face-edit`
 - `fxai-fourview-gen`
@@ -40,14 +43,21 @@
 - `fxai-outro-card`
 - `fxai-physical-publish`
 - `fxai-poster`
+- `fxai-project-clean`
+- `fxai-recording-postprocess`
+- `fxai-rework-chain`
 - `fxai-role-management`
 - `fxai-rvc-convert`
 - `fxai-scene-gen`
 - `fxai-short-drama`
 - `fxai-short-drama-script`
 - `fxai-slide-video`
+- `fxai-songwriting`
 - `fxai-standard`
+- `fxai-story-mv`
+- `fxai-storyboard-previz`
 - `fxai-title-card`
+- `fxai-understand-needs`
 - `fxai-video-editing`
 - `fxai-video-postprocess`
 - `fxai-video-relay-frame`
