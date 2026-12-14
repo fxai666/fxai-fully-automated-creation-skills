@@ -188,7 +188,7 @@ def main():
 
     # preset 里那套字幕位置是 768×1280 默认档的竖屏值（455 会掉进下带、96 会掉出中槽）：
     # 画布一变（竖屏高清 / 横屏 / 自定尺寸）就交回 sv_media 按中区槽位重算。
-    # 字号固定横 38 / 竖 32（公共模块），不随画布比例缩放；只改 preset 来源的 --sub-bottom。
+    # 字号取公共模块：横屏按宽区间 32/36、竖屏按宽区间 32/40，不随画布比例缩放；只改 preset 来源的 --sub-bottom。
     if not (a.w == 768 and a.h == 1280):
         if _u_bottom is None and a.sub_bottom and (_p.get("shell") or a.sub_bottom > a.h * 0.4):
             print("[size] 非默认画布：preset 字幕位置 %d 是 768 档竖屏值，改由中区槽位推算" % a.sub_bottom,

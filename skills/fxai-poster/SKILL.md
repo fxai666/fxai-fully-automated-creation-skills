@@ -91,6 +91,36 @@ python qc.py post --img 封面.png --kind record_cover      # 另外两门：pro
 
 以上 5–8 条写法见 `02-网页模式版式.md`。
 
+## 🔴 视频封面：先测视频、再定封面
+传视频 → `video_meta` 实测宽高 → 定版式/片头卡尺寸，顺序不得反。实测口径 `video_size.probe_size()` / `VS.resolve()`。
+
+- 平台母版：`cover_batch.py --project <项目> --video <成片.mp4>`，按方向锁 `horiz_16x9`/`vert_9x16`。
+- 片头卡：`cover_batch.py --project <项目> --gen-cover --gen-size video_head --video <成片.mp4>`，由母版 `derive_head_from_cover` 派生，不另生图。
+- 一图两用：同一母版既作片头卡也作平台封面；已有认可母版只改字，不重生、不换构图。见 `11` 册。
+
+## 🔴 照样板改封面：只翻方向/改字，样式不动
+给出认可样板、只改方向或文案时，走路线 A `--gen-cover`（文字与色带生图一次画出）：
+`python cover_batch.py --project <项目> --gen-cover --gen-size horiz_16x9 --gen-role <四视图rel> --side <left|right>`
+只动 `text_side`/`--side` 与 `title`/`kicker`/`subtitle`；`style`/`gen_brief`/字号/色带浓度沿用样板。人物在右→文字贴左。
+路线 B（`--gen-base`）是例外，需显式 `--force`、不得配 `--gen-prompt`，门禁已在 `cover_batch.py` 写死。详见 `fxai-mv-pipeline/references/05-生产标准.md`。
+
+## 🔴 输入一张原始图片：先判别两种意图（2026-12-13 用户定）
+拿到一张原始图片时，先判别它属于哪种意图，再走对应流程；判别决策树见 `01` 册。
+
+| 意图 | 判据 | 命令 |
+|---|---|---|
+| **① 图片即封面** | 图就是成品/母版，只要按视频尺寸缩放贴上去 | `cover_batch.py --project <项目> --input-image <图> --video <成片.mp4>` |
+| **② 图片作参考** | 图只是风格/构图/配色参考，要照它重生一张封面 | `cover_batch.py --project <项目> --ref-image <图> --borrow composition,color --gen-prompt "<反推提示词>"` |
+
+- **模式①**：先 `video_meta` 实测视频宽高，再把原图按实测尺寸派生片头卡（`derive_head_from_cover`，只缩放不重生图），
+  原图原样登记为封面母版，一图两用。不重新生图、不改版式、不挪人物。
+- **模式②**：参考图经 `upload_image` 上传服务端注入生图；`--borrow` 限定借鉴维度
+  （`composition`/`color`/`style`/`text`/`subject`，留空=整图借鉴）。
+- 🔴 **反推由执行任务的 AI 用内置视觉能力完成**：看图反推出提示词，经 `--gen-prompt` 传入程序。
+  反推这一步不建工作流、不接外部接口、不调用任何模型节点（Gemini/视觉 API 一律不用，需登录授权，已否决）。
+  程序侧只负责「上传参考图 + 接反推提示词 + 生封面」，不做反推。
+- 多张图反推综合同理：AI 逐张看图、综合共同风格与差异，产出一份提示词再传给模式②。
+
 ## 直接开跑
 
 ```bash

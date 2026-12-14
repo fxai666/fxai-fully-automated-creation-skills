@@ -1,0 +1,264 @@
+{
+  "domain": "glossary",
+  "display": "舞蹈动作术语库",
+  "match_rule": "术语按 H3 实测响应分三档：高频（响应强，优先）、中频（有效，配完整上下文）、低频（响应弱，必须配完整上下文）。检索按术语名 / 拼音 / 英文匹配；同一类别可整体取用。",
+  "note": "只提供舞蹈动作词汇、身体路径与使用强度，不含提示词模板或平台语法。作者观测：H3 底模易出现无目的上半身晃动与水母手，本库优先收录有明确落点与重心的动作。",
+  "categories": [
+    { "id": "entry", "name": "起势/入场", "en": "entrance" },
+    { "id": "groove", "name": "律动/重心", "en": "groove and weight" },
+    { "id": "arm", "name": "手臂/手位", "en": "arms and hands" },
+    { "id": "torso", "name": "胸腰胯分离", "en": "torso isolation" },
+    { "id": "foot", "name": "脚步/步伐", "en": "footwork" },
+    { "id": "turn", "name": "旋转/翻身", "en": "turns and spins" },
+    { "id": "jump", "name": "跳跃/腾空", "en": "jumps" },
+    { "id": "hip", "name": "胯部/摆胯", "en": "hip movement" },
+    { "id": "accent", "name": "重拍急停/卡点", "en": "accent and hit-stop" },
+    { "id": "flow", "name": "流动/过渡", "en": "flow and transition" },
+    { "id": "prop", "name": "道具/服饰惯性", "en": "props and cloth inertia" },
+    { "id": "formation", "name": "队形/换位", "en": "formation" },
+    { "id": "finish", "name": "收势/定格", "en": "finish and freeze" },
+    { "id": "reaction", "name": "环境反馈", "en": "environment feedback" }
+  ],
+  "entries": [
+    {
+      "id": "entry-01", "name": "从画面左侧走入", "category": "entry", "tier": "high",
+      "pinyin": "cong hua mian zuo ce zou ru", "en": "walks in from screen left",
+      "summary": "最稳的入场，带明确空间起点。",
+      "keywords": ["走入", "走进画面", "从左侧入场"],
+      "weak_keywords": [], "avoid_when": ["多人同框需要同时入场"],
+      "body": "重心先落，脚步跟上；走到标记位再起势，防边走边跳把重心带飘。"
+    },
+    {
+      "id": "entry-02", "name": "背身转向镜头", "category": "entry", "tier": "mid",
+      "pinyin": "bei shen zhuan xiang jing tou", "en": "turns from back to camera",
+      "summary": "戏剧性入场，转身瞬间接第一拍。",
+      "keywords": ["背身", "转身面向镜头", "背对镜头"],
+      "weak_keywords": [], "avoid_when": ["需要全程正面看清手部动作"],
+      "body": "转身用 2 拍完成，落脚即定姿；勿边转边加速，H3 会画成旋转失控。"
+    },
+    {
+      "id": "groove-01", "name": "屈膝下沉再弹起", "category": "groove", "tier": "high",
+      "pinyin": "qu xi xia chen zai dan qi", "en": "knees bend then spring up",
+      "summary": "治'水母晃动'的核心词：先给重心一个明确下沉点。",
+      "keywords": ["屈膝", "下沉", "弹起", "膝盖缓冲"],
+      "weak_keywords": [], "avoid_when": [],
+      "body": "重心下沉 → 脚掌蹬地 → 身体弹起，三个环节按顺序写全；只写'律动'会被画成无目的晃动。"
+    },
+    {
+      "id": "groove-02", "name": "重心左右交替", "category": "groove", "tier": "high",
+      "pinyin": "zhong xin zuo you jiao ti", "en": "weight shifts side to side",
+      "summary": "最稳的持续律动，配重拍左右切换。",
+      "keywords": ["重心转移", "左右压腿", "换重心"],
+      "weak_keywords": [], "avoid_when": [],
+      "body": "写明先压哪一侧、几拍换一次；不写次数会随机乱换。"
+    },
+    {
+      "id": "arm-01", "name": "手臂甩出停在腰侧", "category": "arm", "tier": "high",
+      "pinyin": "shou bi shuai chu ting zai yao ce", "en": "arm whips out and stops at waist",
+      "summary": "带明确落点的手位，防 prayer-hand 粘连。",
+      "keywords": ["甩臂", "手停在腰侧", "单臂甩出"],
+      "weak_keywords": [], "avoid_when": [],
+      "body": "一定要写终点（腰侧 / 肩高 / 头侧）。只写'挥手'手指会粘在一起。"
+    },
+    {
+      "id": "arm-02", "name": "双臂交叉再打开", "category": "arm", "tier": "mid",
+      "pinyin": "shuang bi jiao cha zai da kai", "en": "arms cross then open",
+      "summary": "适合重拍的对称动作。",
+      "keywords": ["交叉手臂", "打开双臂", "展臂"],
+      "weak_keywords": [], "avoid_when": ["需要不对称编排时"],
+      "body": "交叉与打开各占一拍；同时写清打开到什么高度。"
+    },
+    {
+      "id": "arm-03", "name": "单手指尖点地", "category": "arm", "tier": "mid",
+      "pinyin": "dan shou zhi jian dian di", "en": "fingertips touch floor",
+      "summary": "低姿态定格，收势常用。",
+      "keywords": ["指尖点地", "手撑地", "触地"],
+      "weak_keywords": [], "avoid_when": ["景别框不到地面"],
+      "body": "取景必须带到地面，否则手会悬空。"
+    },
+    {
+      "id": "torso-01", "name": "胸震", "category": "torso", "tier": "high",
+      "pinyin": "xiong zhen", "en": "chest pop",
+      "summary": "popping 类核心，重拍急停最有效。",
+      "keywords": ["胸震", "胸口发力", "chest pop"],
+      "weak_keywords": [], "avoid_when": [],
+      "body": "写'胸口向外顶一拍后停住'，把急停写出来；只写'胸震'容易被画成呼吸起伏。"
+    },
+    {
+      "id": "torso-02", "name": "腹波", "category": "torso", "tier": "mid",
+      "pinyin": "fu bo", "en": "abdominal wave",
+      "summary": "身体分离感强，适合慢拍。",
+      "keywords": ["腹波", "腹部波浪", "body wave"],
+      "weak_keywords": [], "avoid_when": ["快拍密集卡点"],
+      "body": "从胸到腹逐段推进，写清起止部位；快拍里用会被糊成一团。"
+    },
+    {
+      "id": "torso-03", "name": "肩部前后绕环", "category": "torso", "tier": "mid",
+      "pinyin": "jian bu qian hou rao huan", "en": "shoulder rolls",
+      "summary": "上半身分解动作，接手臂前用。",
+      "keywords": ["绕肩", "肩部绕环", "沉肩"],
+      "weak_keywords": [], "avoid_when": [],
+      "body": "写方向（向前/向后）与圈数，否则会随机。"
+    },
+    {
+      "id": "foot-01", "name": "扎实脚步踩拍", "category": "foot", "tier": "high",
+      "pinyin": "zha shi jiao bu cai pai", "en": "firm footsteps on beat",
+      "summary": "作者明确要的'扎实脚步'，取代飘忽滑步。",
+      "keywords": ["踩拍", "踏步", "落脚有声"],
+      "weak_keywords": [], "avoid_when": [],
+      "body": "写清脚掌落地的位置与力度（'全脚掌踩实'），配合音效句。"
+    },
+    {
+      "id": "foot-02", "name": "侧跨步", "category": "foot", "tier": "high",
+      "pinyin": "ce kua bu", "en": "side step",
+      "summary": "最稳的横向位移，队形换位基础。",
+      "keywords": ["侧跨", "横移", "跨步"],
+      "weak_keywords": [], "avoid_when": [],
+      "body": "写明跨几步、落在画面哪一侧。"
+    },
+    {
+      "id": "foot-03", "name": "后撤步接转身", "category": "foot", "tier": "mid",
+      "pinyin": "hou che bu jie zhuan shen", "en": "step back into turn",
+      "summary": "主段到收势的过渡。",
+      "keywords": ["后撤步", "退步转身"],
+      "weak_keywords": [], "avoid_when": [],
+      "body": "撤步和转身分两拍，别写在同一拍。"
+    },
+    {
+      "id": "turn-01", "name": "单圈原地旋转", "category": "turn", "tier": "mid",
+      "pinyin": "dan quan yuan di xuan zhuan", "en": "single full turn in place",
+      "summary": "H3 能稳定执行的旋转上限，多圈易崩。",
+      "keywords": ["原地转一圈", "旋转", "转身"],
+      "weak_keywords": [], "avoid_when": ["多人密集队形里"],
+      "body": "只写一圈。两圈以上 H3 容易丢失朝向、接错手脚。"
+    },
+    {
+      "id": "turn-02", "name": "半转换位", "category": "turn", "tier": "high",
+      "pinyin": "ban zhuan huan wei", "en": "half turn to new position",
+      "summary": "队形换位的稳妥做法。",
+      "keywords": ["半转", "转身换位"],
+      "weak_keywords": [], "avoid_when": [],
+      "body": "写清转到面向哪一侧、换到哪个位置。"
+    },
+    {
+      "id": "jump-01", "name": "原地小跳落地缓冲", "category": "jump", "tier": "mid",
+      "pinyin": "yuan di xiao tiao luo di huan chong", "en": "small jump with landing absorption",
+      "summary": "重拍爆点，必须写落地。",
+      "keywords": ["小跳", "起跳落地", "腾空"],
+      "weak_keywords": [], "avoid_when": ["低矮空间或特写景别"],
+      "body": "起跳 → 空中姿态 → 屈膝缓冲落地，三段写全；只写'跳起'会悬空不落地。"
+    },
+    {
+      "id": "hip-01", "name": "摆胯带重心", "category": "hip", "tier": "high",
+      "pinyin": "bai kua dai zhong xin", "en": "hip sway with weight",
+      "summary": "K-pop / 街舞常用，胯与重心同步才不飘。",
+      "keywords": ["摆胯", "顶胯", "胯部发力"],
+      "weak_keywords": [], "avoid_when": [],
+      "body": "胯往哪边摆、重心跟不跟要写清；只写'摆胯'会被画成扭腰。"
+    },
+    {
+      "id": "accent-01", "name": "重拍急停定格", "category": "accent", "tier": "high",
+      "pinyin": "zhong pai ji ting ding ge", "en": "hit-stop freeze on downbeat",
+      "summary": "卡点滑块正向权重强化的核心动作。",
+      "keywords": ["急停", "定格", "卡点", "hit stop"],
+      "weak_keywords": [], "avoid_when": ["整段全是急停会僵硬"],
+      "body": "写清停在哪一拍、定格姿态是什么（手位+重心）；停完要有流动拍接上。"
+    },
+    {
+      "id": "accent-02", "name": "瞬间发力顿挫", "category": "accent", "tier": "high",
+      "pinyin": "shun jian fa li dun cuo", "en": "snappy acceleration",
+      "summary": "滑块正权重 1~2 的强化对象。",
+      "keywords": ["瞬间发力", "顿挫", "爆发"],
+      "weak_keywords": [], "avoid_when": [],
+      "body": "一拍内完成发力，下一拍立刻减力；勿全程同一力度。"
+    },
+    {
+      "id": "flow-01", "name": "手臂波浪过渡", "category": "flow", "tier": "mid",
+      "pinyin": "shou bi bo lang guo du", "en": "arm wave transition",
+      "summary": "连接两个重拍的柔性动作。",
+      "keywords": ["手臂波浪", "wave", "过渡"],
+      "weak_keywords": [], "avoid_when": [],
+      "body": "写清从哪只手起、传到哪只手结束。"
+    },
+    {
+      "id": "flow-02", "name": "重心流动接下一步", "category": "flow", "tier": "high",
+      "pinyin": "zhong xin liu dong jie xia yi bu", "en": "weight flow into next step",
+      "summary": "防止动作断链的关键过渡。",
+      "keywords": ["重心流动", "顺势", "接下一步"],
+      "weak_keywords": [], "avoid_when": [],
+      "body": "写清当前动作的重心去向，下一步从哪里接，防每个动作都重置。"
+    },
+    {
+      "id": "prop-01", "name": "阔腿裤随动作甩动", "category": "prop", "tier": "mid",
+      "pinyin": "kuo tui ku sui dong zuo shuai dong", "en": "wide pants swing with motion",
+      "summary": "服饰惯性，作者明确提到。",
+      "keywords": ["阔腿裤", "裤脚甩动", "衣摆"],
+      "weak_keywords": [], "avoid_when": ["紧身服装"],
+      "body": "跟在胯部/腿部动作之后写，用 <Picture> 里已有的服装，不新增服饰细节。"
+    },
+    {
+      "id": "prop-02", "name": "马尾随转身甩出", "category": "prop", "tier": "mid",
+      "pinyin": "ma wei sui zhuan shen shuai chu", "en": "ponytail whips on turn",
+      "summary": "转身时的物理反馈。",
+      "keywords": ["马尾", "甩发", "头发惯性"],
+      "weak_keywords": [], "avoid_when": ["短发 / 参考图无马尾"],
+      "body": "只在参考图确实有马尾时写；写清转身停下后头发才回落。"
+    },
+    {
+      "id": "formation-01", "name": "一字排开", "category": "formation", "tier": "high",
+      "pinyin": "yi zi pai kai", "en": "line formation",
+      "summary": "多人齐舞最稳的初始阵型。",
+      "keywords": ["一字排开", "横排", "并排"],
+      "weak_keywords": [], "avoid_when": [],
+      "body": "写清从左到右的顺序，主体编号与画面位置一一对应。"
+    },
+    {
+      "id": "formation-02", "name": "前后两排交错", "category": "formation", "tier": "mid",
+      "pinyin": "qian hou liang pai jiao cuo", "en": "two staggered rows",
+      "summary": "有纵深的多人队形。",
+      "keywords": ["两排", "前后错位", "交错站位"],
+      "weak_keywords": [], "avoid_when": ["人数少于 4"],
+      "body": "写清谁在前排谁在后排、错开半个身位，防互相遮挡。"
+    },
+    {
+      "id": "formation-03", "name": "主角居中众人环绕", "category": "formation", "tier": "mid",
+      "pinyin": "zhu jiao ju zhong zhong ren huan rao", "en": "lead center, others circling",
+      "summary": "突出主角的群舞阵型。",
+      "keywords": ["居中", "环绕", "围成圈"],
+      "weak_keywords": [], "avoid_when": [],
+      "body": "主角位置写死，环绕者只做小范围移动，防镜头跟丢主角。"
+    },
+    {
+      "id": "finish-01", "name": "定格收势", "category": "finish", "tier": "high",
+      "pinyin": "ding ge shou shi", "en": "freeze finish",
+      "summary": "必须有收势，否则 H3 会无限循环动作。",
+      "keywords": ["定格", "收势", "最后一拍停住"],
+      "weak_keywords": [], "avoid_when": [],
+      "body": "写清最终姿态与停留时长；收势后动作收住。"
+    },
+    {
+      "id": "finish-02", "name": "下行收势回到站姿", "category": "finish", "tier": "high",
+      "pinyin": "xia xing shou shi hui dao zhan zi", "en": "settle back to standing",
+      "summary": "自然收尾，适合连续多段舞蹈。",
+      "keywords": ["回到站姿", "收势站稳", "落定"],
+      "weak_keywords": [], "avoid_when": [],
+      "body": "从最后一个大动作过渡到站姿，给 1-2 拍缓冲。"
+    },
+    {
+      "id": "reaction-01", "name": "脚步带起地面尘土", "category": "reaction", "tier": "low",
+      "pinyin": "jiao bu dai qi di mian chen tu", "en": "dust raised by footsteps",
+      "summary": "环境反馈，只在高力度踩拍时用。",
+      "keywords": ["尘土", "地面反馈"],
+      "weak_keywords": [], "avoid_when": ["室内 / 光滑地面"],
+      "body": "写物体反馈句公式：`[物体与数量] + [行为与因果] + [空间一致性短语 ≥2]`。"
+    },
+    {
+      "id": "reaction-02", "name": "衣摆惯性回摆", "category": "reaction", "tier": "low",
+      "pinyin": "yi bai guan xing hui bai", "en": "cloth sways back",
+      "summary": "动作停止后的物理余韵。",
+      "keywords": ["衣摆回摆", "惯性"],
+      "weak_keywords": [], "avoid_when": [],
+      "body": "写在急停之后，动作停了衣摆还在动，增加重量感。"
+    }
+  ]
+}

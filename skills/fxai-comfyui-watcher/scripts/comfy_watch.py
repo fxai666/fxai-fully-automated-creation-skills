@@ -41,7 +41,7 @@ ComfyUI 自带的 executing / progress / executed 事件是**定向**发给「�
              --timeout 显式限时；不传＝无限等（0 也＝无限，只有正数才是超时）
     wait     等某个 prompt_id 出终态（台账里没记录就自连 WS），退出码 0=success 1=error 2=未拿到终态
              用法：comfy_watch.py wait <prompt_id> [--timeout 秒] [--url 服务器]
-             默认无限等终态；--timeout 只有显式传正数才限时（排障用，常规不要传）
+             默认无限等终态；--timeout 只有显式传正数才限时（排障用，常规勿传）
     stop     按 pid 文件停掉监听
     sid      打印监听自己的 clientId（提交任务时带上它可额外收到定向的节点级事件）
 """
@@ -612,7 +612,7 @@ class Listener(object):
                     last_sig_at = now()
                     continue
                 if inq is None:
-                    # /queue 探活失败＝信息不足，绝不能当成「任务不在」而误杀
+                    # /queue 探活失败＝信息不足，绝不可当成「任务不在」而误杀
                     if verbose:
                         print("  [%s] 队列探活失败（信息不足），继续等，不判终态…" % tag, flush=True)
                     last_sig_at = now()
@@ -840,10 +840,10 @@ def _in_server_queue(pid, url):
 def _wait_fallback(pid, url, why):
     """广播没等到终态时的兜底：查服务端结果表（任务可能早已完成）。
 
-    ⚠️ 禁止用 /queue、/history 或结果表的空结果判定「任务不存在 / 从未执行」：
+    ⚠️ 不得用 /queue、/history 或结果表的空结果判定「任务不存在 / 从未执行」：
     本机 /queue 返回简化格式（prompt_id 退化为数字，前缀匹配会漏）、
     fxai-toolkit 节点不写 /history、视频仍在渲染时结果表本就为空——
-    三者查不到都只说明「信息不足」，不能证明任务失败。一律按「可能仍在渲染」
+    三者查不到都只说明「信息不足」，不得证明任务失败。一律按「可能仍在渲染」
     处理并提示重入 wait，不给出否定结论。判完成以广播 fxai:task_saved 为准。
     """
     token = _fxai_result(pid, url)
@@ -857,7 +857,7 @@ def _wait_fallback(pid, url, why):
     print("兜底未查到产物（%s）：结果表暂无产物、队列查询也未命中。"
           "这不代表任务不存在——本机 /queue 返回简化 id 可能匹配失败、"
           "视频渲染期间结果表本就为空。请重新执行 wait 继续等；"
-          "判断完成一律以 fxai:task_saved 广播为准，不要用 /history 或 /queue 下结论。" % why)
+          "判断完成一律以 fxai:task_saved 广播为准，勿用 /history 或 /queue 下结论。" % why)
     return 2
 
 

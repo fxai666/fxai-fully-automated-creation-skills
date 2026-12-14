@@ -912,8 +912,25 @@ def cmd_draft_delete(args):
 
 # ---------------------------------------------------------------- publish (freepublish)
 
+def _finish_preview_after_publish():
+    """发布成功后收尾常驻的本地预览服务（规范：预览期间常驻，发布时才退出）。
+    只停公众号预览固定端口 8765；收尾失败只提示，绝不影响发布主流程。"""
+    try:
+        here = os.path.dirname(os.path.abspath(__file__))
+        r = subprocess.run(
+            [sys.executable, os.path.join(here, "deliver.py"), "--finish", "8765"],
+            capture_output=True, text=True, encoding="utf-8", errors="ignore", timeout=20,
+        )
+        tail = (r.stdout or "").strip().splitlines()
+        print("[preview] " + (tail[-1] if tail else "预览服务已发出收尾指令"))
+    except Exception as e:
+        print("[preview] 预览收尾未成功（不影响发布）: %s" % e)
+
+
 def cmd_publish(args):
-    return relay_publish(args)
+    r = relay_publish(args)
+    _finish_preview_after_publish()
+    return r
 
 
 def cmd_publish_status(args):
@@ -931,7 +948,9 @@ def cmd_publish_list(args):
 # ---------------------------------------------------------------- mass send
 
 def cmd_mass(args):
-    return relay_mass(args)
+    r = relay_mass(args)
+    _finish_preview_after_publish()
+    return r
 
 
 def cmd_mass_status(args):

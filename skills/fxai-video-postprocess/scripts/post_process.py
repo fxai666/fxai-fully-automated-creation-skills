@@ -5,11 +5,11 @@
   normal     普通字幕成片（**默认**）：不超分、不改分辨率/帧率，烧字幕 + AI 角标
              -> 铺片头封面(10 帧) -> 交付编码 -> 隐式 AIGC 标识。产物名 成片_<宽>x<高>_普通版.mp4。
   compliance 上线合规处理（**显式**）：RelayVSR 2× 超分 -> Lanczos 缩回目标分辨率
-             -> 指定 fps -> 烧字幕 + AI 角标 -> 铺片头封面(10 帧) -> 交付编码（≤2000kbps）
+             -> 指定 fps -> 烧字幕 + AI 角标 -> 铺片头封面(10 帧) -> 交付编码（≤1800kbps）
              -> 隐式 AIGC 标识。产物名 成片_<宽>x<高>_<fps>fps_上线版.mp4。
 
 🔴 封面顺序（2026-12-01）：必须在**烧完字幕之后、交付编码之前**拼进成片 ——
-   封面段与正片同一次编码，封面也一起进 ≤2000kbps 交付编码，全片只编一遍。
+   封面段与正片同一次编码，封面也一起进 ≤1800kbps 交付编码，全片只编一遍。
    字幕滤镜挂在 concat **之前**的正片分支（不平移），拼上封面后整体后移、自动对齐。
    封面段用 25Hz 次声正弦垫音（禁 anullsrc，平台会判空音频块），末尾淡出。
    封面图来源与提示词判据见 scripts/cover.py；封面不只能铺片头，同一张图就是平台投稿封面。
@@ -183,29 +183,10 @@ def _cover_audio_max_db(path, seconds):
 
 
 
-def _write_mark_png(text, out_png, font_size=26):
-    """右下角 AI 角标 PNG（圆角深底白字）；用带 PIL 的公共解释器起子进程生成。"""
-    code = (
-        "from PIL import Image, ImageDraw, ImageFont\n"
-        "import sys\n"
-        "text,out,fs,fd=sys.argv[1],sys.argv[2],int(sys.argv[3]),sys.argv[4]\n"
-        "font=ImageFont.truetype(fd+'/msyh.ttc',fs)\n"
-        "p=ImageDraw.Draw(Image.new('RGBA',(1,1)))\n"
-        "bb=p.textbbox((0,0),text,font=font)\n"
-        "w,h=bb[2]-bb[0]+44,int(fs*2.15)\n"
-        "img=Image.new('RGBA',(w,h),(0,0,0,0))\n"
-        "d=ImageDraw.Draw(img)\n"
-        "d.rounded_rectangle((0,0,w-1,h-1),radius=12,fill=(12,14,20,175))\n"
-        "d.text((w/2,h/2),text,font=font,fill=(255,255,255,255),anchor='mm')\n"
-        "img.save(out)\n"
-    )
-    r = subprocess.run([_gc.python_exe(), "-c", code, text, out_png,
-                        str(font_size), _gc.font_dir().replace("\\", "/")],
-                       capture_output=True, text=True,
-                       encoding="utf-8", errors="replace")
-    if r.returncode or not os.path.isfile(out_png):
-        raise RuntimeError("AI 角标 PNG 生成失败：%s" % (r.stderr or "")[-600:])
-    return out_png
+def _write_mark_png(text, out_png, font_size=None):
+    """右下角 AI 角标 PNG —— 实现统一在公共件 aigc_mark.make_mark_png（本文件只做转调）。"""
+    png, _w, _h = _mark.make_mark_png(out_png=out_png, text=text, font_size=font_size)
+    return png
 
 
 def _srt_to_ass(srt, width, height, out_ass, style=None):
@@ -372,7 +353,7 @@ def post_process(video, srt, out, width=None, height=None, fps=None,
         parts.append("[vc][vm]concat=n=2:v=1:a=0[vcat]")
         vbase = "vcat"
     if mark:
-        parts.append("[%s][%d:v]overlay=W-w-24:H-h-24:shortest=1[v]" % (vbase, mi))
+        parts.append(_mark.overlay_filter(vbase, mi) + "[v]")
     else:
         parts.append("[%s]null[v]" % vbase)
     if cover_audio:
@@ -402,7 +383,7 @@ def post_process(video, srt, out, width=None, height=None, fps=None,
             os.path.join(tmp, "stage.mp4")]
     _run(cmd, cwd=tmp)
 
-    # 4) 交付编码（≤2000kbps）+ 隐式标识
+    # 4) 交付编码（≤1800kbps）+ 隐式标识
     print("[视频后期处理/%s] ③ 交付编码（≤%d kbps）+ 隐式标识…" %
           (tpl_name, _venc.DELIVERY_MAX_TOTAL_KBPS), flush=True)
     stage = os.path.join(tmp, "stage.mp4")

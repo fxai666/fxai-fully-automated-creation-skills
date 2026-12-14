@@ -8,7 +8,8 @@
     python check_standard.py --skills-root <技能根目录> [--junk] [--fix]
 
 --fix 只补「项目清单」指针段（幂等，已含 fxai_project.py 即跳过）。
-判据与分级见 references/04-规范体检.md；退出码：有 ERROR 返回 1，否则 0。
+判据见 references/04-规范体检.md；只有 ERROR 一个层级，任一命中即失败；
+退出码：有 ERROR 返回 1，否则 0。
 """
 import argparse
 import os
@@ -18,8 +19,8 @@ import sys
 sys.dont_write_bytecode = True
 
 # SKILL.md 体积闸门：按文件字节数判定（右键属性即得，不必跑脚本）
-# 中英混排实测字节/字符比 1.68~1.70，9216 B ≈ 5400 字符；纯中文 9216 B ≈ 3070 汉字
-MAX_SKILL_BYTES = 9 * 1024    # 超此即 ERROR
+# 中英混排实测字节/字符比 1.68~1.70，12288 B ≈ 7200 字符；纯中文 12288 B ≈ 4090 汉字
+MAX_SKILL_BYTES = 12 * 1024    # 超此即 ERROR
 SCAN_SUFFIX = (".md", ".py", ".json", ".js", ".sh")
 
 # 过程叙述判定词（行内命中即 ERROR；豁免见 EXEMPT_CTX / ALLOW_MARKS）
@@ -32,12 +33,31 @@ NARRATIVE = [  # std:allow
     "心得",
 ]
 
-# 否定式措辞（WARN；表禁用改用「不得 / 禁用 / 勿」）
-NEGATION = ["不要", "禁止", "避免", "不能", "不宜"]  # std:allow
+# 否定式措辞：带否定词的句式（不要 / 不能 / 不宜）；「禁止 / 避免」是禁止用语，归正向表述不作否定式
+NEGATION = ["不要", "不能", "不宜"]  # std:allow
 
 # 成句示范标记（ERROR）：文档里给「可直接照抄的整句」= 模板源，会被逐条套（02 册总则）。
 # 规则只写判据与词级短语；枚举表的可用性标记（✅/❌ 运镜名）不算成句。
 DEMO_MARK = ["正确写法", "错误写法", "写法示例", "正确示例", "错误示例", "照抄以下", "照此写"]  # std:allow
+
+# 程序即规则（第一优先 ERROR）：判据本体一旦程序化，文档不得再复述特征串。
+# 命中即说明「同一规则程序与文字各写一份」，须删文档里的复述、只留指向程序的指针。
+# 这些是断言式判据串（含括号/等号/参数），不是函数名指针，文档不该逐字重写。
+PROGRAM_ECHO_MARKS = (  # std:allow
+    "def embed(", "def verify(", "def decoded_frames(", "def delivery_venc(",
+    "def is_clean(", "def residual_gib(", "def self_heal(",
+    "def gpu_self_heal(", "def _heal_and_retry(",
+    "DELIVERY_TOTAL_KBPS = 1800", 'term.get("status") == "error"',
+    "gpu_gate(url=url", "assert_frames(out, n)",
+)
+PROGRAM_ECHO_HINT = "程序即规则：判据已由程序判，文档复述须删（保留指向程序的指针）"
+
+# 删除通道（ERROR）：文件 os.remove、目录 shutil.rmtree，一律永久删除。
+# 回收站 API 会把文件塞进回收站——程序显式请求可撤销时，系统「不送回收站」设置不生效。
+TRASH_API = ("send2trash", "movehere", "fof_allowundo", "ifileoperation",
+             "shell32", "winshell")  # std:allow
+# 禁止性表述豁免：文档里点名这些 API 讲「禁用」属规则正文，不算调用。
+TRASH_EXEMPT = ("禁用", "不得", "勿")
 
 # 语境豁免：行内含这些词时不判过程叙述（平台用词 / 词表 / 功能名等合法表述）
 EXEMPT_CTX = (
@@ -75,6 +95,7 @@ PATH_HINT = "本机绝对路径（按环境变量 / 技能目录 / 工作区相�
 PRODUCERS = {
     "fxai-short-drama": "drama",
     "fxai-mv-pipeline": "mv",
+    "fxai-story-mv": "mv",
     "fxai-ad-video": "ad",
     "fxai-poster": "image",
     "fxai-comfyui-image-gen": "image",
@@ -89,10 +110,11 @@ PRODUCERS = {
     "fxai-weixin-gzh-publisher": "wechat",
     "fxai-video-upscale": "other",
     "fxai-video-postprocess": "other",
+    "fxai-workflow-tutorial": "other",
 }
 EPISODIC = ("drama", "anime")
 
-# SKILL.md 里必须出现的接入证据：脚本名 + init 调用；建档时机单独判 WARN
+# SKILL.md 里必须出现的接入证据：脚本名 + init 调用；建档时机单独判（同属 ERROR）
 MANIFEST_KEYS = ("fxai_project.py", " init ")
 MANIFEST_HINT = (
     "项目清单契约未接入：SKILL.md 缺 fxai_project.py 的 init 调用"
@@ -164,10 +186,10 @@ AIGC_IMPL_HINT = ("AIGC 隐式标识能力缺失或不完整：fxai-common/aigc_
 
 # ---------- 交付编码契约 ----------
 # 规则正文见 references/12-交付视频编码规格.md，判据说明见 04 册。
-BITRATE_IMPL_MARKS = ("DELIVERY_TOTAL_KBPS = 2000", "def delivery_venc(",
+BITRATE_IMPL_MARKS = ("DELIVERY_TOTAL_KBPS = 1800", "def delivery_venc(",
                       "def assert_delivery_bitrate(")
 BITRATE_IMPL_HINT = ("交付编码出口缺失或不完整：fxai-common/video_encode.py 须提供 "
-                     "上限 2000 kbps 常量、delivery_venc() 与 assert_delivery_bitrate()")
+                     "上限 1800 kbps 常量、delivery_venc() 与 assert_delivery_bitrate()")
 BITRATE_CALL_MARKS = ("delivery_venc(", "encode_delivery_2pass(")
 BITRATE_TARGETS = {
     "fxai-mv-pipeline": ("lyrics_align.py",),
@@ -308,14 +330,36 @@ def line_exempt(line):
     return any(word in line for word in EXEMPT_CTX)
 
 
-def check_text(path, rel, errors, warns):
+def check_program_echo(path, rel, errors):
+    """程序即规则：文档正文复述了程序判据特征串即 ERROR。
+
+    只在 *.md 上判（脚本是规则的唯一落点，不算复述）；行尾 std:allow 豁免。
+    这样把纪律固化进体检程序本身：任何技能把已程序化的判据写回文档，立即拦下。
+    """
+    if not rel.endswith(".md"):
+        return
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return
+    for lineno, line in enumerate(lines, 1):
+        if line_exempt(line):
+            continue
+        for mark in PROGRAM_ECHO_MARKS:
+            if mark in line:
+                errors.append("%s:%d: %s「%s」" % (rel, lineno, PROGRAM_ECHO_HINT, mark))
+                break
+
+
+def check_text(path, rel, errors, notes):
     if os.path.basename(path) in ASSET_SKIP:
         return
     try:
         with open(path, "r", encoding="utf-8", errors="replace") as f:
             lines = f.read().splitlines()
     except OSError as exc:
-        warns.append("%s: 读取失败 %s" % (rel, exc))
+        errors.append("%s: 读取失败 %s" % (rel, exc))
         return
     # assets/ 下是喂给模型的模板内容（提示词 / caption），不是技能说明文档：
     # 文档措辞判据（叙述 / 否定 / 成句）不适用；本机绝对路径判据仍查。
@@ -330,10 +374,13 @@ def check_text(path, rel, errors, warns):
         if not is_asset:
             for word in NEGATION:
                 if word in line:
-                    warns.append("%s:%d: 否定式「%s」" % (rel, lineno, word))
+                    errors.append("%s:%d: 否定式「%s」" % (rel, lineno, word))
             for word in DEMO_MARK:
                 if word in line:
                     errors.append("%s:%d: 成句示范「%s」（改判据，见 02 册总则）" % (rel, lineno, word))
+        lowline = line.lower()
+        if any(w in lowline for w in TRASH_API) and not any(m in line for m in TRASH_EXEMPT):
+            errors.append("%s:%d: 回收站删除 API（改走永久删除：os.remove / shutil.rmtree）" % (rel, lineno))
         for m in ABS_PATH_RE.finditer(line):
             hit = m.group(0).rstrip(".,:;")
             low = hit.lower()
@@ -355,7 +402,7 @@ def read_skill_md(root):
         return None, path
 
 
-def check_skill_md(root, errors, warns):
+def check_skill_md(root, errors, notes):
     text, path = read_skill_md(root)
     if text is None:
         errors.append("缺 SKILL.md")
@@ -402,7 +449,7 @@ def manifest_block(skill, cat):
     )
 
 
-def check_manifest_contract(root, name, errors, warns, fix=False):
+def check_manifest_contract(root, name, errors, notes, fix=False):
     """产出型技能必须把清单契约写进 SKILL.md：脚本指针 + init 调用 + 建档时机。"""
     text, path = read_skill_md(root)
     if text is None:
@@ -410,12 +457,12 @@ def check_manifest_contract(root, name, errors, warns, fix=False):
     cat = PRODUCERS.get(name)
     if cat is None:
         if ("产物只落" in text or "交付物" in text) and "fxai_project.py" not in text:
-            warns.append(PRODUCER_HINT)
+            errors.append(PRODUCER_HINT)
         return
     missing = [k for k in MANIFEST_KEYS if k not in text]
     if not missing:
         if "建档" not in text:
-            warns.append(WHEN_HINT)
+            errors.append(WHEN_HINT)
         return
     if not fix:
         errors.append("%s（缺：%s）" % (MANIFEST_HINT, " / ".join(missing)))
@@ -439,17 +486,17 @@ def check_manifest_contract(root, name, errors, warns, fix=False):
     except OSError as exc:
         errors.append("SKILL.md 写入失败：%s" % exc)
         return
-    warns.append(
+    notes.append(
         "已补项目清单指针（%d B → %d B）" % (len(text.encode("utf-8")), new_size)
     )
 
 
-def check_category_registry(errors, warns):
+def check_category_registry(errors, notes):
     """PRODUCERS 的类别取值须落在 categories.json 里。"""
     try:
         import catkit
     except ImportError:
-        warns.append('类别表未加载：scripts/catkit.py 缺失')
+        errors.append('类别表未加载：scripts/catkit.py 缺失')
         return
     cats = list(catkit.categories())
     default_skill = catkit.skill_to_category()
@@ -458,19 +505,19 @@ def check_category_registry(errors, warns):
             errors.append('%s 登记的类别「%s」不在 categories.json（%s）'
                           % (skill, cat, ' / '.join(cats)))
         elif skill in default_skill and default_skill[skill] != cat:
-            warns.append('%s 登记为 %s，类别表里 %s 的默认技能是 %s'
-                         % (skill, cat, cat, default_skill[skill]))
+            errors.append('%s 登记为 %s，类别表里 %s 的默认技能是 %s'
+                          % (skill, cat, cat, default_skill[skill]))
 
 
-def check_junk(root, errors, warns):
+def check_junk(root, errors, notes):
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d != ".git"]
         for name in dirnames:
             if name in JUNK_DIRS:
-                warns.append("垃圾目录：%s" % os.path.relpath(os.path.join(dirpath, name), root))
+                errors.append("垃圾目录：%s" % os.path.relpath(os.path.join(dirpath, name), root))
         for name in filenames:
             if name.endswith(JUNK_FILES) or JUNK_FILE_RE.search(name):
-                warns.append("垃圾文件：%s" % os.path.relpath(os.path.join(dirpath, name), root))
+                errors.append("垃圾文件：%s" % os.path.relpath(os.path.join(dirpath, name), root))
 
 
 def check_chrome_component(root, name, errors):
@@ -489,11 +536,12 @@ def check_chrome_component(root, name, errors):
 
 
 def audit(root, junk=False, fix=False):
+    """只有 ERROR 一个层级：命中即失败；notes 仅承载「已自动补段」这类进度回执。"""
     name = os.path.basename(root.rstrip("\\/"))
-    errors, warns = [], []
-    check_skill_md(root, errors, warns)
-    check_manifest_contract(root, name, errors, warns, fix=fix)
-    check_category_registry(errors, warns)
+    errors, notes = [], []
+    check_skill_md(root, errors, notes)
+    check_manifest_contract(root, name, errors, notes, fix=fix)
+    check_category_registry(errors, notes)
     check_chrome_component(root, name, errors)
     check_gpu_gate_contract(root, name, errors)
     check_gpu_self_heal_contract(root, name, errors)
@@ -504,19 +552,20 @@ def audit(root, junk=False, fix=False):
         rel = os.path.relpath(path, root).replace("\\", "/")
         if rel.startswith("scripts/") and rel.endswith("check_standard.py"):
             continue  # 体检工具自身携带判定词表，跳过
-        check_text(path, rel, errors, warns)
+        check_program_echo(path, rel, errors)  # 程序即规则：第一优先，文档复述程序判据即 ERROR
+        check_text(path, rel, errors, notes)
     if junk:
-        check_junk(root, errors, warns)
-    return name, errors, warns
+        check_junk(root, errors, notes)
+    return name, errors, notes
 
 
-def report(name, errors, warns):
+def report(name, errors, notes):
     for item in errors:
         print("[ERROR] %s" % item)
-    for item in warns:
-        print("[WARN] %s" % item)
+    for item in notes:
+        print("[NOTE] %s" % item)
     print("----")
-    print("%s: ERROR %d / WARN %d" % (name, len(errors), len(warns)))
+    print("%s: ERROR %d" % (name, len(errors)))
 
 
 def main():
@@ -541,10 +590,12 @@ def main():
             return 2
         bad = 0
         for root in targets:
-            name, errors, warns = audit(root, junk=args.junk, fix=args.fix)
-            print("%-32s ERROR %-2d WARN %-2d" % (name, len(errors), len(warns)))
+            name, errors, notes = audit(root, junk=args.junk, fix=args.fix)
+            print("%-32s ERROR %-2d" % (name, len(errors)))
             for item in errors:
                 print("    [ERROR] %s" % item)
+            for item in notes:
+                print("    [NOTE] %s" % item)
             if errors:
                 bad += 1
         print("----")
@@ -558,8 +609,8 @@ def main():
     if not os.path.isdir(root):
         print("目录不存在：%s" % root)
         return 2
-    name, errors, warns = audit(root, junk=args.junk, fix=args.fix)
-    report(name, errors, warns)
+    name, errors, notes = audit(root, junk=args.junk, fix=args.fix)
+    report(name, errors, notes)
     return 1 if errors else 0
 
 

@@ -222,7 +222,7 @@ def check_video(path, src=None):
     try:
         import video_encode
         video_encode.assert_delivery_bitrate(path)
-        out.append(_res("交付码率", True, "视频码率在 2000 kbps 上界内"))
+        out.append(_res("交付码率", True, "视频码率在 1800 kbps 上界内"))
     except Exception as exc:
         out.append(_res("交付码率", False, str(exc)[:200],
                         "用 video_encode.encode_delivery_2pass() 重编，别各自写 -b:v / -crf"))

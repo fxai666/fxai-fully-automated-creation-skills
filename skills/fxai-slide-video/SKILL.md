@@ -8,6 +8,8 @@ agent_created: true
 
 把口播文案变成**幻灯片式讲解视频**：画面逐张推进、配音解说、不出镜；要出镜 → `fxai-digital-human-video`。
 
+🔴 **从头创作先走首步「理解需求」**：调 `fxai-understand-needs`（`NeedsFlow`）落盘 `需求.md`、对话澄清、用户确认后才创作，见其 SKILL.md。
+
 ## 本技能文件清单（先读这里，再决定读哪册）
 
 **确定要干什么，只读对应那册，其余一律不读。**

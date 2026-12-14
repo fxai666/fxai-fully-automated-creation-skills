@@ -39,7 +39,8 @@
 每首歌一个以「歌名」命名的项目文件夹：{WORKSPACE}/{歌名}/
 - 歌曲.md            ← 「## 创作思路」+「## 曲风」(style) +「## 穿搭」+「## 歌词」
 - 音乐.wav           ← 生成的音乐成品（根目录，中文名）
-- 成片_{W}x{H}.mp4    ← 最终 MV（带字幕），根目录，中文名+分辨率后缀（如 成片_1280x768.mp4 / 成片_768x1280.mp4）
+- 母版_{W}x{H}.mp4    ← 干净原片（无字幕无封面），根目录；最终成片由它一步成型覆盖
+- 成片_{W}x{H}.mp4    ← 最终 MV（带封面+字幕），根目录，中文名+分辨率后缀（如 成片_1280x768.mp4 / 成片_768x1280.mp4）
 - 字幕.ass / 字幕.srt ← 歌词字幕，根目录，中文名（不带分辨率后缀；音频相同可跨尺寸复用，单一文件）
 - 图片（唯一子文件夹）：所有产出图备份
     ├── 人物1.png     （人物四视图/参考图，多人物顺延 人物2…）
@@ -57,6 +58,24 @@ RUN_OVERRIDES = {}
 
 import sys, os, json, shutil, wave, subprocess, datetime, math, re, hashlib
 
+# === 文件索引适配器：读写统一走 文件索引.json 映射（一次接线，改名只动字典）===
+import importlib.util as _fi_util
+
+def _fi_load():
+    import os as _os
+    d = _os.path.dirname(_os.path.abspath(__file__))
+    for _ in range(6):
+        c = _os.path.join(d, "fxai-standard", "scripts", "file_index.py")
+        if _os.path.isfile(c):
+            s = _fi_util.spec_from_file_location("file_index", c)
+            m = _fi_util.module_from_spec(s); s.loader.exec_module(m)
+            return m
+        d = _os.path.dirname(d)
+    raise RuntimeError("未找到 file_index.py")
+fi = _fi_load()
+# === /文件索引适配器 ===
+
+
 SKILL = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SKILL)
 # H3 精确分段公式的单一真相源在公共件 fxai-audio-video（mv_pipeline 已把它加进 sys.path）
@@ -67,16 +86,80 @@ sys.path.insert(0, os.path.join(os.path.dirname(SKILL), "fxai-common"))
 import bilingual_guard as _bi
 import audio_video as _av
 from mv_pipeline import (gen_music, gen_char_view, gen_scene_image, gen_mv,
-                         url_to_rel, cleanup_song_tmp, split_fourview_front)
+                         url_to_rel, cleanup_song_tmp)
 from comfy_client import upload_image as _upload_image
 from mv_config import (load_config, get_character,
-                       resolve_ref, cn)
+                       resolve_ref, cn, normalize_scene_size)
+# ★ 场景验收（设计期 + 生成后）：场景图尺寸/视角/落脚面/衔接耦合，程序硬判
+import scene_audit
 # ★ 歌词精确对齐（Lyric-First）：音乐之后立刻对齐，供分镜创作判定「哪段在唱」
 import lyrics_align
 from lyrics_align import (run_align, classify_segments, write_timeline,
                           parse_transcript, filter_vocal_segments,
                           load_timeline, burn_subtitle, ffmpeg_path,
-                          write_subtitles)
+                          write_subtitles, reheader_ass_to_video)
+
+
+def _probe_out_size(video, expect=None):
+    """成片分辨率的**唯一来源：实测文件**（2026-12-12 用户定，程序写死）。
+
+    🔴 为什么不得用配置值：`制作.json` 的 `size.mv_width/mv_height` 是人填的标称值，
+    只当「方向提示」用。模型侧按最大边长（single/multi）或固定档（multiref 1280×768 /
+    768×1280）出片，真实落盘尺寸只有 ffprobe 说得准。事故：《云上清欢》配置写 768×432
+    （432 不是 32 的倍数，模型根本出不了），实际 1280×768，文件名却按 768×432 落。
+
+    规则：探测失败直接抛错停线，绝不回退标称值/预估值；expect 只用来核对并告警。
+    """
+    import video_meta
+    return video_meta.probe_video_size(video, expect=expect)
+
+
+def _deliver_size(w, h, ratio=None):
+    """交付尺寸：默认**原样返回实测尺寸**——视频尺寸不动（2026-12-12 用户定）。
+
+    🔴 口径：模型出 1280×768（5:3）/ 768×1280，封面母版是 1920×1080（16:9）。
+    两者比例不同，**迁就的方向是封面**：封面一律由母版派生成片实测尺寸
+    （`poster.derive_head_from_cover`），所以成片既不裁高、也不缩边，
+    只把封面按成片尺寸贴上去（用户原话：「视频尺寸别动，封面贴上去就完事」）。
+
+    🔴 另一种做法是裁片迁就封面（裁成 16:9/9:16），已否：等于为贴图重剪内容。
+    平台硬卡比例时才显式传 ratio="16:9"/"9:16"，裁切保留底部（人物脚与字幕区不切）。
+    """
+    if not ratio:
+        return int(w), int(h)
+    _a, _b = [float(x) for x in str(ratio).replace("：", ":")
+              .replace("×", ":").split(":")[:2]]
+    if int(w) >= int(h):
+        return int(w), max(2, int(round(int(w) * _b / _a)) // 2 * 2)
+    return max(2, int(round(int(h) * _a / _b)) // 2 * 2), int(h)
+
+
+def _crop_to_deliver(src, w, h, keep="bottom"):
+    """把渲染片裁到交付尺寸：默认保留**底部**（人物脚与字幕区不切），裁掉顶部多余天空。"""
+    import audio_video as _avv
+    ffmpeg = _avv.ffmpeg_libass()
+    base, _ext = os.path.splitext(src)
+    out = "%s_%dx%d.mp4" % (base, w, h)
+    y = ("ih-%d" % h) if keep == "bottom" else ("(ih-%d)/2" % h)
+    r = subprocess.run([ffmpeg, "-y", "-v", "error", "-i", src,
+                        "-vf", "crop=%d:%d:0:%s" % (w, h, y),
+                        "-c:v", "libx264", "-preset", "medium", "-crf", "16",
+                        "-pix_fmt", "yuv420p", "-movflags", "+faststart", out],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError("裁到交付尺寸失败：%s" % (r.stderr or "")[-400:])
+    print("[mv] 已裁为交付比例 %dx%d（保留底部）：%s" % (w, h, os.path.basename(out)))
+    return out
+
+
+def _mv_out_size(w, h):
+    """**渲染前的预估**尺寸：只按方向归一（横 1280×768 / 竖 768×1280）。
+
+    仅用于「视频还没落盘、但要先给 ASS 写 PlayRes」这一小段；single/multi 模式按最大
+    边长出片，本函数连档位都不准。**真值一律由 `_probe_out_size()` 在落盘后实测覆盖**，
+    命名/画布/报告都吃实测值。
+    """
+    return (1280, 768) if int(w) > int(h) else (768, 1280)
 
 # 音乐工作区根：优先读环境变量 MUSIC_WORKSPACE（跨机器/换盘通用化），缺省回退默认
 WORKSPACE = os.environ.get("MUSIC_WORKSPACE") or os.getcwd()
@@ -146,9 +229,507 @@ def _read_text(path):
     return raw.decode("utf-8-sig", errors="replace")
 
 
+def _effective_span(spec, seg_count, n_scenes):
+    """实际编排跨度：min(配置上限3, ceil(段数/场景图数))，与 build_storyboard 同源。"""
+    return max(1, min(_scene_span(spec), max(1, math.ceil(seg_count / max(1, n_scenes)))))
+
+
+def _scene_span(spec):
+    """同场景连续贯穿的段数上限（固化 previz 衔接对 + 续接规范「连续<4」）。
+
+    默认 3、硬上限 3：一张场景图最多连着贯穿 3 个分镜段，第 4 段强制换图断续接，
+    杜绝人物姿态长链漂移（悬浮/串位）。项目可用 制作.json 的 scene_span 覆盖；
+    设 1 = 退回逐段轮换、不续接。编排(scope=build_storyboard) 与续接判定共用同一值。
+    """
+    try:
+        v = int((spec or {}).get("scene_span", 3))
+    except (TypeError, ValueError):
+        v = 3
+    return max(1, min(v, 3))
+
+
+
+
+# ★ 道具规划（2026-12-12 用户定两种模式，判定看「使用范围」而不是道具种类）：
+#   ① 贯穿 ≥2 个场景（多段多景都要用同一件）→ mode="ref"：单独生成纯白静物参考图，
+#      按段作为额外参考图传入 multiref，保跨场景形制一致；
+#   ② 只在本场景自己要用、下一个场景不用 → mode="embed"：描述直接拼进该场景 img 提示词，
+#      随场景图一起画进去，省一张参考图，人物直接沿用场景。
+#   唱词意象（未进动作）只登记候选、不生图，防比喻被做成实物。手写 prop 项可用
+#   "mode": "ref"/"embed" 强制指定；手写列表整体优先，程序不覆盖人的决定。
+_PROP_LEX = {
+    "剑": "一柄窄刃长剑，剑身有云纹浮雕，木质剑柄缠麻绳",
+    "箫": "一支竹制洞箫，管身素净，尾端有流苏",
+    "笛": "一支横笛，竹管本色，无漆",
+    "琴": "一张七弦古琴，木胎深褐，弦色微白",
+    "伞": "一把油纸伞，伞面米白带淡墨纹",
+    "灯": "一盏纸灯笼，竹骨糊纸，内里透暖光",
+    "烛": "一支白烛，烛身微融，铜台承托",
+    "酒盏": "一只青瓷酒盏，釉色青灰，盏口微侈",
+    "杯": "一只素白瓷杯，器形简洁",
+    "扇": "一柄折扇，扇面素绢",
+    "纸笺": "一张素色纸笺，边缘微卷，墨迹未干",
+    "书卷": "一卷线装书卷，纸色泛黄",
+    "舟": "一叶小舟，木壳素色，无帆",
+    "棋盘": "一方木制棋盘，格线深墨",
+    "玉佩": "一块白玉佩，形制温润，系朱绳",
+    "铃": "一只铜铃，表皮有旧痕",
+    "花枝": "一枝带露花枝，花色浅淡",
+}
+
+
+_PROP_MODES = ("ref", "embed")
+
+
+def _write_prop_md(song_dir, props, cands=None, hand=False, cap_ref=3, cap_embed=2):
+    """道具清单落盘（两种模式都走这里，手写配置也出清单，不留「程序不产文档」的孤岛）。"""
+    cands = cands or {}
+    props = props or []
+    n_ref = len([p for p in props if p.get("mode") == "ref"])
+    n_emb = len([p for p in props if p.get("mode") == "embed"])
+    lines = ["# 道具清单 · 两种模式\n",
+             "> 按**使用范围**分流，不按道具种类：\n"
+             "> - **贯穿多场景**（≥2 个场景都要用同一件）→ 单独生成纯白静物参考图，"
+             "按段作为额外参考图传入 multiref，保形制跨场景一致；\n"
+             "> - **只本场景用**（下一个场景不用）→ 描述拼进该场景 img 提示词，随场景图一起画进去。\n"
+             "> 上限：独立参考图 %d 件、嵌入场景 %d 件；唱词意象只登记不生图；"
+             "%s。\n\n" % (cap_ref, cap_embed,
+                          "本清单来自 制作.json 手写配置（手写优先，程序不覆盖）" if hand
+                          else "手写 制作.json 的 prop 优先")]
+    if props:
+        lines.append("| 模式 | 道具 | 段号 | 所属场景 | 依据 | 描述 |\n|---|---|---|---|---|---|\n")
+        for p in props:
+            lines.append("| %s | %s | %s | %s | %s | %s |\n" % (
+                "独立参考图" if p.get("mode") == "ref" else "画进场景图",
+                p.get("name", ""),
+                "、".join(str(x) for x in (p.get("segs") or [])) or "-",
+                p.get("scene_ref") or "跨场景",
+                p.get("why", "-") or "-", p.get("desc", "") or ""))
+    else:
+        lines.append("（本片无需道具：动作与场景描述里都没有实体道具。）\n")
+    if cands:
+        lines.append("\n## 仅唱词提及（不采纳，仅记录）\n\n")
+        for name, segs in sorted(cands.items()):
+            lines.append("- %s：段%s —— 歌词意象，未进动作，不生图\n"
+                         % (name, "、".join(str(x) for x in segs)))
+    with open(fi.path(song_dir, "道具清单.md"), "w", encoding="utf-8") as f:
+        f.write("".join(lines))
+    return n_ref, n_emb
+
+
+def plan_props(SCENES, spec, song_dir):
+    """设计期道具规划：产出 道具清单.md，返回 props 列表（含 mode / scene_ref / segs）。
+
+    mode="ref"   → 独立生成参考图（跨场景贯穿，按段传入 multiref）
+    mode="embed" → 拼进所属场景的 img 提示词，随场景图生成
+    返回项在 制作.json 的 prop 结构上扩展 mode/scene_ref/segs，其余字段供 resolve_prop_rels 用。
+    """
+    hand = spec.get("prop") or []
+    if hand:
+        # 手写项缺 mode 时按 scene_ref 是否给出推断：给了场景 → embed，没给 → ref
+        fixed = []
+        for p in hand:
+            q = dict(p)
+            q.setdefault("mode", "embed" if q.get("scene_ref") else "ref")
+            # 白名单：道具只有两种存在方式，写别的值不静默兜底（否则该件既不出图也不进场景）
+            if q["mode"] not in _PROP_MODES:
+                raise RuntimeError("道具「%s」的 mode=%r 不在白名单 %s 内（制作.json 的 prop）"
+                                   % (q.get("name"), q["mode"], " / ".join(_PROP_MODES)))
+            if q["mode"] == "embed" and not q.get("scene_ref"):
+                raise RuntimeError("道具「%s」mode=embed 必须给 scene_ref（画进哪张场景图）" % q.get("name"))
+            if q["mode"] == "ref":
+                q["subdir"] = "song_ref_prop"     # 服务端目录白名单内的固定用途目录
+            q.setdefault("segs", [])
+            fixed.append(q)
+        _n_ref, _n_emb = _write_prop_md(song_dir, fixed, hand=True)
+        print("[道具规划] 手写配置：独立参考图 %d 件 / 画进场景图 %d 件 → 道具清单.md"
+              % (_n_ref, _n_emb))
+        return fixed
+    try:
+        cap_ref = max(0, int(spec.get("prop_max", 3)))
+    except (TypeError, ValueError):
+        cap_ref = 3
+    try:
+        cap_embed = max(0, int(spec.get("prop_max_embed", 2)))
+    except (TypeError, ValueError):
+        cap_embed = 2
+    hits = {}    # 道具名 -> {"segs":[], "scenes":[], "desc":..., "why":...}
+    bed = {}     # 场景自带陈设（只在 img/sdesc 出现）：name -> {"scene":int, "desc":...}
+    cands = {}   # 仅唱词提及
+    for sc in SCENES:
+        i = int(sc.get("index") or 1)
+        ref = int(sc.get("scene_ref") or 1)
+        act = str(sc.get("act") or "")
+        img = str(sc.get("img") or "")
+        sdesc = str(sc.get("sdesc") or "")
+        lyric = str(sc.get("lyric") or "")
+        for name, desc in _PROP_LEX.items():
+            if name in act:                      # 动作里用到 = 真的要这件道具
+                rec = hits.setdefault(name, {"segs": [], "scenes": [],
+                                             "desc": desc, "why": ""})
+                if i not in rec["segs"]:
+                    rec["segs"].append(i)
+                if ref not in rec["scenes"]:
+                    rec["scenes"].append(ref)
+                rec["why"] = "act「%s」" % act
+            elif name in img or name in sdesc:   # 只在场景描述里 = 场景自带陈设
+                if name not in hits:
+                    bed.setdefault(name, {"scene": ref, "desc": desc,
+                                          "why": "场景%d描述" % ref})
+            elif name in lyric:
+                cs = cands.setdefault(name, [])
+                if i not in cs:
+                    cs.append(i)
+    order = sorted(hits.items(), key=lambda kv: kv[1]["segs"][0])
+    refs = [(n, r) for n, r in order if len(r["scenes"]) >= 2][:cap_ref]
+    embeds = [(n, r) for n, r in order if len(r["scenes"]) == 1]
+    # 单场景但被多处用到、且场景描述里也出现过 → 拼场景图足够，仍按 embed 处理
+    embeds += [(n, {"segs": [], "scenes": [v["scene"]], "desc": v["desc"], "why": v["why"]})
+               for n, v in bed.items() if n not in hits][:cap_embed]
+    embeds = embeds[:cap_embed]
+    props = []
+    for n, (name, rec) in enumerate(refs):
+        props.append({"name": name, "desc": rec["desc"], "prompt": rec["desc"],
+                      "tag": "prop_%s" % name, "subdir": "song_ref_prop", "num": n,
+                      "light_prop": False, "mode": "ref",
+                      "scene_ref": None, "segs": rec["segs"], "why": rec["why"]})
+    for name, rec in embeds:
+        props.append({"name": name, "desc": rec["desc"], "prompt": rec["desc"],
+                      "tag": "prop_%s" % name, "subdir": "", "num": 0,
+                      "light_prop": False, "mode": "embed",
+                      "scene_ref": rec["scenes"][0], "segs": rec["segs"],
+                      "why": rec["why"]})
+    _write_prop_md(song_dir, props, cands, cap_ref=cap_ref, cap_embed=cap_embed)
+    print("[道具规划] 独立参考图 %d 件 / 画进场景图 %d 件 / 候选 %d 件 → 道具清单.md"
+          % (len(refs), len(embeds), len(cands)))
+    return props
+
+
+# ★ 设计前置（固化 fxai-acting-design + fxai-storyboard-previz，2026-12-12）：
+#   在写提示词之前把抽象情绪编译成可拍动作、把场景编排编译成镜号表（含衔接对+运镜动机）。
+#   规范约束不到，故固化进程序：产物落项目目录、逐段表演写进 prompt_rules 供提示词消费。
+_DESIRE_WORDS = ("清欢", "淡", "静", "远", "安", "云", "光", "空")
+_STRONG_WORDS = ("争", "澜", "难", "辗转", "困", "扰", "卷", "翻涌")
+
+# 表演强度→具象动作（acting 04 册：2级=中景受控手部/视线；3级=情绪稍外显；无叠词/状态词/外观复述）
+_ACTING_FACE = {
+    # 每条都必须同时给出「可拍的面部/视线动作」与「表情词」（嘴角/眉/眼），
+    # 否则 h3_format_gate 判「一脸空白」——素材库本身就得满足门禁，不靠写词的人兜。
+    2: [
+        "眼睫垂下再抬起，嘴角向上拉开一点，两眼看着镜头前方",
+        "眉梢随乐句抬起，把一个手势停在胸前，两眼看着镜头前方",
+        "嘴角上扬，下巴抬起，两眼看着镜头正前方",
+        "眉眼低下、随后抬眼望向前方，两眼看着远处的山脊",
+    ],
+    3: [
+        "眉眼收拢、眼睛闭上再睁开，两眼看着远处的山脊，双手在胸前交握",
+        "两眼看着远处、再收回看镜头，嘴角向上带一下，肩线随乐句移动",
+        "抿嘴、嘴角向上带一下，转头，两眼看着镜头正前方",
+        "眯起眼、随后嘴角向上带一下，两眼看着镜头前方",
+    ],
+}
+# 手被占用：act 已占了手（提裙/压发/贴胸/抱着），表情卡不得再让它「双手向两侧张开」
+_HANDS_BUSY = ("提起裙角", "提裙", "压住", "按住", "贴在", "抱", "握着", "托着", "拎着", "捧着", "交握")
+
+# ★ 剧情 MV 双人对手戏库（2026-12-14 用户定：互动感/神情目光不足）。
+#   与 _ACTING_FACE（演唱 MV「看镜头/看远山」）分家：剧情双人戏的表情必须对着**对方**、
+#   有反应时延与目光戏，否则模型画成两张各演各的「镜头脸」。固化 fxai-acting-design
+#   02（潜台词/权力）/03（刺激-反应五部曲）/08（视线匹配）/09（表情命名+拆解），
+#   每条 = 主动方目光戏 + 接收方延迟反应（一处泄露），相邻条不重复。
+_STORY_DUET_BEATS = [
+    "<Subject 1> 抬起眼迎上 <Subject 2> 的目光、眼睫颤了一下，<Subject 2> 低头抿住唇、停半拍再抬起眼接住这道目光",
+    "<Subject 1> 迎上 <Subject 2> 的目光、眉心收拢，<Subject 2> 侧过脸避开、咬住下唇、再把脸转回来迎上这道目光",
+    "<Subject 2> 先转头迎向 <Subject 1> 的目光、嘴唇动了动又闭住，<Subject 1> 目光跟过去、喉结滚动一下、停住等",
+    "<Subject 1> 把目光移到两人中间的地面、睫毛落下，<Subject 2> 转头盯住 <Subject 1> 的侧脸、眼白泛起水光",
+    "<Subject 2> 伸手替 <Subject 1> 拂开贴在脸侧的头发、指尖停在耳后，两人目光相接、<Subject 1> 眼睫颤了颤、肩线松下来",
+    "<Subject 1> 向前迈半步、低头迎向 <Subject 2> 的目光，<Subject 2> 后退小半步抬起脸接住目光、手指攥住袖口",
+]
+
+
+def _pick_face(bank, act, i):
+    """按 act 的手部占用状态选表情动作：手已提裙/压发时不得再写「双手向两侧张开」。"""
+    busy = any(w in str(act or "") for w in _HANDS_BUSY)
+    idxs = [k for k in range(len(bank))
+            if not (busy and ("张开" in bank[k] or "打开" in bank[k]))]
+    if not idxs:
+        idxs = list(range(len(bank)))
+    return bank[idxs[(i - 1) % len(idxs)]]
+
+
+_CAM_MOTIVE = {
+    "推": "镜头向前推，把注意力从云海收束到演唱者面部，动机=情绪内收",
+    "拉": "镜头向后拉，把人物放回群山之间，动机=情绪外放、尺度拉开",
+    "摇": "镜头横向摇，跟随人物移步，动机=保持人物在画面中心",
+    "升": "镜头向上抬升，露出更高处的天光，动机=呼应远方意象",
+    "降": "镜头向下压，压低地平线，动机=呼应沉静的情绪",
+    "固": "机位保持固定，由人物走位制造变化，动机=稳定叙事、突出演唱",
+}
+
+
+def _cam_motive(cam_text):
+    """按运镜字段的动作字给一个动机话术（previz 07册：运镜必须给动机）。"""
+    s = str(cam_text or "")
+    for key in ("推", "拉", "摇", "升", "降"):
+        if key in s:
+            return _CAM_MOTIVE[key]
+    return _CAM_MOTIVE["固"]
+
+
+# ★ 续接承接句（2026-12-12 固化）：续接段的首帧句**由程序生成**，不留给手写。
+#   因果：续接 = 一个长动作链被切到多段，上一镜收尾动作必须在下一镜开头延续。
+#   门禁要求每段都有 head_by_seg（规范 §3.6），程序不产出就是死锁（新项目首跑必被拦）。
+#   生成规则：续接段把**上段末拍**原文写进首帧句（可被门禁逐字核对）；换场景段写本段起手拍。
+_BEAT_SPLIT = re.compile(r"[，,；;。]")
+
+# 动作词（白名单）：用于判断「承接句是不是动作态、有没有接住上一镜」
+ACTION_WORDS = ("迈", "走", "步", "踏步", "抬手", "举手", "伸手", "抬臂", "张臂", "展臂", "垂落",
+                "提起", "提裙", "拎", "托", "按", "压", "接住", "拂", "挥", "抚", "拢", "握",
+                "松开", "放下", "贴在", "抱", "撑", "站定", "站立", "立于", "坐", "盘坐", "跪坐",
+                "转身", "侧身", "回身", "仰头", "低头", "俯身", "抬眼", "垂眼", "闭眼", "睁眼",
+                "睁开", "望向", "看向", "回眸", "点头", "摇头", "前倾", "后仰", "停住", "走近")
+
+
+def _strip_subj(text):
+    """去掉 <Subject N> 标记：承接句里的人物由模板统一写，末拍只留动作本身。"""
+    return re.sub(r"<Subject \d+>\s*", "", str(text or "")).strip()
+
+
+def _beats(act):
+    """把一段 act 切成动作拍（按逗号/分号/句号）。"""
+    s = _strip_subj(act).strip().rstrip("。；，,;")
+    return [x.strip() for x in _BEAT_SPLIT.split(s) if x.strip()]
+
+
+def last_beat(act, limit=40):
+    """上镜末拍：续接段首帧必须接住的最后一个动作。"""
+    b = _beats(act)
+    return (b[-1] if b else _strip_subj(act))[:limit]
+
+
+def first_beat(act, limit=40):
+    """本段起手拍：换场景段的首帧动作起点。"""
+    b = _beats(act)
+    return (b[0] if b else _strip_subj(act))[:limit]
+
+
+def build_seg_head(scene_name, act_self, act_prev="", relay=False, scene_subj=2, char_subj=1):
+    """生成该段的首帧钉死句（head）：续接段接上镜末拍，换场景段写本段起手。"""
+    name = str(scene_name or "场景").strip()
+    if relay:
+        tail = last_beat(act_prev)
+        return ("画面第一帧就是 <Subject %d> 的%s实景：<Subject %d> 身处其中，%s的姿态仍在延续；"
+                "画面由上一镜顺接而来；" % (scene_subj, name, char_subj, tail))
+    return ("画面第一帧就是 <Subject %d> 的%s实景：<Subject %d> 身处其中，%s；镜头自此重建本场；"
+            % (scene_subj, name, char_subj, first_beat(act_self)))
+
+
+
+# 对齐短剧「场景清单」口径：写提示词前先登记图上有什么、在画面哪一侧，杜绝臆造与悬空交互。
+_SCENE_ELEMENTS = ("云海", "云浪", "云层", "山峦", "山脊", "山尖", "远山", "山谷", "星光",
+                   "银河", "星空", "天光", "金光", "晨雾", "薄雾", "云带", "城郭", "河流", "小径")
+_ZONE_WORDS = ("画面左侧", "画面右侧", "画面正中", "画面上方", "画面下方", "远方", "天边", "近景")
+
+
+def _scene_inventory(scene_item, idx):
+    """给一张场景图生成清单条目：元素 + 方位 + 可交互动作 + 移动后的变化。"""
+    img = str(scene_item.get("img") or "")
+    sdesc = str(scene_item.get("sdesc") or "")
+    cam = str(scene_item.get("cam") or "")
+    found = [e for e in _SCENE_ELEMENTS if e in img or e in sdesc]
+    zones = [z for z in _ZONE_WORDS if z in img]
+    if not zones:
+        zones = ["（方位未标定）"]  # 不作缺省臆造：清单只登记图上写明的方位
+    lines = ["### 场景%d · %s\n\n" % (idx, scene_item.get("name", "场景%d" % idx))]
+    lines.append("- 环境元素（图上实有，提示词只写这些）：%s\n" % ("、".join(found) if found else "云海与天光"))
+    lines.append("- 空间方位：%s\n" % "、".join(zones))
+    lines.append("- 可交互环境意象：%s（人物可承接风、光、云气；不臆造家具/道具）\n" %
+                 ("、".join(found[:4]) if found else "晨风、天光"))
+    _cam_txt = str(cam or "保持机位").strip()
+    if _cam_txt.startswith("镜头"):
+        _cam_txt = _cam_txt[2:]
+    lines.append("- 场景移动后变化：%s → 环境随之变化（云浪翻卷/光线明暗/视野开合），"
+                 "承接段首帧须写明新方位下的姿态\n" % _cam_txt)
+    return "".join(lines)
+
+
+def build_scene_inventory(SCENES, song_dir, embed_by_scene=None):
+    """场景清单（**生图之前**必须落盘）。
+
+    对齐短剧「场景里有什么/空间方位/交互」口径：每张场景图登记环境元素 + 画面方位 +
+    可交互意象 + 场景移动后的变化。清单是 img 提示词的依据——放在生图之后，
+    清单约束不到出图，只能事后追认，因果是倒的。故 main 在 3/6 生图前调用。
+    返回实际登记的图数。
+    """
+    inv = ["# 场景清单 · 逐张规格\n",
+           "> 每张场景图登记「图上实有的环境元素 + 画面方位 + 可交互意象 + 场景移动后的变化」。"
+           "逐段写提示词前先读本清单：只写清单内元素、方位照清单、场景移动后交代新方位，"
+           "不得臆造场景里没有的物件，不得写悬空交互。\n\n"]
+    seen = {}
+    for sc in SCENES:
+        r = int(sc.get("scene_ref", 1))
+        if r not in seen and not str(sc.get("img", "")).startswith("复用场景"):
+            seen[r] = sc
+    _emb = embed_by_scene or {}
+    for r in sorted(seen):
+        inv.append(_scene_inventory(seen[r], r))
+        if _emb.get(r):
+            inv.append("- 内嵌道具（随本图一起生成，不作独立参考图）：%s\n\n"
+                       % "；".join(_emb[r]))
+    with open(fi.path(song_dir, "场景清单.md"), "w", encoding="utf-8") as f:
+        f.write("".join(inv))
+    return len(seen)
+
+
+def build_design_preflight(SCENES, spec, song_dir):
+    """提交提示词前的两道设计前置工序（acting + previz）。
+
+    产出：
+    - 表演设计卡.md：逐段强度(2–3)+具象动作+反应链，全部可拍动作，不写形容词当动作；
+    - 镜号表.md：逐段场景/景别/机位/运镜动机/衔接对（同场景连段=续接，换场景=断开）。
+    同时把逐段表情写进 prompt_rules 的 face_by_seg，让 build_segment_prompt 真消费。
+    """
+    n = len(SCENES)
+    face_by_seg = {}
+    _story = bool((spec.get("prompt_rules") or {}).get("story_mode"))
+    _duet = len(spec.get("characters") or []) >= 2
+    card_lines = ["# 表演设计卡 · 逐段\n",
+                  "> 固化 fxai-acting-design：抽象情绪→可拍动作；强度2–3，特写压级。"
+                  "本卡为中间产物，供 H3 逐段提示词消费。\n\n"
+                  + ("> 剧情双人戏：目光有方向、接收方有延迟反应；固化 02 潜台词 / "
+                     "03 刺激-反应五部曲 / 08 视线匹配 / 09 表情命名+拆解。\n\n"
+                     if (_story and _duet) else "")]
+    shot_lines = ["# 镜号表 · 逐段\n",
+                  "> 固化 fxai-storyboard-previz（multiref：多图整合/镜号表/同场景衔接对/运镜动机；宫格图不取）。"
+                  "一段=一镜号；衔接对只在同场景连段范围内有效。\n\n"]
+    # span 必须与 build_storyboard 编排同源：真实场景图数取自分镜的 scene_ref 最大值，
+    # 不用 素材池条数（池可能少于按时长算出的出图张数，会把 span 算大、文案写错）。
+    _n_real = max([int(sc.get("scene_ref") or 1) for sc in SCENES] or [0]) \
+        or len(spec.get("scenes") or [])
+    span = _effective_span(spec, n, _n_real)
+    for i, sc in enumerate(SCENES, 1):
+        lyric = str(sc.get("lyric") or "")
+        vocal = bool(sc.get("vocal"))
+        # 强度：有强烈意象→3，其余→2；无人声段（器乐）压到2并走肢体动作
+        level = 3 if (any(w in lyric for w in _STRONG_WORDS) and
+                      not any(w in lyric for w in _DESIRE_WORDS)) else 2
+        if not vocal:
+            level = 2
+        act = str(sc.get("act") or "").rstrip("。；，,;")
+        # ★ 剧情双人戏：设计卡的 face / 反应链走对手戏写法（面向对方、有延迟反应），
+        #   演唱 MV 仍用 _ACTING_FACE（看镜头/看远山）。两套库分开，勿互相污染。
+        if _story and _duet:
+            face = _STORY_DUET_BEATS[(i - 1) % len(_STORY_DUET_BEATS)]
+            react = ("对方动作刺激 → 理解 0.2–0.5s → 生理泄露(喉结/眼睑/呼吸) "
+                     "→ 社会化过滤 → 延迟回应（错开半拍、只漏一处）")
+        else:
+            bank = _ACTING_FACE[level]
+            face = _pick_face(bank, act, i)
+            react = "歌词刺激 → 理解 → 生理(呼吸/肩线) → 外部动作"
+        face_by_seg[str(i)] = face
+        # acting 设计卡：欲求/目标/策略/反应链/强度/具象动作（中间产物，措辞可拍）
+        card_lines.append("## 段%d · %s\n\n" % (i, "演唱" if vocal else "器乐"))
+        card_lines.append("- 歌词意象：%s\n" % (lyric or "（无唱词）"))
+        card_lines.append("- 表演强度：%d（%s）\n" % (level, "情绪外显" if level == 3 else "克制内收"))
+        card_lines.append("- 反应链：%s\n" % react)
+        card_lines.append("- 具象动作：%s；%s\n\n" % (act or "身姿保持端正", face))
+        # previz 镜号表：场景/机位/景别/衔接对/运镜动机
+        prev_ref = SCENES[i - 2].get("scene_ref") if i > 1 else None
+        cur_ref = sc.get("scene_ref")
+        relay = "续接（同场景连段，末帧钉下段首帧）" if prev_ref == cur_ref else "断开（换场景/首镜，重建场）"
+        shot_lines.append("## 镜号%d · %.1fs–%.1fs · %s\n\n" % (
+            i, sc.get("start", 0), sc.get("end", 0), "演唱段" if vocal else "器乐段"))
+        shot_lines.append("- 场景图：场景%s（贯穿≤%d段）\n" % (cur_ref, span))
+        shot_lines.append("- 机位/景别：%s\n" % str(sc.get("cam") or "中景固定"))
+        shot_lines.append("- 运镜动机：%s\n" % _cam_motive(sc.get("cam")))
+        # 该段用到的道具：ref=独立参考图（提示词按 <Picture N> 引用），embed=已画进场景图
+        _p_ref = [str(p.get("name")) for p in (spec.get("prop") or [])
+                  if p.get("mode") == "ref" and p.get("name") and str(p.get("name")) in act]
+        _p_emb = [str(p.get("name")) for p in (spec.get("prop") or [])
+                  if p.get("mode") == "embed" and p.get("name") and str(p.get("name")) in act]
+        if _p_ref or _p_emb:
+            _pt = []
+            if _p_ref:
+                _pt.append("%s（独立参考图，按道具参考引用）" % "、".join(_p_ref))
+            if _p_emb:
+                _pt.append("%s（已画在场景图内，沿用场景）" % "、".join(_p_emb))
+            shot_lines.append("- 道具：%s\n" % "；".join(_pt))
+        shot_lines.append("- 衔接对（与前镜）：%s\n\n" % relay)
+    with open(fi.path(song_dir, "表演设计卡.md"), "w", encoding="utf-8") as f:
+        f.write("".join(card_lines))
+    with open(fi.path(song_dir, "镜号表.md"), "w", encoding="utf-8") as f:
+        f.write("".join(shot_lines))
+    print("[设计前置] 表演设计卡.md + 镜号表.md 已落盘（%d 段，强度2–3，同场景≤%d段续接）"
+          % (n, span))
+    return face_by_seg
+
+
+
+
+# ★ 续接连续性硬门禁（固化用户 2026-12-12 口径：续接段=一个长动作链切到多段，
+#   上一镜收尾动作必须在下一镜开头延续；衔接度必须严格检查）。
+# 判据（只查勾了续接的接缝，不续接=新场景新动作链，不查）：
+#   ① 续接段必须有 head_by_seg 承接句（否则无连续性锚点）；
+#   ② 承接句不得含进场/切镜词（与 K 帧钉子打架，会多演一遍进场）；
+#   ③ 相邻续接段的具象动作(act)首拍不得完全相同——完全相同=动作链停滞（该合并成一段）。
+_ENTER_WORDS = ("走进来", "走进画面", "推门", "从画外", "入场", "进场", "上场",
+                "跑到", "飞入", "飘进来", "出现于", "突然出现")
+_STAGNANT_WORDS = ("站定不动", "保持不动", "原地不动")
+
+
+def audit_mv_continuity(SCENES, spec, face_by_seg=None):
+    """续接段前后镜动作链连续性硬门禁。返回违规列表，空=通过。"""
+    bad = []
+    n = len(SCENES)
+    hbs = (spec.get("prompt_rules") or {}).get("head_by_seg") or {}
+    # ★ 续接接缝直接从 scene_ref 序列推断（相邻两段同场景=续接），不依赖 span 公式重算——
+    #   这样无论分镜是旧编排还是新编排、场景图数是否与素材池一致，门禁都能正确识别接缝。
+    for i in range(1, n):  # i 为前镜段号(1起)，检查它到下一镜的续接
+        cur, nxt = SCENES[i - 1], SCENES[i]
+        same_scene = cur.get("scene_ref") == nxt.get("scene_ref")
+        if not same_scene:  # 换场景=有意切镜，不属续接、不查连续性
+            continue
+        tag = "镜%d→镜%d" % (i, i + 1)
+        # ① 续接段必须有承接句（钉子会强制首帧，必须有文字层承接配合）
+        #   来源优先级：剧本 `- head:`（程序生成）> 制作.json 的 head_by_seg（手写）
+        head_sb = str(nxt.get("head") or "").strip()
+        head = head_sb or str(hbs.get(str(i + 1)) or hbs.get(i + 1) or "").strip()
+        if not head:
+            bad.append("%s 续接但下镜缺承接句（head_by_seg / - head 皆空，首帧无动作链锚点）" % tag)
+        else:
+            # ② 承接句不得含进场词
+            hit = [w for w in _ENTER_WORDS if w in head]
+            if hit:
+                bad.append("%s 承接句含进场词%s（与K帧钉子打架，会多演一遍进场）" % (tag, hit))
+            # ②之二 动作链接续度：程序生成的承接句必须逐字含上镜末拍；
+            #      手写承接句须含承接声明，或至少接住上镜的一个动作词——否则只是换了个景、动作断了。
+            _prev_act = _strip_subj(cur.get("act") or "")
+            if head_sb:
+                _tail = last_beat(cur.get("act"))
+                if _tail and _tail[:6] not in head_sb:
+                    bad.append("%s 程序承接句未含上镜末拍「%s」——动作链不是接出来的" % (tag, _tail))
+            else:
+                _ap = [w for w in ACTION_WORDS if w in _prev_act]
+                _decl = any(k in head for k in ("承接", "顺接", "延续", "接住", "接着"))
+                if _ap and not _decl and not any(w in head for w in _ap):
+                    bad.append("%s 手写承接句既无承接声明、也没接住上镜动作词 %s —— 动作链断裂"
+                               % (tag, _ap[:4]))
+        # ②之三 续接段表情不得与上段完全相同（表情不推进 = 这一镜白演）
+        _fb = face_by_seg or {}
+        _f1 = str(_fb.get(str(i)) or "").strip()
+        _f2 = str(_fb.get(str(i + 1)) or "").strip()
+        if _f1 and _f1 == _f2:
+            bad.append("%s 相邻续接段表情完全相同（表演未推进，续接等于原地重演）" % tag)
+        # ③ 相邻续接段动作链不得停滞（首拍完全相同且是静止态）
+        a1 = str(cur.get("act") or "").strip().rstrip("。；")
+        a2 = str(nxt.get("act") or "").strip().rstrip("。；")
+        if a1 and a1 == a2 and any(w in a1 for w in _STAGNANT_WORDS):
+            bad.append("%s 相邻续接段动作完全相同且静止（动作链停滞，应合并成一段）" % tag)
+    return bad
+
+
 def load_song_project(song_dir, song):
     """从项目目录读取这首歌的全部创意 + 技术参数。缺什么报什么，不静默兜底。"""
-    song_md = os.path.join(song_dir, "歌曲.md")
+    song_md = fi.path(song_dir, "歌曲.md")
     if not os.path.isfile(song_md):
         raise RuntimeError("项目缺少 歌曲.md（应含 ## 曲风 / ## 穿搭 / ## 歌词）：%s" % song_md)
     sec = parse_md_sections(_read_text(song_md))
@@ -161,7 +742,7 @@ def load_song_project(song_dir, song):
     # ★ 多语种铁律：含非中文语种时，必须有逐句中文对照，否则整条管线直接拦下。
     bi = _bi.check_lyrics(song_dir, lyrics)
 
-    pool_path = os.path.join(song_dir, "场景素材.md")
+    pool_path = fi.path(song_dir, "场景素材.md")
     scenes = []
     if os.path.isfile(pool_path):
         scenes = [s for s in parse_md_blocks(_read_text(pool_path), "素材")
@@ -226,12 +807,47 @@ def load_song_project(song_dir, song):
     }
 
 
+PHASE_WORDS = ("music", "render", "auto")
+STAGE_WORDS = ("music", "char_image", "scene_image", "render")  # 任务链分段节点：--stage 只跑本节点职责并落盘退出
+_VALUED_OPTS = ("--song", "--phase", "--mv-segment", "--stage")
+
+
+def cli_scan(argv=None):
+    """拆参数为 (opts, bare)：`--k=v` 与 `--k v` 两种写法都认。
+
+    存在的理由（2026-12-12）：SKILL.md 与用户惯用写成 `--phase render`（空格），
+    而解析只认 `--phase=render`，于是 "render" 落进位置参数被当成歌名，
+    报「项目目录不存在 <项目根>/render」——文档写法跑不通，是解析与自己文档不一致。
+    """
+    opts, bare = {}, []
+    args = list(sys.argv[1:] if argv is None else argv)
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a.startswith("--"):
+            if "=" in a:
+                k, v = a.split("=", 1)
+                opts[k] = v
+            elif a in _VALUED_OPTS and i + 1 < len(args):
+                opts[a] = args[i + 1]
+                i += 1
+            else:
+                opts[a] = True
+        else:
+            bare.append(a)
+        i += 1
+    return opts, bare
+
+
 def resolve_song():
-    """当前要生产的歌：--song=<名> / 位置参数 > 环境变量 SONG（不写死在脚本里）。"""
-    for a in sys.argv[1:]:
-        if a.startswith("--song="):
-            return a.split("=", 1)[1].strip()
-    pos = [a for a in sys.argv[1:] if not a.startswith("-")]
+    """当前要生产的歌：--song=<名> / 位置参数 > 环境变量 SONG（不写死在脚本里）。
+
+    位置参数里排除阶段词（music/render/auto）——否则 `--phase render` 的 render 会被当歌名。
+    """
+    opts, bare = cli_scan()
+    if isinstance(opts.get("--song"), str) and opts["--song"].strip():
+        return opts["--song"].strip()
+    pos = [a for a in bare if a not in PHASE_WORDS]
     if pos:
         return pos[0]
     s = os.environ.get("SONG", "").strip()
@@ -528,6 +1144,110 @@ def _parse_sing_plan(sing, k, L):
     return out or [(1, da, db)]
 
 
+def build_story_segment_prompt(char_descs, sdesc, cam, camf, act, seg, next_seg=None,
+                               prop_descs=None, prompt_rules=None, face_by_seg=None):
+    """★ 剧情 MV（story_mode=true）专用六段式：画面人物全程不张嘴、不对口型、只演剧情。
+
+    歌声是画外原声（<Audio 1> 整条复用），与画面人物无关；时间轴按分镜 act 的剧情动作
+    拆【起/承/合】，不用 vocal_windows，不写唇形/开口/收音。格式其余同 build_segment_prompt，
+    门禁走 profile='narrative'（见 references/10 / fxai-story-mv references/03）。
+    """
+    import audio_video as _av
+    if not isinstance(char_descs, list):
+        char_descs = [char_descs]
+    k = len(char_descs)
+    scene_idx = k + 1
+    _rules = prompt_rules or {}
+    _idx = int(seg.get("index", 1) or 1)
+    _hbs = _rules.get("head_by_seg") or {}
+    head = str(_hbs.get(str(_idx)) or _hbs.get(_idx)
+               or _rules.get("head_text") or "").strip()
+
+    # 主体定义：人物在前、场景在后；<Audio 1> 画外原声复用
+    subj_defs = []
+    for i, cd in enumerate(char_descs, 1):
+        subj_defs.append("<Subject %d> 是 <Picture %d> 中的%s。"
+                         % (i, i, _av.person_identity(cd, default="人物")))
+    # ★ 场景/道具主体定义一律用白名单身份词「场景 / 道具」（h3_format_gate._IDENT_WHITELIST），
+    #   从描述取首词（如「一盏纸灯笼」「黄昏旧街转角」）会被门禁判成场景类，与道具模板冲突。
+    subj_defs.append("<Subject %d> 是 <Picture %d> 中的场景。"
+                     % (scene_idx, scene_idx))
+    _prop_descs = prop_descs or []
+    for _j, _pd in enumerate(_prop_descs, 1):
+        _p = scene_idx + _j
+        subj_defs.append("<Subject %d> 是 <Picture %d> 中的道具。"
+                         % (_p, _p))
+    subj_defs.append("<Audio 1> 是本段原声（含人声演唱与伴奏），作为目标视频完整最终音轨直接复用，"
+                     "歌声是画外演唱，画面人物全程不张嘴、不对口型。")
+
+    retain = []
+    for i, cd in enumerate(char_descs, 1):
+        retain.append("<Subject %d> (appears in [Shot 1]): fully_preserved - %s"
+                      % (i, _av.KEEP_PERSON_TPL % i))
+    retain.append("<Subject %d> (appears in [Shot 1]): fully_preserved - %s"
+                  % (scene_idx, _av.KEEP_SCENE_TPL % scene_idx))
+    for _j, _pd in enumerate(_prop_descs, 1):
+        _p = scene_idx + _j
+        retain.append("<Subject %d> (appears in [Shot 1]): fully_preserved - %s"
+                      % (_p, _av.KEEP_PROP_TPL % _p))
+
+    people = "、".join("<Subject %d>" % i for i in range(1, k + 1))
+    # 剧情表演：把该段 act 拆【起/承/合】三段动作，不写唇形/开口/收音
+    _act_clean = (act or "").strip().rstrip("。；，,;")
+    beats = [x.strip() for x in re.split("[；;]", _act_clean) if x.strip()] if _act_clean else []
+    while len(beats) < 3:
+        beats.append("站在原地，两眼看着前方，双唇自然闭合")
+    beats = beats[:3]
+    # ★ 双人对手戏（2026-12-14 升级）：从「只补一句两人目光相接」升级为把有方向的
+    #   目光戏 + 接收方延迟反应拍融进【合】拍，形成「施压→屏住→回应」的对手戏小三角。
+    #   素材优先级：分镜 act 已写的 gaze 戏 > 设计卡 face_by_seg > 内置轮换库；
+    #   相邻段用不同 beat（按段号轮换），使各段目光戏保持差异。
+    _gaze_re = re.compile("对视|相视|视线|看向他|看向她|看他|看她|目光|迎上|抬眼|盯")
+    if k >= 2 and not _gaze_re.search(_act_clean + head):
+        _duet = ""
+        # 设计卡表情（若含目光戏）优先取来当对手戏素材
+        _fb = (face_by_seg or {}).get(str(_idx)) or (face_by_seg or {}).get(_idx) or ""
+        _fb = str(_fb).strip()
+        if _fb and _gaze_re.search(_fb):
+            _duet = _fb
+        else:
+            _duet = _STORY_DUET_BEATS[(_idx - 1) % len(_STORY_DUET_BEATS)]
+        beats[2] = beats[2].rstrip("，。；,;") + "；" + _duet
+    _b = round(max(HEAD_GUARD + 0.5, float(seg.get("len") or 8) - 0.4), 2)
+    _span = max(0.6, _b - HEAD_GUARD)
+    _t1, _t2 = round(HEAD_GUARD + _span * 0.36, 2), round(HEAD_GUARD + _span * 0.70, 2)
+    no_mouth = "画面人物全程不张嘴、不对口型，歌声是画外原声，双唇保持自然闭合"
+    summary = ("[reference generation + audio reuse] 本段画面中是 %s 站在 <Subject %d> 的实景里。"
+               "目标视频展示 %s 在 <Subject %d> 中演剧情：%s。"
+               "歌声为画外演唱，%s。<Audio 1> 作为原声音频。"
+               % (people, scene_idx, people, scene_idx, _act_clean or "人物以动作推进故事", no_mouth))
+    # 首帧钉死句：head 已含「画面第一帧」则不重复补（承接句自带首帧锚点）
+    _first = "" if "画面第一帧" in head else (
+        "画面第一帧就是 %s 站在 <Subject %d> 的实景，双唇自然闭合；\n" % (people, scene_idx))
+    timeline = (
+        (head + "\n" if head else "")
+        + _first
+        + "（%s）——【起】%s；\n" % (no_mouth, beats[0])
+        + "%s ——【承】%s；\n" % (_av.fmt_at(_t1), beats[1])
+        + "%s ——【合】%s；\n" % (_av.fmt_at(_t2), beats[2])
+        + "%s 动作渐停，画面安静定格，双唇始终闭合。" % _av.fmt_at(_b)
+    )
+    _frame_tail = _rules.get("frame_rule", "").strip() or "人物处于画面构图合理位置，构图随运镜自然变化。"
+    if k >= 2:
+        _frame_tail = ("构图全程保持人物同框：%s 始终同时出现在同一画面内，" % people) + _frame_tail
+    return (
+        "主体定义:\n" + "\n".join(subj_defs) + "\n"
+        "\n摘要:\n" + summary + "\n"
+        "\n延续分析:\n" + "\n".join(retain)
+        + "\n<Audio 1>: fully_copy - <Audio 1> 作为目标视频的完整最终音轨直接复用。\n"
+        "\n详细描述:\ncamera motion\n目标视频采用电影感、自然主义的音乐视频风格。\n"
+        + "[Shot 1] 本段共 %.2f 秒，严格按以下时间轴表演：\n%s\n" % (float(seg.get("len") or 8), timeline)
+        + cam + "，" + camf + "，" + _frame_tail + "\n"
+        + "\n整体音效:\n来自 <Audio 1> 的画外人声演唱与伴奏贯穿全程，画面人物不张嘴。\n"
+        "\n非叙事音乐:\n无"
+    )
+
+
 def build_segment_prompt(char_descs, sdesc, cam, camf, act, seg, next_seg=None, prop_descs=None,
                          inst_beats=None, prompt_rules=None):
     """★ 按「该音频分段的真实人声状态」生成 Ref2VA 六段式提示词，支持多人物。
@@ -544,6 +1264,11 @@ seg: 来自 lyrics_align.classify_segments 的分段信息
 """
     if not isinstance(char_descs, list):
         char_descs = [char_descs]
+    # ★ 剧情 MV：全局 story_mode 开关 → 所有段走「不张嘴、演剧情」路径
+    if (prompt_rules or {}).get("story_mode"):
+        return build_story_segment_prompt(char_descs, sdesc, cam, camf, act, seg,
+                                          prop_descs=prop_descs, prompt_rules=prompt_rules,
+                                          face_by_seg=(prompt_rules or {}).get("face_by_seg"))
     k = len(char_descs)
     scene_idx = k + 1
     L = float(seg.get("len") or 0)
@@ -606,7 +1331,7 @@ seg: 来自 lyrics_align.classify_segments 的分段信息
                       "作为 %s 的音色参考和目标视频的完整最终音轨。" % _sing_ref)
         _duet = "（本段为对唱，%s 分别开口）" % _sing_ref_sum if len(_singers) > 1 else ""
         summary = ("[reference generation + audio reuse] 本段画面中是 %s 站在 <Subject %d> 的实景里。"
-                   "目标视频展示 %s 在 <Subject %d> 中演唱，收在最后一个音符落下、双唇轻轻闭合的安静神情。"
+                   "目标视频展示 %s 在 <Subject %d> 中演唱，收在最后一个音符落下后双唇闭合、视线停在镜头前方。"
                    "本段为「%s」，音频中有人声演唱%s。"
                    "<Audio 1> 作为原声音频。%s" % (
                        people, scene_idx, people, scene_idx, stype, _duet, _prop_note))
@@ -618,7 +1343,12 @@ seg: 来自 lyrics_align.classify_segments 的分段信息
                       or ("身形随乐句在画面中移步（向镜头 / 向侧方 / 原地踏步），"
                           "双手随乐句在身前做出柔和而富有表现力的手势，肩线与重心随乐句换向；"))
         # ★ 表情编排：每段一句专属表情 + 双人眼神互动，各段不重复。
-        _face = sing_expression(seg.get("index", 1), k)
+        #   项目可用 prompt_rules.face_override 覆盖（群像/特殊表演用；缺省完全走内置模板）。
+        # ★ 表演设计卡逐段表情（acting 固化）：face_by_seg 优先，其次 face_override，最后内置库。
+        _fbs = _rules.get("face_by_seg") or {}
+        _face_seg = str(_fbs.get(str(_idx)) or _fbs.get(_idx) or "").strip()
+        _face_ov = (_rules.get("face_override") or "").strip()
+        _face = _face_seg or _face_ov or sing_expression(seg.get("index", 1), k)
         _act_txt = (act.strip().rstrip("。；，,;") + "，") if (act or "").strip() else ""
 
         # ============ full_sing：Ref2VA 音频复用演唱写法（2026-11-24）============
@@ -635,7 +1365,7 @@ seg: 来自 lyrics_align.classify_segments 的分段信息
                 # 无窗口数据兜底：整段开口唱
                 _parts.append(
                     "<Subject 1> (S1) 从第一帧起面向镜头持续开口演唱，唇形全程严格跟随 <Audio 1> 的歌声波形开合，"
-                    "只有她一人开口、唇形与歌声完整同步，唱到音频最后一个音符自然收音，%s%s，%s"
+                    "只有 <Subject 1> 一人开口、唇形与歌声完整同步，唱到音频最后一个音符自然收音，%s%s，%s"
                     % (_act_txt, _face, _perf_tail))
             else:
                 for _wi, (_a, _b) in enumerate(_wins):
@@ -643,7 +1373,7 @@ seg: 来自 lyrics_align.classify_segments 的分段信息
                         # 第一个事件=第一帧开口，不加时间戳（官方 §5.1）
                         _parts.append(
                             "<Subject 1> (S1) 从第一帧起面向镜头开口演唱，唇形全程严格跟随 <Audio 1> 的歌声波形逐字开合，"
-                            "只有她一人开口、唇形与歌声完整同步，%s%s，%s"
+                            "只有 <Subject 1> 一人开口、唇形与歌声完整同步，%s%s，%s"
                             % (_act_txt, _face, _perf_tail))
                     else:
                         _parts.append(
@@ -664,7 +1394,7 @@ seg: 来自 lyrics_align.classify_segments 的分段信息
             _parts = []
             _cur = HEAD_GUARD
             _first = True
-            _lip = ("嘴唇正对镜头、口型随 <Audio 1> 的每一句歌词逐字精准开合，全程只有她一人开口、唇形与歌声严格同步；"
+            _lip = ("嘴唇正对镜头、口型随 <Audio 1> 的每一句歌词逐字精准开合，全程只有 <Subject 1> 一人开口、唇形与歌声严格同步；"
                     if k < 2 else "唇形与 <Audio 1> 中的人声精准同步开合，")
             # ★ 合唱：同一时间窗里的多名歌手合并成一个事件（2026-12-06）。
             #   不合并的话，后一个人的事件时间戳会回退到已经唱过的时间点，时间轴乱序，
@@ -814,21 +1544,26 @@ def audit_ref2va_prompts(prompts, prompt_rules=None, seg_meta=None):
     prompt_rules / seg_meta 由调用点传入，用于校验配置类规则 ⑥⑦。
     """
     from h3_format_gate import audit_ref2va_six_segment
-    # MV / 口播是「原音频驱动」写法：时间轴按【起/承/合】与（人声结束）走，正文自然叙述，
-    # 不套短剧对白镜头的「建场句 → 时间轴拍 / 禁裸代词」范式（2026-12-06）。
-    bad = audit_ref2va_six_segment(prompts, profile="audio_driven")
     rules = prompt_rules or {}
     metas = seg_meta or []
+    story = bool(rules.get("story_mode"))
+    # MV / 口播是「原音频驱动」写法：时间轴按【起/承/合】与（人声结束）走，正文自然叙述，
+    # 不套短剧对白镜头的「建场句 → 时间轴拍 / 禁裸代词」范式（2026-12-06）。
+    # 剧情 MV（story_mode）走 narrative profile：画面人物不张嘴、不对口型、只演剧情。
+    bad = audit_ref2va_six_segment(prompts, profile=("narrative" if story else "audio_driven"))
     for i, p in enumerate(prompts or [], 1):
         txt = p if isinstance(p, str) else str(p.get("prompt") or "")
         if "<d>" in txt or "<d[" in txt:
             bad.append("第%d段 原音频 fully_copy 驱动 = 没有台词，不得有 `<d>` 台词块（规范 §3.1）" % i)
-        if re.search(r"段首过渡[（(]承接上一段尾帧|双唇自然闭合[、，]安静站定", txt):
-            bad.append("第%d段 出现「段首 1 秒闭唇过渡」——第一帧声音已在响，须第一帧开口（规范 §3.2）" % i)
-        if re.search(r"^At 00:00\.000", txt, re.M) or re.search(r"0\.00s[–\-]1\.00s", txt):
-            bad.append("第%d段 第一事件写了 0 秒时间戳/闭唇区——官方 §5.1 `[Shot 1]` 首事件无时间戳（规范 §3.2）" % i)
-        if re.search(r"（收束）[：:]最后一个音符落下后双唇轻轻闭合", txt):
-            bad.append("第%d段 出现提前「收束闭唇」——按真实 vocal_windows 收音，不写提前收唇（规范 §3.3）" % i)
+        # 演唱专属断言（段首闭唇过渡 / 第一帧开口 / 提前收唇）仅 audio_driven 模式判；
+        # 剧情 MV 本就全程闭唇、不开口，这些断言不适用。
+        if not story:
+            if re.search(r"段首过渡[（(]承接上一段尾帧|双唇自然闭合[、，]安静站定", txt):
+                bad.append("第%d段 出现「段首 1 秒闭唇过渡」——第一帧声音已在响，须第一帧开口（规范 §3.2）" % i)
+            if re.search(r"^At 00:00\.000", txt, re.M) or re.search(r"0\.00s[–\-]1\.00s", txt):
+                bad.append("第%d段 第一事件写了 0 秒时间戳/闭唇区——官方 §5.1 `[Shot 1]` 首事件无时间戳（规范 §3.2）" % i)
+            if re.search(r"（收束）[：:]最后一个音符落下后双唇轻轻闭合", txt):
+                bad.append("第%d段 出现提前「收束闭唇」——按真实 vocal_windows 收音，不写提前收唇（规范 §3.3）" % i)
         # ⑤ 首帧钉死实景句存在（规范 §2.4）：只防「白底参考图顶成第一帧」，不查景别。
         #   景别（全身/半身/中景/近景/特写/远景）是创作判断，按本镜需要选，门禁一律放行（规范 §3.4.1）。
         if not any("画面第一帧就是" in _ln for _ln in txt.splitlines()):
@@ -849,7 +1584,7 @@ def audit_ref2va_prompts(prompts, prompt_rules=None, seg_meta=None):
     _has_gap = any((m.get("vocal") and len(m.get("vocal_windows") or []) > 1)
                    for m in metas)
     _duet_plan = any((m.get("sing") or "").strip() for m in metas)
-    if _has_gap and not rules.get("full_sing") and not _duet_plan:
+    if not story and _has_gap and not rules.get("full_sing") and not _duet_plan:
         bad.append("演唱段存在段内人声断档（多 vocal_windows）却未开 full_sing——段内静音不被处理（规范 §3.7）")
     # ⑧ 同框锁（规范 §3.5.1）：主体定义里 ≥3 个主体（≥2 人 + 1 场景）时，构图句须写同框约束，
     #   否则模型在唇形句重复出现时会把镜头推成单人特写（林间信段 6/7/10 实测漂移）。
@@ -912,25 +1647,27 @@ INST_EXPRESSIONS = [
 
 # ★ 单人（纯女主）表情库：不得出现「他 / 两个人 / 对视」等词——单人画面里没有第二个人，
 #   写进去会让模型凭空生成一个不存在的对象（2026-11-24「纯女主版」定）。
+# 🔴 2026-12-11 同步门禁新口径：只写可拍的脸上/眼睛动作，不写叠词（轻轻/微微/缓缓）、
+#    不写书面状态词（神情专注/宁静）、不用「视线落在」这类书面视线落点。
 SING_EXPRESSIONS_SOLO = [
-    "眉眼放松、嘴角带着一点没完全醒的笑意，唱到长音时眼睫轻轻垂下再抬起，神情专注而柔软",
-    "眼睛里带着暖意、眉梢随乐句轻轻抬起，像在把心事慢慢说给林子听，唱到动情处轻轻笑了一下",
-    "神情温柔而专注，唱到高处时微微仰头、嘴角上扬，眼神亮起来",
-    "唇边一直挂着浅浅的笑，唱到动情处眉眼低下来、声音放轻，尾音时又抬眼望向林间深处",
-    "眼睛亮亮的、笑意一直没从脸上退下去，唱到欢快的句子时眉眼弯起来",
-    "神情认真，眼睛却含着笑，唱到某一句时忽然轻轻眯起眼，随即弯了弯嘴角",
-    "眉眼弯起来、嘴角控制不住地上扬，唱得投入时微微晃了晃头",
-    "安静地笑，眼神柔下来落在远处，唱完一句才慢慢收回目光，神情宁静",
-    "唱得投入时眉心微微蹙起、眼睛半闭，音落之后缓缓睁开，嘴角浮起一点笑",
-    "神情里带一点舍不得，眼里有水光却没落下来，唱到最后一句时轻轻抿嘴笑了",
+    "眼睫垂下再抬起，嘴角向上拉开一点",
+    "眉梢随乐句抬起，把一个手势停在胸前",
+    "嘴角上扬，两眼看着镜头前方",
+    "眉眼低下、随后抬眼望向前方",
+    "眉眼弯起，笑脸保持住",
+    "眯起眼、随后嘴角向上带一下",
+    "下巴抬起，双手向两侧张开",
+    "两眼看着远处、再收回看镜头",
+    "眉心收拢、眼睛闭上、再睁开",
+    "抿嘴、嘴角向上带一下，两眼看着镜头",
 ]
 
 INST_EXPRESSIONS_SOLO = [
-    "神情安静，眼神落在雾里某个地方，偶尔轻轻眨一下眼",
-    "嘴角带着一点笑意，眼神随着林间光斑缓缓移动，神情舒展",
-    "眉眼舒展，像是在听林子里的声音，听到什么就微微扬了扬眉",
-    "眼睛微微眯起来享受穿过树梢的光，嘴角挂着一点满足的笑",
-    "神情松弛而温柔，轻轻呼出一口气，独自笑了一下",
+    "两眼看着前方，眨一下眼，嘴角带一点笑",
+    "嘴角带着笑意，两眼随着移动的手势看过去",
+    "眉眼舒展，两眼看着远处，抬起一只手停在半空",
+    "眯起眼迎着光，两眼看着天光，嘴角向上带一下",
+    "呼出一口气，两眼看着前方笑了一下",
 ]
 
 # 表情类词（用于判断分镜 beats 里有没有写「脸」上的戏）
@@ -938,8 +1675,14 @@ _EXPR_WORDS = ("笑", "笑意", "眼神", "目光", "神情", "眉眼", "嘴角"
                "抿唇", "挑眉", "抬眼", "垂眼", "对视", "相视", "眯眼", " eyes")
 
 
+# 门禁要的是「表情词 + 可拍视线动作」两样俱全：只有表情词（眉眼舒展）会被判一脸空白，
+# 故自检判据与门禁同口径——两样都命中才算写过表情，否则自动补一条完整表情。
+_GAZE_ACTION = ("两眼看着", "两眼看", "看向", "望着", "望向", "盯着", "转头")
+
+
 def _has_expr(text):
-    return any(w in (text or "") for w in _EXPR_WORDS)
+    s = str(text or "")
+    return any(w in s for w in _EXPR_WORDS) and any(w in s for w in _GAZE_ACTION)
 
 
 def sing_expression(seg_index, k_people=2):
@@ -1056,7 +1799,8 @@ weights=None → 按字数权重；传入窗长列表 → 按「时间占比」�
     return out
 
 
-def build_storyboard(spec, n_scenes, seg_info, duration=None, scene_overrides=None):
+def build_storyboard(spec, n_scenes, seg_info, duration=None, scene_overrides=None, span=None,
+                    n_chars=1):
     """★ 核心：**第 i 条分镜 ↔ 第 i 个音频分段，一一对应**。
 
 场景图仍按时间规则只出 n_scenes 张，但 **提示词逐段独立**（行数 = 分段数），
@@ -1105,14 +1849,30 @@ seg_info: lyrics_align.classify_segments 的结果（含 type / vocal / vocal_wi
                     scene_table[_j]["img"]
                     + "；画面环境呼应此段歌词意境：「" + _lyr
                     + "」，但只表现其中的自然与环境意象（光线、天气、天空、地面与空气里的细节），"
-                    + "保持空镜、不出现任何人物")
+                    + "保持无主角场景；群演 / NPC / 其他角色 / 路人 / 生活气息元素按剧情需要允许")
 
+    # ★ 场景续接编排（固化 previz「同场景衔接对」+ 续接≤3段，2026-12-12）：
+    #   全程每张场景图连续贯穿 span 段（默认 3，硬上限 3）：段1-3=场景1、段4-6=场景2……
+    #   相邻同场景段由 relay_plan 自动勾「场景续接」，满 span 换下一张自动断 → 杜绝长链漂移。
+    #   ——这是 MV 多参考「相同场景可续接、一个场景最多贯穿 3 段」的程序固化。
+    #   生图解耦：scene_table 仍含 n_scenes 张各不相同的图（render 阶段按 i 逐张生成），
+    #   本编排只改「哪段引用哪张图」，不改生图内容 → 无重复生图。
+    #   span=1 退回旧的逐段轮换（不续接），便于需要全程切镜的项目。
+    if span is None:
+        # 实际跨度 = min(项目配置, ceil(段数/场景图数))：既≤3段上限，又正好铺满全部场景图，
+        # 保证每张图都被用到、全程都有续接，且不增减生图数量。
+        span = _effective_span(spec, len(seg_info), n_scenes)
+    span = max(1, min(int(span), 3))
     out = []
+    prev_ref = None      # 上一段引用的场景图（判续接：同图=续接）
+    prev_act = ""        # 上一段动作（续接段首帧接住它的末拍）
     for i, sg in enumerate(seg_info, 1):
-        ref = (i - 1) % n_scenes  # 该段引用的场景图索引（0 起）
+        ref = ((i - 1) // span) % n_scenes  # 连续 span 段引用同一张图
         tb = scene_table[ref]
-        if i <= n_scenes:
-            img = tb["img"]  # 前 N 条：这张图要真正生成
+        # img 字段：仅「该图第一次被引用」的那段写真实 img（render 阶段据此生图），
+        # 后续引用段标「复用」。保证 n_scenes 张图各只生成一次、内容各不相同。
+        if (i - 1) < n_scenes * span and (i - 1) % span == 0:
+            img = tb["img"]
         else:
             img = "复用场景%s（无需修改）" % cn(ref + 1)
         if i <= len(pool):
@@ -1138,6 +1898,11 @@ seg_info: lyrics_align.classify_segments 的结果（含 type / vocal / vocal_wi
                 act = INSTRUMENTAL_ACTS[(i - 1) % len(INSTRUMENTAL_ACTS)]
         lyric = " / ".join(x["lyric"] for x in sg.get("lyrics", [])) \
             or ("（%s·无唱词）" % (sg.get("type") or "器乐"))
+        relay = (prev_ref is not None and ref == prev_ref)
+        head = build_seg_head(tb["name"], act, prev_act, relay=relay,
+                              scene_subj=n_chars + 1, char_subj=1)
+        prev_ref = ref
+        prev_act = act
         out.append({
             "index": i,
             "start": sg.get("start", 0),
@@ -1154,7 +1919,72 @@ seg_info: lyrics_align.classify_segments 的结果（含 type / vocal / vocal_wi
             "cam": cam,  # 该段运镜（主）
             "camf": camf,  # 该段运镜细化
             "act": act,  # 该段人物动态（器乐段已换为肢体表演）
+            "head": head,  # 首帧钉死句：续接段接上镜末拍，换场景段写本段起手（门禁逐字核对）
         })
+    return out
+
+
+def relay_span_of(plan):
+    """从 scene_ref 序列反推「同图连续贯穿」的实际跨度（最长连续 run）。1=逐段轮换，无续接。"""
+    best, run = 1, 1
+    for a, b in zip(plan, plan[1:]):
+        if int(a.get("scene_ref") or 0) == int(b.get("scene_ref") or 0) and int(a.get("scene_ref") or 0):
+            run += 1
+            best = max(best, run)
+        else:
+            run = 1
+    return best
+
+
+def rearrange_storyboard(old_plan, n_scenes, seg_info, span, n_chars=1, base=None):
+    """把旧「逐段轮换」分镜重排成「同场景贯穿 span 段」，人工创作一条不丢。
+
+    存在的理由：续接编排写在 build_storyboard 里，但 main 只要发现剧本条数=分段数就整份复用，
+    新编排永远进不去——编排代码会成孤岛。这里按新 scene_ref 重排，搬运规则分两类：
+      - img / sdesc / 场景名：属于**场景图**，按图搬运（同图各段共用一份，不重复生图）；
+      - act / cam / camf / sing：属于**段**（那一段时间点的表演），按段号原位保留；
+      - head：按新编排全部重算（续接段接上段末拍，换场景段写本段起手）。
+    """
+    base = base or []
+    img_by, sd_by, nm_by = {}, {}, {}
+    for sc in old_plan:
+        r = int(sc.get("scene_ref") or sc.get("index") or 1)
+        img = str(sc.get("img") or "")
+        if r not in img_by and img and not img.startswith("复用场景"):
+            img_by[r] = img
+            sd_by[r] = sc.get("sdesc", "")
+            nm_by[r] = sc.get("name", "")
+    out, prev_ref, prev_act = [], None, ""
+    for i, sg in enumerate(seg_info, 1):
+        ref = ((i - 1) // span) % n_scenes + 1
+        old = old_plan[i - 1] if (i - 1) < len(old_plan) else {}
+        b = base[i - 1] if (i - 1) < len(base) else {}
+        name = nm_by.get(ref) or b.get("name") or ("场景%d" % ref)
+        act = str(old.get("act") or b.get("act") or "")
+        first = ((i - 1) % span == 0)
+        relay = (prev_ref is not None and ref == prev_ref)
+        item = dict(b)
+        item.update({
+            "index": i,
+            "start": sg.get("start", 0), "end": sg.get("end", 0),
+            "len": sg.get("len", 0), "type": sg.get("type", ""),
+            "vocal": bool(sg.get("vocal")),
+            "vocal_windows": sg.get("vocal_windows") or [],
+            "scene_ref": ref,
+            "name": name,
+            "img": ((img_by.get(ref) or b.get("img", "")) if first
+                    else "复用场景%s（无需修改）" % cn(ref)),
+            "sdesc": sd_by.get(ref) or b.get("sdesc", ""),
+            "cam": old.get("cam") or b.get("cam", ""),
+            "camf": old.get("camf") or b.get("camf", ""),
+            "act": act,
+            "sing": old.get("sing", ""),
+            "lyric": b.get("lyric") or old.get("lyric", ""),
+            "head": build_seg_head(name, act, prev_act, relay=relay,
+                                   scene_subj=n_chars + 1, char_subj=1),
+        })
+        out.append(item)
+        prev_ref, prev_act = ref, act
     return out
 
 
@@ -1208,6 +2038,8 @@ def render_storyboard_md(scenes, song, duration, seg, seg_sec, seg_secs=None, n_
         lines.append("")
         for key in ("img", "sdesc", "cam", "camf", "act"):
             lines.append("- %s: %s" % (key, sc.get(key, "")))
+        if sc.get("head"):   # 续接承接句由程序生成，落纸便于回读与复核（不靠人补）
+            lines.append("- head: %s" % sc["head"])
         if n_chars > 1:  # ★ 对唱模板才输出演唱者字段（独唱模板与旧版完全一致）
             lines.append("- sing: %s" % sc.get("sing", ""))
         lines.append("")
@@ -1282,6 +2114,7 @@ def load_storyboard(path):
             "lyric": b.get("lyric", ""), "name": name,
             "img": b["img"], "sdesc": b["sdesc"],
             "cam": b["cam"], "camf": b["camf"], "act": b["act"],
+            "head": b.get("head", ""),   # 程序生成的首帧承接句（门禁据此逐字核对动作链）
             "sing": b.get("sing", ""),  # ★ 演唱者标注（双人对唱）：如「男主」或「男主(0.00-4.50) 女主(4.50-9.42)」
         })
     return out or None
@@ -1291,6 +2124,38 @@ def sanitize(name):
     for ch in '/\\:*?"<>|':
         name = name.replace(ch, "_")
     return name
+
+
+def stale_scene_images(img_dir, n_total, w, h, tol=16):
+    """复用前先判尺寸：旧图不是标准画幅 → 该张强制重出（同名覆盖）。
+
+    存在的理由（2026-12-12）：3/6 生图默认 `force=False`，本地缓存 PNG 在就直接复用；
+    而生成后验收会因「宽高比 ≠ 标准画幅」硬拦 → 复用过图 + 门禁拦 = 死锁，
+    只能靠人手工删文件才能继续，规则漏洞又转嫁成操作。故判定放在复用之前，
+    由程序自己认出「这是张错图」并重出，覆盖旧图。
+    返回 {序号(1起): 说明}。
+    """
+    bad = {}
+    try:
+        from PIL import Image, ImageStat
+    except ImportError:
+        return bad
+    for i in range(1, n_total + 1):
+        p = os.path.join(img_dir, "场景%s.png" % cn(i))
+        if not os.path.isfile(p):
+            continue
+        try:
+            im = Image.open(p).convert("RGB")
+            iw, ih = im.size
+        except Exception:
+            bad[i] = "旧图无法读取"
+            continue
+        if max(ImageStat.Stat(im).stddev) < 1.0:
+            bad[i] = "纯色/全黑废图"
+            continue
+        if abs(iw - w) > tol or abs(ih - h) > tol:
+            bad[i] = "旧图 %dx%d" % (iw, ih)
+    return bad
 
 
 def archive(src, dst_dir, name):
@@ -1305,6 +2170,49 @@ def archive(src, dst_dir, name):
     return None
 
 
+# 多角色四视图穿搭独立性门禁（2026-12-13 固化）
+# 根因：char_outfits 留空时 _char_desc 回退到整首歌的「## 穿搭」段，该段把多个角色写在同一句里，
+#       每个角色四视图拿到同一段合写提示词，参考图虽各自独立，文字却令两人串成同一套造型。
+_ROLE_LABEL_RE = re.compile(r"(?:男主|女主|男生|女生|男人|女人|男子|女子|男孩|女孩|女方|男方)\s*[:：]")
+
+
+def audit_char_outfit_independence(char_defs):
+    """校验多角色四视图穿搭须各自独立；角色数 < 2 时放行（单人回退整段属正常）。
+
+    char_defs: [(角色名, cfg, ref, 穿搭desc), ...]
+    返回问题描述列表，空列表 = 通过；调用方据此在提交生图前硬拦。
+    判据：
+      ① 每个角色穿搭须非空；
+      ② 各角色穿搭须两两不同；
+      ③ 穿搭里不得出现「男主：/女主：」一类带冒号的身份标签（多人合写段的标志）；
+      ④ 某角色穿搭里不得出现其他角色的完整名字。
+    """
+    if not char_defs or len(char_defs) < 2:
+        return []
+    bad = []
+    descs = [(c[0], (c[3] or "").strip()) for c in char_defs]
+    names = [c[0] for c in char_defs]
+    for name, desc in descs:
+        if not desc:
+            bad.append("角色「%s」的穿搭提示词为空，提交时会回退到整首歌的合写穿搭段" % name)
+    for name, desc in descs:
+        labels = _ROLE_LABEL_RE.findall(desc)
+        if labels:
+            bad.append("角色「%s」的穿搭含身份标签 %s，属多人合写段回退，须改成只描述该角色自己的穿搭"
+                       % (name, "/".join(labels)))
+    for name, desc in descs:
+        for other in names:
+            if other != name and other in desc:
+                bad.append("角色「%s」的穿搭里混入了另一角色「%s」的名字，须拆成各自独立的一句"
+                           % (name, other))
+    for i in range(len(descs)):
+        for j in range(i + 1, len(descs)):
+            if descs[i][1] and descs[i][1] == descs[j][1]:
+                bad.append("角色「%s」与「%s」的穿搭完全相同，须为每人分别写一套造型"
+                           % (descs[i][0], descs[j][0]))
+    return bad
+
+
 def step(msg):
     print("\n========== %s ==========" % msg, flush=True)
 
@@ -1313,18 +2221,31 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     # 运行阶段：music=只出音乐+分镜草稿后停下（等逐段创作）；render=读已创作分镜出图+MV+字幕；
     # auto（默认）=有匹配剧本就渲染，否则一次性跑完（草稿自动铺）。
-    PHASE = "auto"
-    MV_SEGMENT = None  # 0 起索引；非 None = 只重渲该段（隐含 --mv-only，跳过全曲字幕烧录）
-    for _a in sys.argv[1:]:
-        if _a.startswith("--phase="):
-            PHASE = _a.split("=", 1)[1]
-        elif _a.startswith("--mv-segment="):
-            try:
-                MV_SEGMENT = int(_a.split("=", 1)[1])
-            except ValueError:
-                raise RuntimeError("--mv-segment= 需要整数（0 起段索引，故事板第 N 段 → N-1）")
-        elif _a in ("music", "render", "auto"):
+    _opts, _bare = cli_scan()
+    PHASE = str(_opts.get("--phase") or "auto")
+    for _a in _bare:      # 裸写法 `produce_song.py 云上清欢 render` 也认
+        if _a in PHASE_WORDS:
             PHASE = _a
+    if PHASE not in PHASE_WORDS:
+        raise RuntimeError("--phase 只认 %s，收到 %r" % (" / ".join(PHASE_WORDS), PHASE))
+    # ★ 任务链分段：--stage=<节点> 只跑该节点职责并落盘退出；前序产物一律复用，不重新生成。
+    #   与 --phase 的区别：phase 是粗粒度两阶段（music/render），stage 对齐任务链的 4 个生产节点。
+    STAGE = str(_opts.get("--stage") or "").strip()
+    if STAGE and STAGE not in STAGE_WORDS:
+        raise RuntimeError("--stage 只认 %s，收到 %r" % (" / ".join(STAGE_WORDS), STAGE))
+    if STAGE == "render":
+        raise RuntimeError(
+            "--stage render 已隔离：剧情 MV 渲染走 fxai-story-mv/story_render_shortdrama.py"
+            "（短剧工作流，音频后期混入）；演唱对口型 MV 走 produce_song.py --phase render。")
+    if STAGE == "music":
+        PHASE = "music"
+    MV_SEGMENT = None  # 0 起索引；非 None = 只重渲该段（隐含 --mv-only，跳过全曲字幕烧录）
+    _mvs = _opts.get("--mv-segment")
+    if _mvs not in (None, True):
+        try:
+            MV_SEGMENT = int(_mvs)
+        except ValueError:
+            raise RuntimeError("--mv-segment 需要整数（0 起段索引，故事板第 N 段 → N-1）")
     SONG_DIR = os.path.join(WORKSPACE, ACTIVE_SONG)
     if not os.path.isdir(SONG_DIR):
         raise RuntimeError("项目目录不存在：%s（需含 歌曲.md 与 场景素材.md）" % SONG_DIR)
@@ -1346,6 +2267,10 @@ def main():
     # 本项目尺寸覆盖（制作.json 的 size：竖屏/横屏差异属于项目数据，不写死在脚本里）
     if spec.get("size"):
         cfg["defaults"].update(spec["size"])
+        # ★ 项目覆盖也要过「模型出得来吗」校验：768×432 这种（432 不整除 32）模型侧做不出，
+        #   只作方向提示；命名/画布仍以落盘后实测为准。不校验的话错值会静默一路走到文件名。
+        from mv_config import check_mv_size as _chk_mv
+        _chk_mv(cfg["defaults"])
     # 合并运行时覆盖（仅内存，不写回配置；对话临时要求才填 RUN_OVERRIDES）
     if RUN_OVERRIDES.get("defaults"):
         cfg["defaults"].update(RUN_OVERRIDES["defaults"])
@@ -1394,10 +2319,25 @@ def main():
         char_defs.append((_cn, _cc, _ref, _char_desc))
     if not char_defs:
         raise RuntimeError("未解析到任何有效人物（请检查 config.json characters 的 ref_image）")
-    LAND_W = cfg["defaults"]["landscape_width"]
-    LAND_H = cfg["defaults"]["landscape_height"]
+    # ★ 生图门禁：多角色四视图穿搭须各自独立（2026-12-13 串图事故固化）。
+    #   在提交任何四视图/场景图之前拦下「char_outfits 留空 → 回退到 ## 穿搭 合写段」这类配置。
+    _bad_outfit = audit_char_outfit_independence(char_defs)
+    if _bad_outfit:
+        raise RuntimeError(
+            "多角色四视图穿搭独立性门禁未通过，已停止提交生图：\n  - %s\n"
+            "  修复：在项目 制作.json 的 char_outfits 里为每个角色分别写一套穿搭（发型+服装+配饰），"
+            "各角色之间须互不相同、不得共用一段，且描述里不得出现「男主：/女主：」标签或他人名字。"
+            % "\n  - ".join(_bad_outfit))
+    # ★ 场景图尺寸与成片尺寸彻底解耦（2026-12-12 用户定）：只认 1920×1080 / 1080×1920。
+    #   这里再归一一次，防止 RUN_OVERRIDES 或直接构造的 cfg 绕过 mv_config 的加载期归一。
+    LAND_W, LAND_H, _size_fixed = normalize_scene_size(cfg["defaults"])
+    if _size_fixed:
+        print("[config] ⚠ 项目配置的场景图尺寸非标准画幅，已按方向归一到 %dx%d"
+              "（场景图与成片尺寸无关）" % (LAND_W, LAND_H))
     MV_W = cfg["defaults"]["mv_width"]
     MV_H = cfg["defaults"]["mv_height"]
+    # ★ 字幕画布 = 实际出片尺寸（不是项目标称尺寸），见 _mv_out_size 注释
+    MV_OUT_W, MV_OUT_H = _mv_out_size(MV_W, MV_H)
 
     # 方向文案按实际尺寸自动判定（竖屏/横屏/正方），写死「横屏」会误导
     def _orient(w, h):
@@ -1413,7 +2353,7 @@ def main():
     print("[config] 歌曲《%s》使用人物：%s (ref=%s)" % (ACTIVE_SONG, "、".join(song_chars), REF))
 
     # ★ 歌曲.md 现在是「输入源」（创作思路/曲风/穿搭/歌词都从这里读），脚本只读不写。
-    lyrics_path_root = os.path.join(SONG_DIR, "歌曲.md")
+    lyrics_path_root = fi.path(SONG_DIR, "歌曲.md")
     print("[lyrics] 读取项目歌曲文件 ->", lyrics_path_root)
 
     LYRICS = spec["lyrics"]
@@ -1529,6 +2469,15 @@ def main():
     if lyrics_align._G.get("vocal_separation", True):
         step("1.4/6 人声分离 + 神经网络去噪（为歌词识别准备纯净人声）")
         ALIGN_AUDIO = _vocal_for_align(aud_rel, SONG_DIR) or music
+    # ★ 人声纯度门禁：识别必须跑在分离去噪后的纯人声上。
+    #   回退原混音时 whisper 会被伴奏带出一堆台标幻觉，整段真歌词被顶掉（2026-12-12 实测）。
+    _ALLOW_MIXED = ("--allow-mixed-audio" in sys.argv)
+    if (lyrics_align._G.get("vocal_separation", True) and ALIGN_AUDIO == music
+            and not _ALLOW_MIXED):
+        raise RuntimeError(
+            "[字幕门禁] 人声未分离：歌词识别将回退到原混音，准确率不可用。\n"
+            "  请先装/修 fxai-vocal-separate（人声分离 → 人声.wav），"
+            "确需用混音跑一遍加 --allow-mixed-audio（会在 _字幕核定.json 记明）。")
 
     # ★★★ 1.5/6 歌词先行对齐（Lyric-First）★★★
     # 音乐一出来就跑 whisper：出真实时间轴 → 与歌词强制对齐 → 判定每个分段「有没有人在唱、
@@ -1552,17 +2501,17 @@ def main():
                 _items = [dict(x, lyric=x.get("text", x.get("lyric", "")))
                           for x in lyric_items]
                 write_subtitles(_items, SONG_DIR, out_name="字幕",
-                                video_size=(MV_W, MV_H),
+                                video_size=(MV_OUT_W, MV_OUT_H),
                                 translations=TRANS, main_script=MAIN_SCRIPT)
     else:
         step("1.5/6 歌词精确对齐（whisper 时间轴 → 与歌词强制对齐）")
         # 已有转写就复用，不重跑 whisper（whisper 没变，重跑纯浪费时间）
         _trs0 = os.path.join(SONG_DIR, "_transcript.txt")
-        # ★ video_size 传 MV 真实分辨率：ASS 的 PlayResX/Y 必须等于视频尺寸，
-        # 否则竖屏（768x1280）会按横屏画布算坐标，字幕位置错乱。
+        # ★ video_size 传**实际出片尺寸**：ASS 的 PlayResX/Y 必须等于视频真实像素，
+        # 按项目标称值（如 768×432）写会被 libass 放大 1.78 倍烧成等效 68 号字。
         lyric_items = run_align(ALIGN_AUDIO, LYRICS, SONG_DIR, out_name="字幕",
                                 transcript=_trs0 if os.path.isfile(_trs0) else None,
-                                video_size=(MV_W, MV_H),
+                                video_size=(MV_OUT_W, MV_OUT_H),
                                 translations=TRANS, main_script=MAIN_SCRIPT)
         # ★ 人声判定用「whisper 原始时间刻度」做交集：
         # 不用歌词强制对齐结果（后者会把真唱段当幻觉丢掉，误判成无人声）。
@@ -1603,6 +2552,30 @@ def main():
                           ensure_ascii=False, indent=2)
             except Exception:
                 pass
+    # ★ 字幕核定门禁（场景设计之前）：三道核定 + 人声纯度 + 画布，FAIL 不许进分镜/生图。
+    #   调用点只打印报告时 FAIL 也照跑到底，问题要等成片才暴露。
+    _ALLOW_SUB_FAIL = ("--allow-sub-fail" in sys.argv)
+    try:
+        import subtitle_gate as _sg
+        _wv = None
+        for _f in ("_transcript_s1.md", "_transcript_s2.md", "_transcript_s3.md",
+                   "_transcript.md", "_transcript.txt"):
+            _p = os.path.join(SONG_DIR, _f)
+            if os.path.isfile(_p):
+                _wv = lyrics_align.parse_transcript(_p)
+                break
+        _srep = _sg.evaluate(lyric_items, LYRICS, duration=song_dur,
+                             transcript_words=_wv,
+                             audio_is_vocal=(ALIGN_AUDIO != music),
+                             ass_path=SUB_ASS)
+        _sg.dump(_srep, os.path.join(SONG_DIR, "_字幕核定.json"))
+        print(_srep["report"])
+        _sg.assert_pass(_srep, allow=_ALLOW_SUB_FAIL, where="MV 字幕（场景设计前）")
+    except RuntimeError:
+        raise
+    except Exception as _e:
+        print("[warn] 字幕核定执行异常（已跳过）：%s" % _e)
+
     _v = [s for s in seg_info if s.get("vocal")]
     print("[align] 字幕 %d 句｜分段 %d 段：演唱 %d 段 / 器乐 %d 段" % (
         len(lyric_items), len(seg_info), len(_v), len(seg_info) - len(_v)))
@@ -1616,7 +2589,7 @@ def main():
     # ★ 独立歌词交付档 歌词.md（用户要求：交付清单里单独存一份歌词，后缀 .md）
     #   文本来自歌曲.md 的「## 歌词」，附真实时间轴（来自本次对齐结果），便于交付/查阅。
     try:
-        _ly_md = os.path.join(SONG_DIR, "歌词.md")
+        _ly_md = fi.path(SONG_DIR, "歌词.md")
         _buf = ["# 《%s》歌词" % ACTIVE_SONG, "",
                 "- **时长**：%.2fs" % song_dur,
                 "- **说明**：时间轴见 `歌词时间轴.json`，字幕见 `字幕.srt` / `字幕.ass`。",
@@ -1637,12 +2610,34 @@ def main():
     # ★★ 分镜剧本（Lyric-First：第 i 条 ↔ 第 i 个音频分段，一一对应）★★
     # 剧本条数 = 分段数 seg；场景图仍只有 n_total 张，按「引用场景图」循环复用。
     # ★ 创作类文本一律 .md：分镜剧本.md 为唯一创作档，脚本回读解析。
-    STORYBOARD_PATH = os.path.join(SONG_DIR, "分镜剧本.md")
+    STORYBOARD_PATH = fi.path(SONG_DIR, "分镜剧本.md")
     old_plan = load_storyboard(STORYBOARD_PATH)
-    if old_plan and len(old_plan) == seg and PHASE != "music":
+    # ★ 续接编排必须是活的（2026-12-12）：剧本条数=分段数时整份复用会把新编排短路，
+    #   编排代码成了没人调用的孤岛。故先比一次「实际跨度」：期望 span≥2 而剧本仍是逐段轮换
+    #   （run=1）→ 按续接重排，创作按「图跟图、段跟段」原样搬运，一条不丢。
+    _span_want = _effective_span(spec, seg, n_total)
+    _span_have = relay_span_of(old_plan) if old_plan else 1
+    if (old_plan and len(old_plan) == seg and PHASE != "music"
+            and not (_span_want > 1 and _span_have < 2)):
         scenes_plan = old_plan
-        print("[storyboard] 使用已创作的逐段分镜剧本（%d 条 = 分段数）：%s" % (
-            len(scenes_plan), STORYBOARD_PATH))
+        print("[storyboard] 使用已创作的逐段分镜剧本（%d 条 = 分段数，同图连续 %d 段）：%s" % (
+            len(scenes_plan), _span_have, STORYBOARD_PATH))
+    elif old_plan and len(old_plan) == seg and PHASE != "music":
+        _base = build_storyboard(spec, n_total, seg_info, duration=song_dur, n_chars=len(char_defs))
+        scenes_plan = rearrange_storyboard(old_plan, n_total, seg_info, _span_want,
+                                           n_chars=len(char_defs), base=_base)
+        _bak = os.path.join(SONG_DIR, "分镜剧本_逐段轮换_备份.md")
+        try:
+            shutil.copy2(STORYBOARD_PATH, _bak)
+        except Exception:
+            pass
+        with open(STORYBOARD_PATH, "w", encoding="utf-8") as f:
+            f.write(render_storyboard_md(scenes_plan, ACTIVE_SONG, song_dur, seg, SEG_SEC,
+                                         seg_secs=seg_secs, n_scenes=n_total,
+                                         n_chars=len(char_defs)))
+        print("[storyboard] 剧本原为逐段轮换（run=1）→ 按续接重排为「同图连续 %d 段」，"
+              "原档备份 %s；img/sdesc 按图搬运，act/cam 按段保留，head 全部重算"
+              % (_span_want, os.path.basename(_bak)))
     else:
         # 旧剧本若按「场景数」创作（N 条），其 img/cam/camf/act 直接继承为场景表，创作一点不丢
         overrides = None
@@ -1658,7 +2653,7 @@ def main():
         elif old_plan:
             print("[warn] 分镜剧本 %d 条 ≠ 分段数 %d → 按分段重建" % (len(old_plan), seg))
         scenes_plan = build_storyboard(spec, n_total, seg_info, duration=song_dur,
-                                       scene_overrides=overrides)
+                                       scene_overrides=overrides, n_chars=len(char_defs))
         with open(STORYBOARD_PATH, "w", encoding="utf-8") as f:
             f.write(render_storyboard_md(scenes_plan, ACTIVE_SONG, song_dur, seg, SEG_SEC,
                                          seg_secs=seg_secs, n_scenes=n_total,
@@ -1673,11 +2668,14 @@ def main():
             return
     SCENES = scenes_plan
 
-    MV_ONLY = ("--mv-only" in sys.argv) or (MV_SEGMENT is not None)  # 只重渲 MV：复用已生成好的图，跳过生图；--mv-segment 隐含 MV_ONLY
+    # 复用已生成图：--mv-only / --mv-segment 全复用；任务链分段里 scene_image 复用人物图、render 全复用。
+    _REUSE_CHAR = ("--mv-only" in sys.argv) or (MV_SEGMENT is not None) or STAGE in ("scene_image", "render")
+    _REUSE_SCENE = ("--mv-only" in sys.argv) or (MV_SEGMENT is not None) or STAGE == "render"
+    MV_ONLY = ("--mv-only" in sys.argv) or (MV_SEGMENT is not None) or STAGE == "render"
 
     # 2) 四视图纯人物 → 图片/人物1.png
-    if MV_ONLY:
-        step("2/6 复用已有人物图（--mv-only，不重新生图）")
+    if _REUSE_CHAR:
+        step("2/6 复用已有人物图（不重新生图；人物图质检是独立节点，图已就位）")
         char_rels, _srels, _ = resolve_existing_assets(SONG_DIR, n_total)
         scene_rels = list(_srels)
         scene_descs = [sc["sdesc"] for sc in SCENES[:n_total]]
@@ -1710,56 +2708,100 @@ def main():
             _char, _rel = gen_char_view(_desc, ref=_ref, views=4,
                                         tag="%s_%d" % (T["char"], _idx),
                                         subdir="song_charview", num=_idx - 1)
-            archive(_char, IMG_DIR, "人物%d.png" % _idx)  # ★ 归档：四视图 -> 图片/人物N.png（给人看的角色设定）
-            # ★ 关键（2026-12-07 固化）：Ref2VA 的人物参考图必须是【单张正面全身照】。
-            #   四视图里有 4 个同一个人 → H3 会在画面里复制出两个人；且首格半身像与后三格
-            #   全身的配饰信息矛盾（帽子一会儿有、一会儿没）→ 同一支片子里配饰漂移。
-            #   所以四视图只做归档，真正喂 multiref 的是从第 2 格裁出来的单张。
-            _single, _ok = split_fourview_front(_char, os.path.join(IMG_DIR, "人物%d_单.png" % _idx))
-            if not _ok:
-                print("[warn] 人物%d 四视图裁单张失败，退回四视图当参考图——可能出现人物复制" % _idx, flush=True)
-                char_rels.append(_rel)
-            else:
-                _up = _upload_image(_single, subdir="song_charview", filename="%03d.png" % (_idx - 1),
-                                    overwrite=True)
-                char_rels.append("song_charview/" + _up)
-                print("[char] 人物%d 参考图 = 单张正面全身（%s）" % (_idx, _up), flush=True)
+            archive(_char, IMG_DIR, "人物%d.png" % _idx)  # ★ 归档：四视图 -> 图片/人物N.png
+            # 参考图 = 四视图原图（`char_rel` 即 Ref2VA 的 <Subject 1>）；不做任何裁剪/覆盖。
+            char_rels.append(_rel)
+            print("[char] 人物%d 参考图 = 四视图原图（%s）" % (_idx, _rel), flush=True)
         results["char_rels"] = char_rels
         char_rel = char_rels[0] if char_rels else None  # 兼容旧字段：lead 人物图
         results["char_rel"] = char_rel
 
+    if STAGE == "char_image":
+        print("\n[STOP] --stage char_image：人物图已落盘（图片/人物N.png），本节点职责完成退出；"
+              "下一步 scene_image。", flush=True)
+        return
+
     # 3) 纯场景图（数量按时长标准算，循环到 n_total）→ 图片/场景1.png … 场景N.png
+    # ★★★ 3/6 前置：道具规划必须先于生图（2026-12-12）——
+    #   ① 贯穿多场景的道具要单独出参考图；② 只本场景用的道具要拼进该场景 img 一起画，
+    #   规划放在生图之后就永远拼不进去，故提前到这里。
+    PROPS = plan_props(SCENES, spec, SONG_DIR)
+    spec = dict(spec)
+    spec["prop"] = PROPS
+    _PROPS_REF = [p for p in PROPS if p.get("mode") == "ref"]
+    _embed_by_scene = {}
+    for p in PROPS:
+        if p.get("mode") == "embed" and p.get("scene_ref"):
+            _embed_by_scene.setdefault(int(p["scene_ref"]), []).append(p["desc"])
+    # ★ 场景清单必须在生图前落盘（2026-12-12）：清单是 img 提示词的依据，放到生图之后，
+    #   清单约束不到出图、只能事后追认，因果是倒的。
+    _n_inv = build_scene_inventory(SCENES, SONG_DIR, _embed_by_scene)
+    print("[场景清单] %d 张场景图的元素/方位/可交互意象已登记（生图前）→ 场景清单.md" % _n_inv)
+    # ★ 生图前先做「场景设计期验收」（2026-12-12 固化）：比例/视角冲突/落脚面/时段跳变，
+    #   不过直接拦——否则错图进了 MV 阶段才发现人物悬空、透视打架，返工成本高一个量级。
+    _df, _dw, _ = scene_audit.run(SONG_DIR, design=True, generated=False)
+    if _df:
+        raise RuntimeError("场景设计期验收不通过（%d 项，详见 场景验收表.md）：\n  - %s\n"
+                           "请先修 场景素材.md 的 img/act 或 制作.json 的 size（场景图必须 %dx%d）"
+                           % (len(_df), "\n  - ".join(_df[:8]), LAND_W, LAND_H))
     step("3/6 %s纯场景图 %dx%d (%d 张)" % (LAND_ORIENT, LAND_W, LAND_H, n_total))
-    if MV_ONLY:
-        print('       --mv-only：复用已有 %d 张场景图，跳过生图' % len(scene_rels))
+    if _REUSE_SCENE:
+        print('       复用已有 %d 张场景图，跳过生图（场景图质检是独立节点，图已就位）' % len(scene_rels))
     else:
         scene_rels, scene_descs, scene_prompts = [], [], []
         # 防呆：场景图提示词里写死的构图方向（横屏宽幅/竖屏构图）必须与本次生图尺寸一致，
         # 否则会出现「竖屏尺寸 + 横屏构图描述」的自相矛盾，画面会被裁切变形。
         _wrong = ("横屏" if LAND_ORIENT == "竖屏" else "竖屏")
-        # ★ 只生成前 n_total 张（其余分镜循环引用这些图），一张图服务多条分镜
-        for i, sc in enumerate(SCENES[:n_total], 1):
+        # ★ 场景续接编排后，同一张图贯穿多段、img 真值只在「首次引用段」上。
+        #   生图按「每张场景图首次出现的分镜」取 img，保证 n_total 张各不相同、不重复生成。
+        _first_seg = {}
+        for _i, _sc in enumerate(SCENES, 1):
+            _r = int(_sc.get("scene_ref", 1)) - 1  # 场景图索引（0起）
+            if _r not in _first_seg and not str(_sc.get("img", "")).startswith("复用场景"):
+                _first_seg[_r] = _sc
+        # ★ 复用前判尺寸（2026-12-12）：旧图不是标准画幅就强制重出、同名覆盖。
+        #   `--regen-images` 则是整批无条件重出——「覆盖」有明确入口，不靠人手删文件。
+        _regen_all = ("--regen-images" in sys.argv)
+        _stale = stale_scene_images(IMG_DIR, n_total, LAND_W, LAND_H)
+        if _regen_all:
+            print("       --regen-images：%d 张场景图整批重出，同名覆盖旧图" % n_total)
+        elif _stale:
+            print("       %d 张旧图不是标准画幅 %dx%d → 强制重出并同名覆盖：%s"
+                  % (len(_stale), LAND_W, LAND_H,
+                     "，".join("场景%s(%s)" % (k, v) for k, v in sorted(_stale.items())[:6])))
+        for i in range(1, n_total + 1):
+            sc = _first_seg.get(i - 1)
+            if sc is None:  # 兜底：该图没被任何段首引用（异常），取场景表对应段
+                sc = next((s for s in SCENES if int(s.get("scene_ref", 1)) - 1 == i - 1), SCENES[min(i - 1, len(SCENES) - 1)])
             if _wrong in sc.get("img", ""):
                 print("[warn] 场景%d 提示词含「%s」但与本次%s尺寸 %dx%d 不符，请改提示词" % (
                     i, _wrong, LAND_ORIENT, LAND_W, LAND_H), flush=True)
+            # ★ embed 道具（只本场景用）拼进本场景提示词，随场景图一起画——不作为额外参考图。
+            _img_p = sc["img"]
+            _emb = _embed_by_scene.get(i, [])
+            if _emb:
+                _img_p = _img_p.rstrip("。. ") + "。画面中还有：" + "；".join(_emb) + "。"
+                print("       场景%d 内嵌道具：%s" % (i, "、".join(_emb)))
             # num=i-1：第 i 张场景图固定写死为 <序号>.png，重跑同名覆盖，目录里永远只有 n_total 张
-            src, rel = gen_scene_image(sc["img"], role=None, w=LAND_W, h=LAND_H,
+            _force = bool(_regen_all or (i in _stale))
+            src, rel = gen_scene_image(_img_p, role=None, w=LAND_W, h=LAND_H,
                                        tag=T["scene"] % i,
-                                       subdir="song_ref_scene", num=i - 1)
+                                       subdir="song_ref_scene", num=i - 1,
+                                       force=_force)
             archive(src, IMG_DIR, "场景%s.png" % cn(i))  # ★ 归档：场景图 -> 图片/场景N.png
             scene_rels.append(rel)
             scene_descs.append(sc["sdesc"])
-            scene_prompts.append((i, sc.get("name", ""), sc["img"], sc.get("sdesc", "")))
+            scene_prompts.append((i, sc.get("name", ""), _img_p, sc.get("sdesc", "")))
         results["scene_rels"] = scene_rels
 
         # ★ 场景提示词落盘
-        # 记录每张场景图「实际送入 ComfyUI」的提示词（= sc["img"]），multiref 下为「空镜·无人物」；
+        # 记录每张场景图「实际送入 ComfyUI」的提示词（= sc["img"]），multiref 下为「无主角场景·群演可入」；
         # 有歌词的演唱段已含「画面环境呼应此段歌词意境」，器乐/无词段为「主题自由发挥」。
-        _sp_path = os.path.join(SONG_DIR, "场景提示词.md")
+        _sp_path = fi.path(SONG_DIR, "场景提示词.md")
         with open(_sp_path, "w", encoding="utf-8") as f:
             f.write("# 场景提示词 · %s\n\n" % ACTIVE_SONG)
             f.write("> 每张场景图生图时**实际送入 ComfyUI** 的提示词（共 %d 张，与 `图片/场景1~%d.png` 一一对应）。\n" % (len(scene_prompts), len(scene_prompts)))
-            f.write("> multiref 模式：场景图为「空镜·不含人物」，人物由参考图在 MV 阶段注入；\n")
+            f.write("> multiref 模式：场景图为「无主角场景图」，主角由参考图在 MV 阶段注入；群演 / NPC / 其他角色 / 路人 / 生活气息元素按剧情需要允许。\n")
             f.write("> 有歌词的演唱段已追加「画面环境呼应此段歌词意境」，器乐/无词段按主题自由发挥。\n\n")
             for _i, (_n, _name, _img, _sdesc) in enumerate(scene_prompts, 1):
                 _tag = "（歌词呼应）" if "画面环境呼应" in _img else "（主题自由）"
@@ -1769,15 +2811,65 @@ def main():
                 f.write("**生图提示词：**\n\n> %s\n\n" % _img)
         print("[场景提示词] 已落盘：%s（%d 张）" % (_sp_path, len(scene_prompts)))
 
-    # ★ 道具参考图（如某首歌用到的某件道具）：取/生成并写回 _assets.json，供 multiref 作为额外参考图。
-    PROPS = spec.get("prop") or []
-    _prop_pairs = resolve_prop_rels(SONG_DIR, PROPS)
+    # ★ 生图后场景验收（2026-12-12 固化）：尺寸比例、规格齐全、相邻场景衔接耦合。
+    #   客观项不过直接拦（图尺寸错=人物与地面错位，无落脚面=必悬浮）；
+    #   "未看图核对"只警告——程序看不了图，核对结论写在规格 image_audit，渲染前用严格模式复核。
+    _gf, _gw, _gspecs = scene_audit.run(SONG_DIR, design=False, generated=True)
+    if _gf:
+        raise RuntimeError("场景生成后验收不通过（%d 项，详见 场景验收表.md）：\n  - %s"
+                           % (len(_gf), "\n  - ".join(_gf[:8])))
+    _unverified = [s for s in _gspecs
+                   if not ((s.get("image_audit") or {}).get("verified_at"))]
+    if _unverified:
+        print("[场景验收] ⚠ %d 张场景图尚未视觉核对（image_audit 未填）——"
+              "渲染前必须逐张看图补 true/false，清单见 场景验收表.md" % len(_unverified))
+
+    # ★ 道具参考图：只对「贯穿多场景」的道具（mode=ref）单独生成纯白静物图，写回 _assets.json，
+    #   供 multiref 作为额外参考图按段传入。embed 的道具已随场景图画进场景图，此处不出图。
+    _prop_pairs = resolve_prop_rels(SONG_DIR, _PROPS_REF)
     prop_rels = [r for r, _ in _prop_pairs if r]
-    prop_descs = [d for r, d in _prop_pairs if r]
     results["prop_rels"] = prop_rels
     if prop_rels:
-        print("[assets] 道具参考图 %d 张：%s" % (len(prop_rels),
-                                                ", ".join(x.split("/")[-1] for x in prop_rels)))
+        print("[assets] 道具参考图 %d 张（贯穿多场景，单独生成）：%s" % (
+            len(prop_rels), ", ".join(x.split("/")[-1] for x in prop_rels)))
+    if any(p.get("mode") == "embed" for p in PROPS):
+        print("[assets] 另有 %d 件道具已内嵌进场景图（只单场景用，不单独出图）：%s"
+              % (len([p for p in PROPS if p.get("mode") == "embed"]),
+                 "、".join(p["name"] for p in PROPS if p.get("mode") == "embed")))
+
+    if STAGE == "scene_image":
+        print("\n[STOP] --stage scene_image：场景图 + 道具已落盘（图片/场景N.png），本节点职责完成退出；"
+              "下一步 scene_qc（scene_audit 验收）。", flush=True)
+        return
+
+    # ★★★ 3.5/6 设计前置（固化 acting + previz，提交提示词之前必做）★★★
+    #   表演设计卡(强度2-3/具象动作) + 镜号表(同场景衔接对/运镜动机) 落盘，
+    #   逐段表情注入 _PR.face_by_seg 供 build_segment_prompt 消费——资料落纸也落程序，程序真读。
+    # ★ 提交提示词前的最后一道关（2026-12-12）：看图三项未核对就拦。
+    #   生成后验收用非严格模式（程序看不了图，只警告），到这里必须严格——没看过成图不得进提示词。
+    _sf, _sw, _ = scene_audit.run(SONG_DIR, design=False, generated=True,
+                                  require_verified=True, sheet=False)
+    if _sf:
+        raise RuntimeError("提交提示词前复核不通过（%d 项）：\n  - %s\n"
+                           "看图补 assets/场景规格/<NNN>.json 的 image_audit 后重跑"
+                           % (len(_sf), "\n  - ".join(_sf[:8])))
+    _face_by_seg = build_design_preflight(SCENES, spec, SONG_DIR)
+    _PR = dict(_PR)  # 不写回制作.json，仅本次运行内存生效
+    _PR["face_by_seg"] = _face_by_seg
+    # ★ 承接句以剧本为准（2026-12-12）：程序按编排生成 `- head:`，这里覆盖手写 head_by_seg，
+    #   让「续接段接上镜末拍」与真实 scene_ref 序列同源；剧本缺 head 的段才回退手写。
+    _hb = dict((_PR.get("head_by_seg") or {}))
+    _hb_sb = 0
+    for _sc in SCENES:
+        _h = str(_sc.get("head") or "").strip()
+        if _h:
+            _hb[str(_sc.get("index") or 1)] = _h
+            _hb_sb += 1
+    if _hb:
+        _PR["head_by_seg"] = _hb
+    if _hb_sb:
+        print("[承接句] %d/%d 段用剧本生成的首帧句（%d 段回退手写）"
+              % (_hb_sb, len(SCENES), len(SCENES) - _hb_sb))
 
     # 4) 逐段一套 Ref2VA 六段式运镜提示词（★ 按该段有没有人声分流：演唱段 vs 器乐段）
     step("4/6 逐段构建 Ref2VA 运镜提示词（%d 段）" % len(SCENES))
@@ -1797,8 +2889,22 @@ def main():
 
     ref2va = []
     _seg_meta = []  # ★ 门禁用：段的 vocal / vocal_windows（校验 full_sing 一致性，规范 §3.7）
+    # ★ 道具按段精确传递（2026-12-12）：道具是独立生成的静物参考图，只在该段 act 真用到时
+    #   才放进该段参考图列表 + 该段提示词 Subject 定义，其余段不带——防模型看到本段用不到的道具。
+    _prop_rel_by_name = {}
+    for _pp, (_r, _d) in zip(_PROPS_REF, _prop_pairs):
+        if _r and _pp.get("name"):
+            _prop_rel_by_name[str(_pp.get("name"))] = _r
+    _prop_rels_by_seg = []
     for _i, sc in enumerate(SCENES):
         _nxt = SCENES[_i + 1] if (_i + 1) < len(SCENES) else None
+        _act_s = str(sc.get("act") or "")
+        # 只按「独立参考图」道具筛段：embed 道具已在场景图里，勿重复引用
+        _props_here = [p for p in _PROPS_REF if p.get("name") and str(p.get("name")) in _act_s]
+        _pdesc_here = [p.get("desc", "") for p in _props_here]
+        _prop_rels_by_seg.append([_prop_rel_by_name[str(p.get("name"))]
+                                  for p in _props_here
+                                  if str(p.get("name")) in _prop_rel_by_name])
         _seg = {
             "index": sc.get("index", _i + 1),
             "len": sc.get("len") or round(sc.get("end", 0) - sc.get("start", 0), 2),
@@ -1816,12 +2922,24 @@ def main():
         _seg_meta.append({"index": _seg["index"], "vocal": _seg["vocal"],
                           "vocal_windows": _seg["vocal_windows"],
                           "sing": _seg["sing"]})
+        # ★ face_by_seg（acting 表演卡）对所有段全局生效，独立于 RULE_SEGMENTS 的特殊表演规则；
+        #   其余 prompt_rules 仍只给命中段用，防特殊规则误伤普通段。
+        _seg_rules = (dict(_PR) if _hit else {})
+        _seg_rules["face_by_seg"] = _PR.get("face_by_seg") or {}
+        # ★ story_mode 全局生效（不受 RULE_SEGMENTS 限制）：所有段都走剧情表演路径
+        if _PR.get("story_mode"):
+            _seg_rules["story_mode"] = True
         ref2va.append(build_segment_prompt(char_descs_all, sc["sdesc"], sc["cam"], sc["camf"],
-                                           sc["act"], _seg, next_seg=_nseg, prop_descs=prop_descs,
+                                           sc["act"], _seg, next_seg=_nseg, prop_descs=_pdesc_here,
                                            inst_beats=INST_BEATS,
-                                           prompt_rules=_PR if _hit else None))
+                                           prompt_rules=_seg_rules))
     # ★ 提交前门禁：不过直接抛错，不进入 5/6。传配置与段元数据以校验规范 §3.4.1/§3.6/§3.7
     audit_ref2va_prompts(ref2va, prompt_rules=_PR, seg_meta=_seg_meta)
+    # ★ 续接连续性硬门禁（用户 2026-12-12：续接段动作链必须跨镜延续、衔接度严格查）
+    _cont = audit_mv_continuity(SCENES, spec, face_by_seg=_face_by_seg)
+    if _cont:
+        raise RuntimeError("续接连续性门禁未过（%d 处）：\n  - %s\n请修 分镜剧本.md 的承接句/动作链后重跑。"
+                           % (len(_cont), "\n  - ".join(_cont[:12])))
     with open(os.path.join(SONG_DIR, "运镜提示词.md"), "w", encoding="utf-8") as f:
         f.write("# 运镜提示词 · %s\n\n" % ACTIVE_SONG)
         f.write("> 每个音频分段一套 H3 Ref2VA 六段式提示词（行数 = 分段数，一一对应）。\n")
@@ -1848,8 +2966,30 @@ def main():
                         size=(MV_W, MV_H),
                         tag=T["mv"], timeout=21600,
                         start_index=MV_SEGMENT, end_index=MV_SEGMENT,
-                        prop_rel=prop_rels)
+                        prop_rel=prop_rels,
+                        # ★ 续接固化：逐段场景引用 = 分镜 scene_ref(1起→0起)，与编排同源；
+                        #   relay_run_limit = span+1 → 一张图最多贯穿 span 段、第 span+1 段强制断。
+                        scene_indices=[int(sc.get("scene_ref", 1)) - 1 for sc in SCENES],
+                        relay_run_limit=_effective_span(spec, len(SCENES), len(scene_rels)) + 1,
+                        prop_rels_by_seg=_prop_rels_by_seg)
     results["mv"] = mv
+
+    # ★★ 分辨率唯一口径（2026-12-12 用户定，程序写死）：
+    #   视频一旦落盘，立刻实测宽高，**用它覆盖下游一切**（文件名后缀 / 合并片名 /
+    #   字幕画布 / 报告 / 封面尺寸）。配置里的 mv_width/mv_height 只是方向提示，
+    #   模型按最大边长或固定档出片，只有 ffprobe 说得准。探测失败抛错停线，不回退。
+    MV_OUT_W, MV_OUT_H = _probe_out_size(mv, (MV_OUT_W, MV_OUT_H))
+    print("[mv] 实测出片分辨率：%dx%d（配置标称 %dx%d 仅作方向参考）"
+          % (MV_OUT_W, MV_OUT_H, MV_W, MV_H))
+    # ★★ 交付比例（2026-12-12 用户定）：**默认不动视频尺寸**，封面派生成片实测尺寸去贴。
+    #   只有平台硬卡比例时才显式 --deliver-ratio 16:9 / 9:16（保留底部裁切）。
+    _D_RATIO = _opts.get("--deliver-ratio")
+    if _D_RATIO in (None, True, ""):
+        _D_RATIO = None
+    _dw, _dh = _deliver_size(MV_OUT_W, MV_OUT_H, _D_RATIO)
+    if (_dw, _dh) != (MV_OUT_W, MV_OUT_H):
+        mv = _crop_to_deliver(mv, _dw, _dh)
+        MV_OUT_W, MV_OUT_H = _dw, _dh
 
     # 6) 烧字幕 → 根目录 成片_{W}x{H}.mp4
     # ★★ 字幕只识别一次：直接用 1.5 步生成的 字幕.ass 烧录，
@@ -1859,7 +2999,7 @@ def main():
     # ★ --mv-segment 模式：只重渲了单段，mv 是该段裸片（时间从 0 起），全曲字幕跳过不烧
     # （烧了时间错位）。直接存为 成片_段N_{W}x{H}.mp4，由用户按 SKILL #14 归位流程拼回整曲。
     if MV_SEGMENT is not None:
-        _res_tag = "%dx%d" % (MV_W, MV_H)
+        _res_tag = "%dx%d" % (MV_OUT_W, MV_OUT_H)
         _seg_name = "成片_段%d_%s" % (MV_SEGMENT, _res_tag)
         _seg_mp4 = os.path.join(SONG_DIR, "%s.mp4" % _seg_name)
         try:
@@ -1871,22 +3011,36 @@ def main():
         print("[mv-segment] 归位：用 ffmpeg 按分段边界替换 成片_%s.mp4 对应时段，再对整曲烧 字幕.ass" % _res_tag)
         results["mv_segment"] = _seg_mp4
         return
-    # ★ 保留原片（干净无字幕）为 合并_<W>x<H>.mp4：日后只重烧字幕时直接复用，无需重渲 MV。
-    # （清理中间件 _SONG_KEEP_PREFIX 已含「合并_」前缀，此文件会被保留；但前提是先生成它。）
-    _merge_path = os.path.join(SONG_DIR, "合并_%dx%d.mp4" % (MV_W, MV_H))
+    # ★ 保留干净原片为母版 母版_<W>x<H>.mp4：日后只重烧字幕时直接复用，无需重渲 MV。
+    # （清理中间件 _SONG_KEEP_PREFIX 已含「母版_」前缀，此文件会被保留；但前提是先生成它。）
+    _merge_path = os.path.join(SONG_DIR, "母版_%dx%d.mp4" % (MV_OUT_W, MV_OUT_H))
     try:
         shutil.copy2(mv, _merge_path)
-        print("[mv] 已保留原片（无字幕）：%s" % _merge_path)
+        print("[mv] 已保留干净原片（母版）：%s" % _merge_path)
     except Exception as _e:
         print("[warn] 保留原片失败（不影响成片）：%s" % _e)
 
     step("6/6 烧字幕（复用已生成的 字幕.ass）")
-    _res_tag = "%dx%d" % (MV_W, MV_H)
+    _res_tag = "%dx%d" % (MV_OUT_W, MV_OUT_H)
     _mv_name = "成片_%s" % _res_tag
     _out_mp4 = os.path.join(SONG_DIR, "%s.mp4" % _mv_name)
     if not os.path.isfile(SUB_ASS):
         raise RuntimeError("缺少字幕文件 %s：请先跑 --phase music（或加 --regen-subtitle）生成歌词对齐" % SUB_ASS)
-    burn_subtitle(SUB_ASS, mv, _out_mp4)
+    # ★ 复用旧字幕也要过画布门禁：表头分辨率与成片不符就按实测重写（PlayRes/字号/下边距）
+    reheader_ass_to_video(SUB_ASS, mv)
+    # ★ 烧录这一步自带 AI 显式角标（右下角品牌文案）+ 隐式 AIGC 元数据，与成片同一次编码落地
+    burn_subtitle(SUB_ASS, mv, _out_mp4, project=ACTIVE_SONG)
+    # ★ 烧完再验一次画布：成片真实分辨率必须等于 ASS PlayRes、字号必须等于固定档
+    try:
+        import subtitle_gate as _sg2
+        _crep = _sg2.evaluate(lyric_items, LYRICS, duration=song_dur,
+                              ass_path=SUB_ASS, video_path=_out_mp4)
+        _sg2.dump(_crep, os.path.join(SONG_DIR, "_字幕核定.json"))
+        _sg2.assert_pass(_crep, allow=("--allow-sub-fail" in sys.argv), where="烧录后画布")
+    except RuntimeError:
+        raise
+    except Exception as _e:
+        print("[warn] 烧录后画布核定异常（已跳过）：%s" % _e)
     print("[subtitle] 已烧录：%s（字幕来源 字幕.ass）" % _out_mp4)
     results["mv_sub"] = _out_mp4
     results["ass"] = SUB_ASS
@@ -1903,7 +3057,7 @@ def main():
         "actual_duration_sec": dur,
         "orientation": "%s (%s)" % (
             "portrait" if MV_H > MV_W else ("landscape" if MV_W > MV_H else "square"), MV_ORIENT),
-        "video_resolution": "%dx%d (多参考 925 节点)" % (MV_W, MV_H),
+        "video_resolution": "%dx%d (多参考 925 节点)" % (MV_OUT_W, MV_OUT_H),
         "image_resolution": "%dx%d (%s)" % (LAND_W, LAND_H, LAND_ORIENT),
         "mv_mode": "multiref (Ref2VA 全参考 + 原音频)",
         "characters": song_chars,
@@ -1924,7 +3078,14 @@ def main():
             "歌曲": "歌曲.md",
             "音乐": "音乐.wav",
             "人声": "人声.wav",
-            "成片": "成片_%dx%d.mp4" % (MV_W, MV_H),
+            # 只留两个视频成品：母版（干净原片）+ 成片（带封面+字幕，一步成型覆盖无封面中间片）。
+            "母版": "母版_%dx%d.mp4" % (MV_OUT_W, MV_OUT_H),
+            "成片": "成片_%dx%d.mp4" % (MV_OUT_W, MV_OUT_H),
+            # 封面固定两种（不同平台按需取用：横版/竖版/两者都要）：
+            #   横版封面 = 视频实测尺寸、上传封面与视频首帧同一张；命名带分辨率后缀。
+            #   竖版封面 = 3:5 平台发布专用（fxai-poster 的 vert_3x5 固定规格 720×1200）。
+            "封面": "封面_%dx%d.png" % (MV_OUT_W, MV_OUT_H),
+            "竖版封面": "封面_720x1200.png",
             "字幕": ["字幕.ass", "字幕.srt"],
             "图片": ["人物%d.png" % (i + 1) for i in range(len(char_defs))] + ["场景%s.png" % cn(i) for i in range(1, len(SCENES) + 1)],
             "运镜提示词": "运镜提示词.md",

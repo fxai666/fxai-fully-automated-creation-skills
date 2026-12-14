@@ -92,7 +92,7 @@ def db_path(libdir: str) -> str:
 def connect(libdir: str) -> sqlite3.Connection:
     p = db_path(libdir)
     os.makedirs(os.path.dirname(p), exist_ok=True)
-    # 冷启动判断放在一次 sqlite_master 查询里，避免每次检索都跑建表语句
+    # 冷启动判断放在一次 sqlite_master 查询里，防每次检索都跑建表语句
     conn = sqlite3.connect(p, timeout=15)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA synchronous=NORMAL")   # 每次连接都要设，否则默认 FULL 会 fsync
@@ -198,7 +198,7 @@ def build(libdir: str, lib: dict, refs: bool = True, refs_root: str = "", quiet=
 
 
 def fresh(libdir: str) -> bool:
-    """只看账本指纹，不读台账。用于避免每次检索都解析整份 JSON。"""
+    """只看账本指纹，不读台账。用于防每次检索都解析整份 JSON。"""
     p = db_path(libdir)
     if not os.path.exists(p):
         return False
@@ -225,7 +225,7 @@ def upsert_row(libdir: str, it: dict):
         conn.executemany("INSERT OR IGNORE INTO terms(term,code,w) VALUES(?,?,?)",
                          [(t, code, w) for t, w in row_terms(it).items()])
         meta_set(conn, "count", conn.execute("SELECT COUNT(*) c FROM assets").fetchone()["c"])
-        # 账本已变，指纹跟着走，避免下次 find 误判过期重建
+        # 账本已变，指纹跟着走，防下次 find 误判过期重建
         meta_set(conn, "fingerprint", fingerprint(libdir))
     conn.close()
 

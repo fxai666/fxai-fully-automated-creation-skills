@@ -36,7 +36,7 @@ import sys
 SPEC_VERSION = 1
 SPEC_DIRNAME = os.path.join("assets", "场景规格")
 
-# 方位：只认这三类（「偏中」并入左右，避免把「画面左侧偏中」和「画面左侧」判成冲突）
+# 方位：只认这三类（「偏中」并入左右，防把「画面左侧偏中」和「画面左侧」判成冲突）
 # 🔴 只认带「画面」前缀的绝对方位：`<Subject 1> 右侧的办公桌` 是**相对位置**，不是画面方位，
 #    拿它当锚点等于没写——模型照样不知道桌子在画面哪边。
 ZONE_LEFT = ("画面左侧偏中", "画面左侧", "画面左前方", "画面左后方")
@@ -47,7 +47,10 @@ ZONE_WORDS = ZONE_LEFT + ZONE_CENTER + ZONE_RIGHT
 DEPTHS = ("前景", "中景", "后景")
 CATEGORIES = ("家具", "陈设", "道具", "结构", "光源")
 
-# 家具/陈设名词表：用来在提示词里找「被提到的物件」。规范里禁止臆造的都在这里。
+# zone_covered 边缘擦边判据：非登记区重叠须达主区这个比例才算真横跨（106 大班台右侧 0.033/0.333=0.099 被拦；107 右侧 0.183/0.333=0.55 放行）
+DOMINANT_RATIO = 0.35
+
+# 家具/陈设名词表：用来在提示词里找「被提到的物件」。规范里不得臆造的都在这里。
 FURNITURE_NOUNS = (
     "大班台", "前台桌", "办公桌", "写字台", "餐桌", "圆桌", "方桌", "长桌", "桌子", "桌",
     "办公椅", "转椅", "餐椅", "椅子", "椅",
@@ -167,7 +170,7 @@ def make_element(name, zone, depth="中景", category="家具", aliases=None,
         # 🔴 归一化坐标（2026-12-05 用户定）：看图读出，原点左上角，x 右增 y 下增，取值 0~1。
         # 用途是「算」不是「写」——H3 不吃坐标，坐标只给分镜作者与门禁做客观判断：
         #   ① 自动反推 zone（bbox 中心 x 落在哪一侧），杜绝人工登记方位写反；
-        #   ② 算占地比例与是否出画（判断该镜能不能带全这件家具）；
+        #   ② 算占地比例与是否出画（判断该镜能否带全这件家具）；
         #   ③ 配合 occluded_by 判遮挡（透视场景里椅子下沿常被桌面挡掉，外接框≠真实轮廓）。
         "bbox": list(bbox) if bbox else None,
         "anchor": list(anchor) if anchor else None,
@@ -203,7 +206,7 @@ def zone_of_bbox(bbox, margin=0.08):
 
     🔴 用「横向区间与三分位重叠最多」判，不用中心点——横跨左中两区的大家具（大班台）
        中心点常落在 0.34 附近，用中心点会判成「正中」，与事实相反。
-    🔴 两区重叠差小于 margin 时判不出，返回空串：宁可不说，不要瞎判（台灯这类小物件常压线）。
+    🔴 两区重叠差小于 margin 时判不出，返回空串：宁可不说，勿瞎判（台灯这类小物件常压线）。
     """
     if not _valid_bbox(bbox):
         return ""
@@ -218,7 +221,7 @@ def zone_of_bbox(bbox, margin=0.08):
 
 
 def bbox_occupancy(bbox):
-    """包围盒占画面面积比例（0~1）。用来判断这件家具在画面里是不是够大、能不能带全。"""
+    """包围盒占画面面积比例（0~1）。用来判断这件家具在画面里是否够大、能否带全。"""
     if not _valid_bbox(bbox):
         return 0.0
     return round((float(bbox[2]) - float(bbox[0])) * (float(bbox[3]) - float(bbox[1])), 4)
@@ -232,21 +235,37 @@ def is_offframe(bbox, tol=0.02):
     return b[0] <= tol or b[1] <= tol or b[2] >= 1 - tol or b[3] >= 1 - tol
 
 
-def zone_covered(bbox, zone_word, min_overlap=0.02):
+def zone_covered(bbox, zone_word, min_overlap=0.02, registered_zone=None):
     """该方位区间是否与包围盒横向范围有重叠。
 
     🔴 为什么需要它：一件家具可以横跨两个三分位（107 的落地窗 bbox 从 0.18 到 0.90），
        此时提示词写「画面正中落地窗前」和写「画面右侧落地窗前」都不算错——人物就站在右侧那半边。
        只比对登记的单一 zone 会把这些合理写法判成「方位写反」，是误报。
+
+    🔴 2026-12-11 EP11 镜8/18 多桌子根因：大班台 106 bbox [0,0.7] 右缘只擦进「画面右侧」
+       0.033（主区左侧 0.333），老判据 >0.02 就放行，H3 据此另造一张桌。加 registered_zone：
+       写了登记区之外的方位时，该区重叠必须达到主区的 DOMINANT_RATIO 才算真横跨，边缘擦边一律拦。
     """
     if not _valid_bbox(bbox):
         return False
-    seg = {"L": (0.0, 1 / 3.0), "C": (1 / 3.0, 2 / 3.0), "R": (2 / 3.0, 1.0)}.get(_zone_class(zone_word))
+    seg_all = {"L": (0.0, 1 / 3.0), "C": (1 / 3.0, 2 / 3.0), "R": (2 / 3.0, 1.0)}
+    key = _zone_class(zone_word)
+    seg = seg_all.get(key)
     if not seg:
         return False
     a, b = seg
     x0, x1 = float(bbox[0]), float(bbox[2])
-    return (min(x1, b) - max(x0, a)) > min_overlap
+    over = min(x1, b) - max(x0, a)
+    if over <= min_overlap:
+        return False
+    if registered_zone:
+        rk = _zone_class(registered_zone)
+        if key != rk and rk in seg_all:
+            ra, rb = seg_all[rk]
+            main = min(x1, rb) - max(x0, ra)
+            if main > 0 and over < main * DOMINANT_RATIO:
+                return False
+    return True
 
 
 def anchor_point(element):
@@ -375,7 +394,7 @@ def audit_completeness(spec):
                 bad.append("物件「%s」缺 %s——详尽度不足，分镜可能写错这件东西的方位/用法" % (name, f))
         for f in _DETAIL_ELEMENT_PRESENT:
             if f not in e:
-                bad.append("物件「%s」缺 %s 字段（背景物件可留空数组，但不能不写）" % (name, f))
+                bad.append("物件「%s」缺 %s 字段（背景物件可留空数组，但必须写）" % (name, f))
     return bad
 
 
@@ -417,7 +436,7 @@ def _clause_of(text, pos):
     """返回 pos 所在小句的 (start, end)。
 
     方位只在同一小句内生效：`画面右侧沙发旁，大班台后` 里「画面右侧」属于沙发，
-    不能因为挨得近就算到大班台头上——跨小句取方位会把方位判断搞反。
+    不得因为挨得近就算到大班台头上——跨小句取方位会把方位判断搞反。
     """
     start = 0
     for m in _CLAUSE_SPLIT.finditer(text):
@@ -499,12 +518,121 @@ def audit_text(text, spec):
             continue
         # 🔴 坐标覆盖判据（2026-12-05）：物件横跨多个三分位时，写它覆盖的任一侧都算对。
         #    107 落地窗 bbox 0.18→0.90，写「画面右侧落地窗前」是合理的（人站右侧那半边）。
-        if any(_valid_bbox(el.get("bbox")) and zone_covered(el.get("bbox"), z) for z in h["zones"]):
+        if any(_valid_bbox(el.get("bbox")) and zone_covered(el.get("bbox"), z, registered_zone=el.get("zone")) for z in h["zones"]):
             continue
         out.append({"code": "misplaced", "element": el.get("name"), "zone": h["zones"][0],
                     "msg": "「%s」写成了「%s」，但规格里它在「%s」——方位写反了，"
                            "H3 会把家具挪到另一边" % (el.get("name"), h["zones"][0], el.get("zone"))})
     return out
+
+
+_ZONE_CLASS_SAMPLE = {"L": "画面左侧", "C": "画面正中", "R": "画面右侧"}
+
+
+def build_zone_whitelist(spec):
+    """场景清单 → 方位白名单：物件名 → 允许方位类集合 {L,C,R}。
+
+    判据：登记 zone 所在类必入；bbox 真横跨（非擦边，复用 zone_covered 的
+    registered_zone 判据）的类才入。清单外物件不在表内——即无白名单资格。
+    """
+    objects = {}
+    for e in (spec or {}).get("elements") or []:
+        zc = _zone_class(e.get("zone"))
+        allowed = {zc} if zc else set()
+        bbox = e.get("bbox")
+        if _valid_bbox(bbox):
+            for cls, word in _ZONE_CLASS_SAMPLE.items():
+                if cls != zc and zone_covered(bbox, word, registered_zone=e.get("zone")):
+                    allowed.add(cls)
+        for k in [e.get("name")] + list(e.get("aliases") or []):
+            if k:
+                objects.setdefault(k, set()).update(allowed)
+    return objects
+
+
+def _front_back_pair(refs):
+    """正向模板B（台前台后对话）：同家具一"前"一"后"站位，且至少一侧方位在白名单内。
+    桌子的位置由合法那一侧锚定，另一侧是"人在桌侧"的站位描述，不构成另造家具。
+    """
+    sides = {}
+    for noun, zc, side, in_wl in refs:
+        if side:
+            sides.setdefault(noun, {"front": [], "back": []})[side].append(in_wl)
+    for v in sides.values():
+        if v["front"] and v["back"] and (any(v["front"]) or any(v["back"])):
+            return True
+    return False
+
+
+def audit_zone_whitelist(text, spec):
+    """正向方位白名单准入——只放行清单白名单内的构图模板，越界即拦。
+
+    合法模板（白名单）：
+      A 单主体站位：家具方位须落在该物件登记白名单（登记 zone + 真横跨区）。
+      B 台前台后对话：同家具一前一后站位、且至少一侧方位在白名单内（桌位被合法侧锚定）。
+
+    堵的漏洞：旧 audit_text 按物件 any 汇总——「左侧大班台后」一处合法，就把同镜
+    「右侧大班台前」一起放过；H3 在缺合法锚点的镜里据此另造一张桌（EP11 镜8/11/18）。
+    本函数逐引用实例判、只认上面两种模板，孤立越界方位一律拦。
+    """
+    out = []
+    if not text or not spec:
+        return out
+    wl = build_zone_whitelist(spec)
+    refs = []
+    for m in _NOUN_RE.finditer(text):
+        noun = m.group(0)
+        allowed = wl.get(noun)
+        if not allowed:
+            continue
+        z = _nearest_zone(text, m.start(), m.end())
+        zc = _zone_class(z) if z else ""
+        tail = text[m.end():m.end() + 2]
+        side = "front" if tail.startswith("前") else ("back" if tail.startswith("后") else "")
+        refs.append((noun, zc, side, bool(zc and zc in allowed)))
+    if _front_back_pair(refs):
+        return out
+    seen = set()
+    for noun, zc, side, in_wl in refs:
+        if not zc or in_wl:
+            continue
+        key = (noun, zc)
+        if key in seen:
+            continue
+        seen.add(key)
+        allowed = wl[noun]
+        z = _ZONE_CLASS_SAMPLE.get(zc, zc)
+        out.append({"code": "zone_not_whitelisted", "element": noun, "zone": z,
+                    "msg": "「%s」写成了「%s」，但本场景清单给它的合法方位只有 %s，且本镜未构成"
+                           "「一侧台前+一侧台后」的对话构图——越界方位会让 H3 另造一件。"
+                           % (noun, z, "/".join(_ZONE_CLASS_SAMPLE[c] for c in sorted(allowed)))})
+    return out
+
+
+def scene_whitelist_brief(spec):
+    """人读白名单卡：写任何镜头前先看这张卡，只能用卡里的物件+方位设计主体/动作。
+
+    把场景清单从「事后校验」变成「事前输入」——程序写镜前强制 load 清单并播报本卡。
+    """
+    if not spec:
+        return "（无场景清单）"
+    wl = build_zone_whitelist(spec)
+    lines = ["场景%s %s · 写作白名单卡" % (spec.get("server_index"), spec.get("title") or "")]
+    state = {e.get("name"): e.get("state") for e in (spec.get("elements") or []) if e.get("name")}
+    shown = set()
+    for e in (spec.get("elements") or []):
+        name = e.get("name")
+        if not name or name in shown:
+            continue
+        shown.add(name)
+        allowed = wl.get(name, set())
+        zones = "/".join(_ZONE_CLASS_SAMPLE[c] for c in sorted(allowed)) or "（未登记方位）"
+        st = state.get(name) or ""
+        lines.append("  · %s → 合法方位 %s%s" % (name, zones, ("｜状态 " + st) if st else ""))
+    empty = spec.get("empty_zones") or spec.get("empty_area") or []
+    if empty:
+        lines.append("  · 空区（勿摆物件）：%s" % ("/".join(str(x) for x in empty)))
+    return "\n".join(lines)
 
 
 SECTION_NAMES = ("主体定义", "摘要", "延续分析", "详细描述", "整体音效", "非叙事音乐")
@@ -539,12 +667,93 @@ def audit_shot(shot, spec):
     out = []
     for name in ("摘要", "详细描述"):
         body = secs.get(name) or (shot.get("summary") if name == "摘要" else "")
-        for o in audit_text(body, spec):
+        # 物件存在性 / 无锚点走 audit_text；方位合法性走白名单准入（逐实例、不汇总放行）。
+        base = [o for o in audit_text(body, spec) if o["code"] != "misplaced"]
+        wl_bad = audit_zone_whitelist(body, spec)
+        for o in base + wl_bad:
             o = dict(o)
             o["section"] = name
             o["msg"] = "「%s」段：%s" % (name, o["msg"])
             out.append(o)
+    body_all = " ".join((secs.get(n) or "") for n in ("摘要", "详细描述"))
+    if re.search(r"走进|走过来|走进来|走出|走出去", body_all):
+        ing = spec.get("ingress") or []
+        if not ing:
+            out.append({"code": "no_ingress", "section": "详细描述",
+                        "msg": "「详细描述」段：本镜写了人物进出场，场景规格 %s 没有 ingress 出入口清单——先看场景图登记通道名、从哪一缘进、通到哪块地面，再写进场句"
+                               % (spec.get("server_index") or spec.get("scene_id") or "?")})
+        else:
+            sides = set()
+            for m in re.finditer(r"从画面(左侧|右侧|左缘|右缘)", body_all):
+                sides.add("左" if "左" in m.group(1) else "右")
+            ok_sides = set()
+            for it in ing:
+                ef = it.get("enter_from") or ""
+                if "左" in ef:
+                    ok_sides.add("左")
+                if "右" in ef:
+                    ok_sides.add("右")
+            for sd in sorted(sides - ok_sides):
+                out.append({"code": "ingress_side", "section": "详细描述",
+                            "msg": "「详细描述」段：写了从画面%s侧进场，场景规格 ingress 里没有登记%s侧通道——照 ingress 登记的通道写，该侧被家具挡住或无纵深就换另一侧"
+                                   % (sd, sd)})
     return out
+
+
+def gate_design_from_specs(shots, series_root, verbose=True):
+    """🔴 写镜/提交前的强制前置门禁：任何镜头必须先读该场景登记清单，再按清单编排。
+
+    用户规规矩（2026-12-11）：写任何设计、任何场景之前，必须先读取场景的信息清单，
+    再严格按清单里登记的物件/方位/状态编排镜头——程序写死，不靠人记得读。
+
+    程序做的三件硬事：
+      1. 逐镜按 `shot['scene']` 强制 load 规格（读清单这个动作由程序执行，无法跳过）；
+      2. 规格不存在 / `verified_at` 为空（没对着成图核对过）→ 硬拦，不许设计这一镜；
+      3. 把清单元素+方位作为唯一合法集，逐镜跑 audit_shot（臆造/错方位/擦边/无锚点全拦）。
+
+    返回 `problems` 列表，空=合规。每镜的 `scene_spec` / `scene_elements` 回填到 shot，
+    供后续门禁与作者对照——「本镜只能写清单里这些物件」。
+    """
+    problems = []
+    for sh in (shots or []):
+        no = sh.get("no", "?")
+        ref = sh.get("scene")
+        idx = index_of_ref(ref)
+        spec = load_spec(series_root, idx) if idx else None
+        sh["scene_spec"] = spec
+        sh["scene_elements"] = furniture_names(spec) if spec else []
+        sh["scene_whitelist"] = build_zone_whitelist(spec) if spec else {}
+        if not spec:
+            problems.append("镜%s 场景 %s 没有登记清单（%s）——先做规格再设计镜头"
+                            % (no, ref, spec_path(series_root, idx) if idx else "无法解析场景号"))
+            continue
+        if not (spec.get("provenance") or {}).get("verified_at"):
+            problems.append("镜%s 场景 %s 清单 verified_at 为空——没对着成图核对过的清单不算数"
+                            % (no, ref))
+            continue
+        for o in audit_shot(sh, spec):
+            problems.append("镜%s %s" % (no, o["msg"]))
+        idx_used = idx
+        if idx_used:
+            for o in side_check(spec):
+                problems.append("场景%03d 清单坐标自洽：%s" % (idx_used, o["msg"]))
+    if verbose:
+        specs_seen = {}
+        for s in (shots or []):
+            key = index_of_ref(s.get("scene"))
+            if key and key not in specs_seen and s.get("scene_spec"):
+                specs_seen[key] = s["scene_spec"]
+        print("[场景清单·先读后写] 本集写作白名单卡（只准用卡内物件+方位）：")
+        for key in sorted(specs_seen):
+            print(scene_whitelist_brief(specs_seen[key]))
+        if problems:
+            print("[场景清单·先读后写] 不通过 %d 项：" % len(problems))
+            for p in problems[:40]:
+                print("  -", p)
+        else:
+            print("[场景清单·先读后写] 全绿：%d 镜逐镜读取清单并按白名单编排（场景 %s）"
+                  % (len(shots or []), ",".join("%03d" % i for i in sorted(specs_seen))))
+    return problems
 
 
 def furniture_names(spec):

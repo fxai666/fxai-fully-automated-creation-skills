@@ -881,3 +881,14 @@ def render_matrix(style, out_dir, name, bg=None, keys=None, **kw):
         w, h = int(sizes[k]["w"]), int(sizes[k]["h"])
         out[k] = render(style, out_dir, "%s_%dx%d" % (name, w, h), bg=bg, w=w, h=h, **kw)
     return out
+
+
+if __name__ == "__main__":
+    import argparse
+    _ap = argparse.ArgumentParser(description="封面样式库：列出 9 种模板")
+    _ap.add_argument("--list-styles", action="store_true", help="按常用/按主题两档打印全部样式")
+    _args = _ap.parse_args()
+    if _args.list_styles:
+        print_styles()
+    else:
+        _ap.print_help()

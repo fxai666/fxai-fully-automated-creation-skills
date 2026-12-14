@@ -21,7 +21,7 @@ agent_created: true
 ## 前置与关键约束（必读）
 1. **ffmpeg 带 libass（`subtitles` 滤镜）**：用 gyan full build（含 subtitles/drawtext），凤希AI伴侣自带即带；conda 自带 ffmpeg 未编 libass 时中文成**豆腐块（tofu）**。路径读 `~/.workbuddy/fxai_global.json` 的 `software_install_dir`（默认目录名 `<盘>:\fxai`），按 `<软件安装目录>/ffmpeg/ffmpeg.exe` 定位，缺则回退 PATH。自查：`ffmpeg -hide_banner -filters 2>/dev/null | grep -iE "subtitles|libass"`。
 2. **`subtitles` 滤镜写显式 `filename=` + 相对路径**：`.ass` 与输出同目录、`cwd` 切到该目录执行，避开 Windows 盘符 `C\:/` 转义。**ASS 用 UTF-8 无 BOM**（`open(path,"w",encoding="utf-8")`）。
-3. **字幕样式 = MV 默认款（薄荷青），唯一真相源 `fxai-common/subtitle_style.py` 的 `ass_header()`**：MV、SRT 转换、短剧、slide-video 全部 import 复用，字号取离散档横 38 / 竖屏短边 <960→32、≥960→48，任一处改公共模块全链路同步。默认：`Microsoft YaHei` **加粗**、主字色 `&H00F5FBE8`、描边 `&H003A3F0E`、宽 2.5、投影 1.2、字距 0.8、下边距 ∝ 高度。`STYLE_PRESETS` 六款 A~F（白/奶油暖黄/薄荷青/香槟金/樱粉/冰蓝），`DEFAULT_STYLE="mint"`。**PlayResX/Y 必须等于视频真实分辨率**（ffprobe 自动读）。🔴 **字号离散档：横屏 38 / 竖屏短边 <960→32、≥960→48，不按比例**——代码统一走 `fxai-common/subtitle_style.py`，任何连续缩放或外部覆盖的写法都已删除。事件行 Text 用纯文本（`\fad` 等内联标签会当字面烧）。
+3. **字幕样式 = MV 默认款（薄荷青），唯一真相源 `fxai-common/subtitle_style.py` 的 `ass_header()`**：MV、SRT 转换、短剧、slide-video 全部 import 复用，字号取离散档横屏按画面宽区间 ≤1400→32 / >1400→36、竖屏按画面宽区间 ≤960→32 / >960→40，任一处改公共模块全链路同步。默认：`Microsoft YaHei` **加粗**、主字色 `&H00F5FBE8`、描边 `&H003A3F0E`、宽 2.5、投影 1.2、字距 0.8、下边距 ∝ 高度。`STYLE_PRESETS` 六款 A~F（白/奶油暖黄/薄荷青/香槟金/樱粉/冰蓝），`DEFAULT_STYLE="mint"`。**PlayResX/Y 必须等于视频真实分辨率**（ffprobe 自动读）。🔴 **字号离散档：横屏按画面宽区间 ≤1400→32 / >1400→36、竖屏按画面宽区间 ≤960→32 / >960→40，不按比例**——代码统一走 `fxai-common/subtitle_style.py`，任何连续缩放或外部覆盖的写法都已删除。事件行 Text 用纯文本（`\fad` 等内联标签会当字面烧）。
 4. **逐字卡拉OK需字级对齐**：whisper 只给**句级**时间戳，逐字变色要 whisperx / whisper-timestamped。无字级对齐时二选一：平均 `\k` 卡拉OK 或降级**普通字幕**（整句显示不变色，默认选它）。`\k` 单位是**厘秒**（1/100s），每字 `per=round((end-start)*100/n)`。
 
 ## 流水线
@@ -37,11 +37,14 @@ agent_created: true
 | 画面 | 字号 | 一行可容 | 上限 |
 |---|---|---|---|
 | 竖屏 768×1280 | 32 | 约 20 字 | **4.0 秒 / 16 字** |
-| 横屏 1280×768 | 38 | 约 28 字 | **6.0 秒 / 24 字** |
+| 竖屏 1080×1920 | 40 | 约 31 字 | **4.0 秒 / 16 字** |
+| 横屏 1280×768 | 32 | 约 34 字 | **6.0 秒 / 24 字** |
 
 按真实分辨率**自动选档**（`sub_limits()`），覆盖用 `--sub-max-sec` / `--sub-max-chars`。长句**优先按标点断**（。！？；，、：…—），其次按字数硬断；时间按字数比例分配。**画面上不显示标点**（标点只参与断句）。
 
-🔴 **档位固定，不按比例、不随手调**：横屏 38 / 竖屏短边 <960→32、≥960→48 就是终值；1080×1920 走 48 档，不是「字看着小」就临时改数。
+🔴 **档位固定，不按比例、不随手调**：横屏按画面宽区间 ≤1400→32 / >1400→36、竖屏按画面宽区间 ≤960→32 / >960→40 就是终值；1080×1920 是 40，不是「字看着小」就临时改数。
+
+🔴 **查字号一律用工具，不手算**：`python ~/.workbuddy/skills/fxai-common/font_size.py 1280x768`（或 `--table` 看全部区间档、`--scan` 批量、`--range 1000-1400` 查区间、`--video x.mp4` 直接按成片实测）。输出含档位、字号、汉字字面高、下边距、单行容量；档位数值只读 `subtitle_style.py`。
 
 🔴 **字号只走 ASS，不用 SRT + `force_style` 的 `FontSize=`**：SRT 没有 PlayRes，libass 按 288 基准
 把字号放大 ×(视频高/288)——竖屏 1280 就是 ×4.44，`FontSize=28` 实际烧成 124px em（汉字 91px），
@@ -56,7 +59,7 @@ python "<技能>/scripts/srt2ass.py" in.srt out.ass --size 768x1280
 
 🔴 **SRT 转换与 MV / 短剧同标准**：`srt2ass.py` 的字号、表头、PlayRes 全部来自
 `fxai-common/subtitle_style.py`，没有 `--fontsize` 之类覆盖入口；`--style` 只换配色预设
-（默认薄荷青 `mint`，短剧白字传 `white`），字号取离散档横 38 / 竖屏短边 <960→32、≥960→48。
+（默认薄荷青 `mint`，短剧白字传 `white`），字号取离散档横屏按画面宽区间 ≤1400→32 / >1400→36、竖屏按画面宽区间 ≤960→32 / >960→40。
 
 ### ★ 文字来源：文案是唯一真相源，whisper 给时间
 
@@ -69,6 +72,12 @@ python "<技能>/scripts/srt2ass.py" in.srt out.ass --size 768x1280
 ### ★ 对齐与时间轴自检
 
 对齐靠逐字符顺序匹配，一处对不上后面全句错位；三道归一规则与时间轴自检判据见 `references/01-对齐与自检.md`。
+
+🔴 **按字校准的唯一实现在本技能**：`gen_lyric_subtitle.align_chars_monotonic(target, source)`（全局单调编辑逐字对齐）与 `norm_for_match()`（繁转简 + 去标点）。MV 管线、歌词对齐、口播都调这一份，不得另写一套。
+配套硬规则（2026-12-12 固化）：
+- 比对前**必须繁转简**（whisper 常输出繁体，直比会把匹配率算成 26%）；
+- 逐字水印幻觉先整段剔除（`_drop_halluc_words`），否则编辑距离被整段拉偏；
+- 唱歌场景匹配率门槛 `--min-match 0.70`（口播保持 0.70，歌里错字多可降到 0.5）。
 
 ## 复用脚本
 `lyrics.txt` 每行一句（`[verse]` 等标记被忽略），按时间顺序与 whisper 段对应替换。

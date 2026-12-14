@@ -2,7 +2,7 @@
 
 **何时读**：传参考图前查 role / 关键字到服务端 rel 的映射时
 
-- `None` / 空 / 假值            → `""`（空场景：不含人物参考；MV 多参考 multiref 用）
+- `None` / 空 / 假值            → `""`（无主角场景图：不注入主角参考；群演 / NPC / 其他角色属画面内容，按剧情需要生成）
 - `"woman"` / `"女"` / `"女性"`  → `avatar/000.png`（`REF_WOMAN`）
 - `"man"` / `"男"` / `"男性"`    → `avatar/001.png`（`REF_MAN`）
 - `"both"` / `"couple"` / `"双人"` / `"男女"` → `avatar/001.png,avatar/000.png`

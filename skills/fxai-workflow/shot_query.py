@@ -1001,7 +1001,7 @@ def format_resume(r):
     out.append("  改动     : %s" % ("、".join(r.get("changed") or []) or "-"))
     if r.get("submitted"):
         out.append("  ✅ 已提交 : %s" % r["new_pid"])
-        out.append("  接着等   : comfy_watch.py wait %s（默认无限等终态，不要设 --timeout）" % r["new_pid"])
+        out.append("  接着等   : comfy_watch.py wait %s（默认无限等终态，勿设 --timeout）" % r["new_pid"])
         if r.get("wait_status"):
             out.append("  等待结果 : %s" % r["wait_status"])
     else:

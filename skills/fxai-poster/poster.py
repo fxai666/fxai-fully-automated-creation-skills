@@ -232,6 +232,132 @@ def gen_hybrid(out_png, w, h, theme, prompt, tag, title, kicker, sub, keys,
 
 # ---------------------------------------------------------------- 接入视频首帧
 
+def _png_size(png, ffprobe):
+    """读封面 PNG 像素宽高（ffprobe 已随 libass ffmpeg 一起定位，不依赖 PIL）。"""
+    r = subprocess.run([ffprobe, "-v", "error", "-select_streams", "v:0",
+                        "-show_entries", "stream=width,height",
+                        "-of", "csv=s=x:p=0", png],
+                       capture_output=True, text=True)
+    txt = (r.stdout or "").strip()
+    if "x" in txt:
+        a, b = txt.split("x")[:2]
+        try:
+            return int(a), int(b)
+        except ValueError:
+            pass
+    return None
+
+
+def _cover_fit(png, w, h, ffprobe, tag=""):
+    """封面铺进视频的缩放滤镜：**永远「填满」，绝不出黑边**（2026-12-12 用户定）。
+
+    旧做法 `decrease + pad` 是「整张塞进去、空的地方补黑」——封面与成片比例一旦不同
+    （如 1920×1080 铺进 1280×768），上下就各多一条黑杠，观感像「顶部没铺满」。
+    用户口径：顶部要 100% 覆盖上去。
+
+    现规则：
+      1. 比例一致（相对误差 ≤0.5%）→ `scale=w:h`，不裁不补，构图完全不动（正路）；
+      2. 比例不一致 → `increase + crop` 居中裁，宁可切掉边缘也不留黑边（兜底）；
+         同时打告警：封面必须按成片尺寸原生直出（fxai-poster 12 册），此处只是兜底。
+    """
+    size = _png_size(png, ffprobe)
+    if not size:
+        print("[warn] 读不到封面尺寸，按填满裁切处理：%s" % png)
+        return ("scale=%d:%d:force_original_aspect_ratio=increase,"
+                "crop=%d:%d:(iw-%d)/2:(ih-%d)/2" % (w, h, w, h, w, h))
+    pw, ph = size
+    pw, ph = max(2, pw // 2 * 2), max(2, ph // 2 * 2)
+    # 用「最接近的整数倍缩放」判断比例是否一致，防浮点误差误判
+    if abs(pw * h - ph * w) <= 0.005 * max(pw * h, ph * w):
+        return "scale=%d:%d" % (w, h)
+    print("[poster] 封面 %dx%d 与视频 %dx%d 比例不一致（%s），已按「等比填满 + 居中裁」贴合；"
+          "正路是用 derive_head_from_cover() 从母版派生到成片尺寸"
+          % (pw, ph, w, h, tag or os.path.basename(png)))
+    return ("scale=%d:%d:force_original_aspect_ratio=increase,"
+            "crop=%d:%d:(iw-%d)/2:(ih-%d)/2" % (w, h, w, h, w, h))
+
+
+def derive_head_from_cover(cover, video, out=None, align="top", size=None, text_side="left"):
+    """从**封面母版**派生「视频首帧片头卡」—— 只缩放，不重新生图（2026-12-12 用户定）。
+
+    🔴 为什么不得再单独生一张（实测事故《云上清欢》）：
+      同一份 `gen_brief` 跑两次，1920×1080 与 1280×768 的文字位置、人物站位、天空占比
+      全都不一样（顶部还多留一大截空），贴进视频就成了「另一张海报」，用户一眼判错。
+      用户口径：**片头卡就是封面母版缩小，排版一丝都不许变**。
+
+    规则：
+      1. 比例一致（≤0.5%）→ `scale=W:H` 纯缩放，排版 100% 一致（正路）；
+      2. 比例不一致 → 等比填满 + **顶部对齐**裁（crop y=0），保顶部排版不动，底部多出的裁掉。
+         这是「封面迁就成片」的兜底路径：视频尺寸不动（2026-12-12 用户定），
+         片头卡按成片尺寸派生，裁掉的只是母版边缘多出的部分。
+    """
+    import audio_video as av
+    ffmpeg = av.ffmpeg_libass()
+    ffprobe = os.path.join(os.path.dirname(ffmpeg),
+                           "ffprobe.exe" if ffmpeg.endswith(".exe") else "ffprobe")
+    m = None
+    w, h = 0, 0
+    if size:
+        try:
+            if isinstance(size, (tuple, list)):
+                w, h = int(size[0]), int(size[1])
+            else:
+                a_, b_ = str(size).lower().replace("×", "x").split("x")[:2]
+                w, h = int(a_), int(b_)
+        except Exception:
+            w, h = 0, 0
+    if not w or not h:
+        w, h = 0, 0
+        try:
+            import video_meta  # 唯一口径（fxai-common）
+            mm = video_meta.probe_video_meta(video)
+            w, h = int(mm["w"]), int(mm["h"])
+        except Exception:
+            r = subprocess.run([ffprobe, "-v", "error", "-select_streams", "v:0",
+                                "-show_entries", "stream=width,height",
+                                "-of", "csv=s=x:p=0", video], capture_output=True, text=True)
+            txt = (r.stdout or "").strip()
+            if "x" in txt:
+                a, b = txt.split("x")[:2]
+            w, h = int(a), int(b)
+    if not w or not h:
+        raise SystemExit("! 读不到成片尺寸，无法派生片头卡：%s" % video)
+    w, h = w // 2 * 2, h // 2 * 2
+
+    size = _png_size(cover, ffprobe)
+    if not size:
+        raise SystemExit("! 读不到封面尺寸：%s" % cover)
+    cw, ch = size
+    out = out or cover.replace(".png", "_片头卡_%dx%d.png" % (w, h))
+
+    if abs(cw * h - ch * w) <= 0.005 * max(cw * h, ch * w):
+        vf = "scale=%d:%d" % (w, h)
+        note = "比例一致 → 纯缩放，排版与母版一致"
+    else:
+        y = 0 if align == "top" else "(ih-%d)/2" % h
+        # 居中裁会切掉文字侧留白：只认 left/right，其余一律锁左（竖排默认贴左）。
+        side = str(text_side or "").strip().lower()
+        if side != "right":
+            side = "left"
+        if side == "left":
+            x = 0
+            side_note = "左侧（保文字留白）"
+        else:
+            x = "iw-ow"
+            side_note = "右侧（保文字留白）"
+        vf = ("scale=%d:%d:force_original_aspect_ratio=increase,"
+              "crop=%d:%d:%s:%s" % (w, h, w, h, x, y))
+        note = ("母版 %dx%d 与成片 %dx%d 比例不一致，已按「等比填满 + 水平%s + 垂直%s对齐」裁切"
+                "（视频尺寸不动，封面迁就成片，文字侧留白不丢）"
+                % (cw, ch, w, h, side_note, "顶部" if align == "top" else "居中"))
+    r = subprocess.run([ffmpeg, "-y", "-v", "error", "-i", cover, "-vf", vf,
+                        "-frames:v", "1", out], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise SystemExit("! 派生片头卡失败：%s" % (r.stderr or "")[-500:])
+    print("[poster] 片头卡 %dx%d ← 母版 %s（%s）" % (w, h, os.path.basename(cover), note))
+    return out
+
+
 def attach_to_video(png, video, out=None, frames=10, fps=None,
                     bed_db=-56.0, bed_hz=25, dur=None):
     """把海报做成 **frames 帧**片段拼到视频前（平台安全版）。
@@ -310,8 +436,7 @@ def attach_to_video(png, video, out=None, frames=10, fps=None,
     frames = int(frames) or 10
     cover_sec = frames / float(fps)
 
-    fit = ("scale=%d:%d:force_original_aspect_ratio=decrease,"
-           "pad=%d:%d:(ow-iw)/2:(oh-ih)/2" % (pw, ph, pw, ph))
+    fit = _cover_fit(png, pw, ph, ffprobe)
     fc = (
         # 封面段：trim=end_frame 卡死帧数（只给 -t 会出 9/11 帧）
         "[0:v]%s,setsar=1,fps=%d,trim=end_frame=%d,setpts=PTS-STARTPTS,"
@@ -349,15 +474,16 @@ def attach_to_video(png, video, out=None, frames=10, fps=None,
 
 
 def finish_with_cover(png, video, ass, out=None, frames=10, fps=None,
-                      bed_db=-56.0, bed_hz=25, verify=True):
-    """一次成型出 MV 成片：封面段 + 字幕烧录 + 2000k 交付编码，一次 filter_complex 搞定。
+                      bed_db=-56.0, bed_hz=25, verify=True, mark=True,
+                      project=None):
+    """一次成型出 MV 成片：封面段 + 字幕烧录 + 右下角 AI 角标 + 1600k 交付编码，一次 filter_complex 搞定。
 
     🔴 为什么要有这个函数（MV 交付最省流程，2026-11-27 立）：
-      旧两步法 = `attach_to_video(贴封面, crf18/8M) → burn_subtitle(烧字幕, 2000k)`。
-      中间落一个高码率片（实测 5932 kbps / 172MB），再全片重编码一次到 2000k ——
+      旧两步法 = `attach_to_video(贴封面, crf18/8M) → burn_subtitle(烧字幕, 1800k)`。
+      中间落一个高码率片（实测 5932 kbps / 172MB），再全片重编码一次到 1600k ——
       两次全片重编码、多一个 172MB 中间文件、字幕被压两遍。
       本函数把「拼封面段 + 烧字幕 + 交付编码」合成一次编码：从干净合并片（最高质量源）
-      一次成型到 ≤2000 kbps，只编码一遍，字幕边缘只被处理一次。
+      一次成型到 ≤1800 kbps，只编码一遍，字幕边缘只被处理一次。
       规格与判据见 fxai-standard/references/12 §「贴封面交付一次成型」。
 
     ★ 字幕时间轴：字幕滤镜挂在 concat **之前**的正片分支 [1:v]，用原始「字幕.ass」
@@ -368,14 +494,22 @@ def finish_with_cover(png, video, ass, out=None, frames=10, fps=None,
     ★ 音轨：MV 的正片音轨本身就是配乐，封面段用 25Hz 垫音（同 attach_to_video），
       不需要再混 BGM（「BGM 最后混」那条是短剧/幻灯片场景，MV 不适用）。
 
-    编码出口：码率参数只走 fxai-common/video_encode.py 的 delivery_venc()（2000k 硬上限），
+    编码出口：码率参数只走 fxai-common/video_encode.py 的 delivery_venc()（目标 1600k / 上限 1800k），
     本函数不写死 -b:v / -crf；完成后 assert_delivery_bitrate() 验收。
+
+    ★ AI 标识（2026-12-12 用户定，本函数默认就做，不靠事后手工补）：
+      1) 显式角标：`aigc_mark.make_mark_png()` 现生成品牌角标 PNG，overlay 在 concat **之后**，
+         所以封面段与正片都常驻；文案取 `brand.ai_mark_text`（当前「凤希AI生成」），位置右下距边 24px。
+      2) 隐式标识：`project` 给了就在编码完成后 `aigc_mark.embed(out, project)` 写 AIGC 元数据并回读校验；
+         不给 project 时只叠角标（供纯拼图场景），由调用方补隐式标识。
+      `mark=False` 只在确实不需要角标的临时预览用，交付件不得关。
     """
     import audio_video as av
     _common = os.path.join(os.path.dirname(os.path.dirname(SKILL)), "fxai-common")
     if _common not in sys.path:
         sys.path.insert(0, _common)
     import video_encode as venc
+    import aigc_mark as amark
 
     ffmpeg = av.ffmpeg_libass()
     ffprobe = os.path.join(os.path.dirname(ffmpeg),
@@ -384,7 +518,8 @@ def finish_with_cover(png, video, ass, out=None, frames=10, fps=None,
     b_png, b_in, b_ass, b_out = "poster.png", "in.mp4", "sub.ass", "finish.mp4"
     shutil.copy(png, os.path.join(BURN, b_png))
     shutil.copy(video, os.path.join(BURN, b_in))
-    shutil.copy(ass, os.path.join(BURN, b_ass))
+    if ass:                      # ass=None：只拼封面、不烧字幕（改尺寸后的二次交付走这条）
+        shutil.copy(ass, os.path.join(BURN, b_ass))
 
     def probe(sel, entries):
         return subprocess.run([ffprobe, "-v", "error", "-select_streams", sel,
@@ -414,20 +549,25 @@ def finish_with_cover(png, video, ass, out=None, frames=10, fps=None,
     frames = max(1, int(frames))
     cover_sec = frames / float(fps)
 
-    fit = ("scale=%d:%d:force_original_aspect_ratio=decrease,"
-           "pad=%d:%d:(ow-iw)/2:(oh-ih)/2" % (pw, ph, pw, ph))
+    fit = _cover_fit(png, pw, ph, ffprobe)
     # 字幕挂在 concat 之前的正片分支 [1:v]：用原始时间轴，拼封面后自动对齐
+    _sub = (",subtitles=filename=%s" % b_ass) if ass else ""
+    mark_png = None
+    if mark:
+        mark_png, _mw, _mh = amark.make_mark_png(os.path.join(BURN, "mark.png"))
     fc = (
         "[0:v]%s,setsar=1,fps=%d,trim=end_frame=%d,setpts=PTS-STARTPTS,"
         "format=yuv420p[v0];"
-        "[1:v]%s,setsar=1,fps=%d,format=yuv420p,subtitles=filename=%s[v1];"
-        "[v0][v1]concat=n=2:v=1:a=0[v];"
+        "[1:v]%s,setsar=1,fps=%d,format=yuv420p%s[v1];"
+        "[v0][v1]concat=n=2:v=1:a=0[vcat];"
+        "%s"
         "[2:a]volume=%.1fdB,aformat=sample_fmts=fltp:sample_rates=%s:channel_layouts=%s,"
         "atrim=end=%.4f,asetpts=PTS-STARTPTS,afade=t=out:st=%.3f:d=0.06[a0];"
         "[1:a]aformat=sample_fmts=fltp:sample_rates=%s:channel_layouts=%s,"
         "asetpts=PTS-STARTPTS[a1];"
         "[a0][a1]concat=n=2:v=0:a=1[a]"
-        % (fit, fps, frames, fit, fps, b_ass,
+        % (fit, fps, frames, fit, fps, _sub,
+           (amark.overlay_filter("vcat", 3) + "[v];") if mark_png else "[vcat]null[v];",
            bed_db, rate, layout, cover_sec, max(0.0, cover_sec - 0.06),
            rate, layout)
     )
@@ -435,8 +575,10 @@ def finish_with_cover(png, video, ass, out=None, frames=10, fps=None,
            "-loop", "1", "-framerate", str(fps), "-t", "%.4f" % (cover_sec + 0.2), "-i", b_png,
            "-i", b_in,
            "-f", "lavfi", "-t", "%.4f" % (cover_sec + 0.2),
-           "-i", "sine=frequency=%d:sample_rate=%s" % (int(bed_hz), rate),
-           "-filter_complex", fc, "-map", "[v]", "-map", "[a]"]
+           "-i", "sine=frequency=%d:sample_rate=%s" % (int(bed_hz), rate)]
+    if mark_png:
+        cmd += amark.mark_args(os.path.basename(mark_png))
+    cmd += ["-filter_complex", fc, "-map", "[v]", "-map", "[a]"]
     cmd += venc.delivery_venc(audio_copy=False, audio_bps=192000)
     cmd += ["-r", str(fps), "-g", str(fps * 2), "-profile:v", "high", "-level", "4.1",
             "-ar", rate, "-ac", ch, b_out]
@@ -445,11 +587,25 @@ def finish_with_cover(png, video, ass, out=None, frames=10, fps=None,
     if r.returncode != 0:
         raise SystemExit("! 一次成型失败：%s" % r.stderr[-1600:])
 
-    out = out or video.replace(".mp4", "_成片.mp4")
+    if not out:
+        # 成片名程序推导：母版_/合并_ 前缀直接换成 成片_（同名覆盖无封面中间成片）；
+        # 其余文件名兜底加 _成片 后缀。交付只留「母版 + 成片」两个视频。
+        import re as _re
+        _vname = os.path.basename(str(video))
+        _stem = _re.sub(r"^(母版|合并)_", "成片_", _vname)
+        if _stem == _vname:
+            _stem = _vname.replace(".mp4", "_成片.mp4")
+        out = os.path.join(os.path.dirname(str(video)), _stem)
     shutil.copy(os.path.join(BURN, b_out), out)
+    if project:
+        # 隐式标识与显式角标成对出现：写完立刻回读，不过即判出片失败
+        amark.embed(out, project)
+        print("[finish_with_cover] 隐式 AI 标识已写入并回读通过（%s）" % project)
     if verify:
         kbps = venc.assert_delivery_bitrate(out, ffprobe)
-        print("[finish_with_cover] 交付码率 %.0f kbps ≤ 2000 ✓" % kbps)
+        print("[finish_with_cover] 交付码率 %.0f kbps ≤ 1800 ✓" % kbps)
+        if mark:
+            print("[finish_with_cover] 右下角「%s」角标已常驻（含封面段）" % amark.load_author())
     return out
 
 
@@ -556,14 +712,14 @@ def cover_head_swap(png, video, out=None, frames=10, fps=None):
 
     frames = int(frames) or 10
     cover_sec = frames / float(fps)
-    fc = ("[0:v]scale=%d:%d:force_original_aspect_ratio=decrease,"
-          "pad=%d:%d:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=%d,"
+    fit = _cover_fit(png, w, h, ffprobe)
+    fc = ("[0:v]%s,setsar=1,fps=%d,"
           "format=yuv420p,trim=end_frame=%d,setpts=PTS-STARTPTS[v0];"
           "[1:v]trim=start_frame=%d,setpts=PTS-STARTPTS[v1];"
           "[v0][v1]concat=n=2:v=1:a=0[v];"
           "[1:a]asetpts=PTS-STARTPTS,"
           "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=%s[a]"
-          % (w, h, w, h, fps, frames, frames, layout))
+          % (fit, fps, frames, frames, layout))
     cmd = [ffmpeg, "-y", "-v", "error",
            "-loop", "1", "-framerate", str(fps), "-t", "%.4f" % (cover_sec + 0.2), "-i", png,
            "-i", video,

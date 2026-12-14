@@ -77,7 +77,7 @@ camera motion, [你的主体], [你的场景], slow push-in with subtle lateral 
 1. **触发词照写、效果自测**：我们短剧工作流走 Ref2VA，本 LoRA 触发词照写即可，但效果要自己验。
 2. **运镜仍守 04 册的「一镜一条」**：本册词表是用来把**那一条**运镜写准，不是让你堆多个。
 3. **幅度贴合参考图**：我们写的是图生视频，只能做小幅缓推 / 缓拉 / 轻横移 / 极轻手持——本 LoRA 的 `push-in` / `pull-back` 正好对应。
-4. **与 Combat LoRA 可叠加**：`camera motion` 管**运镜**、`prfight1` 管**打斗动作**，两个触发词可同时出现（写法：`camera motion, prfight1`，整行放在 `detailed_description` 第一行）。**挂载规则以 `07-触发词挂载规范.md` 为准**——本册只管运镜词表与强度。
+4. **与 Combat LoRA 可叠加**：`camera motion` 管**运镜**、`prfight2` 管**打斗动作**，两个触发词可同时出现（写法：`camera motion, prfight2`，整行放在 `detailed_description` 第一行）。**挂载规则以 `07-触发词挂载规范.md` 为准**——本册只管运镜词表与强度。
 
 ## 八、常见误用
 

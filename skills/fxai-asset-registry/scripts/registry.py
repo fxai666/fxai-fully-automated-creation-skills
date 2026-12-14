@@ -4,7 +4,7 @@
 
 一个项目目录一份台账，两个文件同源：
   素材登记.json  —— 机器可读，字段固定，供脚本查询/增量更新
-  素材登记.md    —— 人可读，由 json 渲染，不要手改结构（改用途/标签改 json 或直接改 md 后跑 sync 会以 json 为准）
+  素材登记.md    —— 人可读，由 json 渲染，勿手改结构（改用途/标签改 json 或直接改 md 后跑 sync 会以 json 为准）
 
 用法：
   python registry.py scan   <目录>                 # 只扫不写，屏幕上出清单
@@ -351,7 +351,7 @@ def render_md(root, lg):
         + (f"（另有失联 {len(allit) - len(live)}）" if len(allit) != len(live) else "")
     )
     lines.append("")
-    lines.append("> 本文件由 `fxai-asset-registry` 的 `registry.py` 渲染，**结构不要手改**。")
+    lines.append("> 本文件由 `fxai-asset-registry` 的 `registry.py` 渲染，**结构勿手改**。")
     lines.append("> 要补「用途 / 标签 / 可复用」，改同目录 `素材登记.json` 里对应的条目（把 `档` 改成 `精选`），再跑 `registry.py md <目录>`。")
     lines.append("")
 
@@ -381,7 +381,7 @@ def render_md(root, lg):
     if derived:
         lines.append("## 过程产物（留档备查）")
         lines.append("")
-        lines.append(f"> 自动识别出的分段切片、中间渲染、分段配音等，通常**不要**当素材复用；{len(derived)} 项只列前 60 条。")
+        lines.append(f"> 自动识别出的分段切片、中间渲染、分段配音等，通常**勿**当素材复用；{len(derived)} 项只列前 60 条。")
         lines.append("")
         lines.append("| ID | 文件 | 规格 | 大小 |")
         lines.append("|---|---|---|---|")

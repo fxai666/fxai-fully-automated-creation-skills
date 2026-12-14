@@ -65,12 +65,10 @@ KEEP_PROP = "保留道具的形制、材质与颜色。"
 # 🔴 2026-11-24 用户定：保留类目句改成**官方白名单整行模板**（此前各链自写句子，
 #   六段式门禁无法校验，MV 的写法与短剧长期分叉）。`%d` = 对应的 <Picture N> 号。
 #   门禁 `h3_format_gate._PRESERVED_KINDS` 逐字匹配这三句，改一个字都过不了门禁。
-KEEP_PERSON_TPL = ("人物身份、五官发型、以及参考图中的全部穿着与配件完全沿用 <Picture %d>；"
-                   "不新增、不替换图里没有的任何服饰细节。")
-KEEP_SCENE_TPL = ("场景环境、背景与画面中已有元素完全沿用 <Picture %d>；"
-                  "不新增参考图里没有的任何内容。")
-KEEP_PROP_TPL = ("道具形制、材质与颜色完全沿用 <Picture %d>；"
-                 "不新增参考图里没有的任何部件。")
+# 🔴 2026-12-11 同步门禁新口径：正向沿用、句号收尾、不带否定尾巴（h3_format_gate._PRESERVED_KINDS 逐字匹配）
+KEEP_PERSON_TPL = "人物身份、五官发型、以及参考图中的全部穿着与配件完全沿用 <Picture %d>。"
+KEEP_SCENE_TPL = "场景环境、背景与画面中已有元素完全沿用 <Picture %d>。"
+KEEP_PROP_TPL = "道具形制、材质与颜色完全沿用 <Picture %d>。"
 DEFAULT_CHAR_DESC = "人物"
 DEFAULT_SCENE_DESC_SING = "场景"
 DEFAULT_SCENE_DESC_SPEAK = "场景"
@@ -524,13 +522,15 @@ def build_ref2va_prompt(char_descs, scene_desc, audio_label=None, kind="sing",
 
 def build_multiref_lines(char_rels, scene_rels, char_descs=None, scene_descs=None,
                          ref2va_prompts=None, seg_prompts=None, kind="sing",
-                         prop_rels=None, relay_flags=None, auto_relay=True):
+                         prop_rels=None, relay_flags=None, auto_relay=True,
+                         scene_indices=None, relay_run_limit=None,
+                         prop_rels_by_seg=None):
     """多参考模式：构建 mv-minimax-multiref.json 的 lines_data（fxai_prompt）JSON 字符串。
 
     ★ 图片顺序：人物图在前、场景图在后 → <Picture 1>~<Picture K> = 人物1~K，
       <Picture K+1> = 场景图；提示词里 <Subject 1>~<Subject K> = 各人物，<Subject K+1> = 场景。
     - 每行 = [int序号, 该行 Ref2VA 六段式提示词, "人物图1,...,场景图N", 场景续接(bool)]。
-    - ★ 第 4 项是「本段要不要续下一段」：相邻两段用**同一张场景图**时自动 True，
+    - ★ 第 4 项是「本段是否要续下一段」：相邻两段用**同一张场景图**时自动 True，
       换场景自动 False（H3 的 K 帧钉整帧，换场景还续会把旧场景带进来）。
       显式控制传 relay_flags（True/False/None 列表，None = 按自动规则）。
     - seg_prompts 优先（逐段模式：行数 = 音频分段数，第 i 段精确命中第 i 行）；
@@ -561,27 +561,42 @@ def build_multiref_lines(char_rels, scene_rels, char_descs=None, scene_descs=Non
     while len(scene_descs) < len(scene_rels):
         scene_descs.append(default_scene)
 
-    def _row_imgs(srel):
-        # ★ 道具参考图（如某件道具）恒定追加在所有行末尾：图片顺序 = 人物(K) + 场景(1) + 道具(N)。
+    def _row_imgs(srel, seg_i=None):
+        # ★ 道具参考图（如某件道具）追加在所有行末尾：图片顺序 = 人物(K) + 场景(1) + 道具(N)。
         #   与 build_ref2va_prompt / produce_song.build_segment_prompt 的 <Subject> 编号保持一致。
-        return ",".join(char_rels + ([srel] if srel else []) + (prop_rels or []))
+        #   prop_rels_by_seg 给了就按段取（该段才引用该道具，其余段不带，防模型看到本段用不到的道具），
+        #   否则沿用全局 prop_rels（向后兼容：每行都带）。
+        _props = prop_rels
+        if prop_rels_by_seg is not None and seg_i is not None and seg_i < len(prop_rels_by_seg):
+            _props = prop_rels_by_seg[seg_i] or []
+        return ",".join(char_rels + ([srel] if srel else []) + (_props or []))
 
     rows = []
-    keys = []   # 每行的场景标识，喂 relay_plan 判同场景
+    keys = []      # 每行的场景标识，喂 relay_plan 判同场景
+    subjs = []     # 每行的人物绑定序列，喂 relay_plan 判人物进出/换位（缺则空=跳过该门）
+    n_scene = max(1, len(scene_rels))
+    # 逐段场景引用索引：由上游（MV 管线的分镜 scene_ref）传入，与编排同源；缺省回落旧逐段轮换。
+    _idx = list(scene_indices) if scene_indices else None
     if seg_prompts:
-        n_scene = len(scene_rels)
         for i, prompt in enumerate(seg_prompts):
-            srel = scene_rels[i % n_scene]
-            rows.append([10, prompt, _row_imgs(srel)])
+            srel = scene_rels[(_idx[i] if _idx and i < len(_idx) else i % n_scene) % n_scene]
+            rows.append([10, prompt, _row_imgs(srel, i)])
             keys.append(srel or "")
+            subjs.append(tuple(char_rels))  # 人物绑定序列（单人=同一张图；多人换位由显式 relay_flags 控）
     else:
         for i, (srel, sdesc) in enumerate(zip(scene_rels, scene_descs)):
             prompt = (ref2va_prompts[i] if (ref2va_prompts and i < len(ref2va_prompts))
                       else build_ref2va_prompt(char_descs, sdesc, kind=kind))
-            rows.append([10, prompt, _row_imgs(srel)])
+            rows.append([10, prompt, _row_imgs(srel, i)])
             keys.append(srel or "")
+            subjs.append(tuple(char_rels))
 
-    _relay.apply(rows, keys, explicit=relay_flags, auto=auto_relay)
+    # 三道门（同场景 + 人物绑定不变 + 连续次数<4）统一由 relay_plan 判；
+    # relay_run_limit 可显式收紧（如项目定 3 段贯穿），None=用模块默认 4。
+    _kw = {}
+    if relay_run_limit is not None:
+        _kw["relay_run_limit"] = relay_run_limit
+    _relay.apply(rows, keys, explicit=relay_flags, auto=auto_relay, subjects=subjs, **_kw)
     return json.dumps(rows, ensure_ascii=False, separators=(",", ":"))
 
 
@@ -763,7 +778,8 @@ def gen_video(mode, aud_rel, char_rel=None, scene_ref=None,
               start_index=None, end_index=None, model=None,
               kind="sing", prefix=PREFIX_MV, audio_subdir="audio_input", out_dir=None,
               multiref_landscape=False, prop_rel=None, allow_no_outfit=False,
-              relay_flags=None, auto_relay=True):
+              relay_flags=None, auto_relay=True, scene_indices=None, relay_run_limit=None,
+              prop_rels_by_seg=None):
     """用一段音频生成一条视频（MiniMax 三模式）。
 
     - mode: "single" 单场景（一张参考图）| "multi" 多场景（一个图片目录，服务端轮换）
@@ -822,9 +838,14 @@ def gen_video(mode, aud_rel, char_rel=None, scene_ref=None,
         lines = build_multiref_lines(char_rels, scene_rels, char_descs=_char_descs,
                                      scene_descs=scene_descs, ref2va_prompts=ref2va_prompts,
                                      seg_prompts=seg_prompts, kind=kind, prop_rels=prop_rels,
-                                     relay_flags=relay_flags, auto_relay=auto_relay)
-        # 人物图在前：引用角色底图时必写穿搭+发型（char_descs 本就是穿搭描述，正常都会过）
-        check_outfit(lines, (char_rels[0] if char_rels else char_rel), allow_no_outfit)
+                                     relay_flags=relay_flags, auto_relay=auto_relay,
+                                     scene_indices=scene_indices, relay_run_limit=relay_run_limit,
+                                     prop_rels_by_seg=prop_rels_by_seg)
+        # multiref 的人物参考是【四视图全身图】（char_rel=song_charview），人物已穿好衣服，
+        # 与「裸肩头像底图靠提示词补衣服」的场景不同——六段式的延续分析按规范只写保留类目
+        # （人物身份/穿着沿参考图），不含穿搭词表命中项。故 multiref 分支免检穿搭；
+        # single/multi 分支（上面 815 行）仍按原样硬校验。
+        check_outfit(lines, (char_rels[0] if char_rels else char_rel), allow_no_outfit=True)
         # 多参考固定标准尺寸：默认竖屏 768×1280，横屏（multiref_landscape）1280×768。
         # 与 single/multi 的「最大边长」逻辑无关，不取传入的 size（默认竖屏 1080×1920，太重）。
         _mw, _mh = (MULTIREF_SIZE_LANDSCAPE if multiref_landscape else MULTIREF_SIZE)

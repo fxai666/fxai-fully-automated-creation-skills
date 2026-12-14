@@ -3,7 +3,7 @@
 
 唯一真相源：fxai-common/subtitle_style.py
   - PlayResX/Y = 视频真实分辨率（--size 传真实尺寸）
-  - Fontsize 离散档：横屏 38 / 竖屏短边 <960→32、≥960→48，不按比例缩放
+  - Fontsize 离散档：横屏按宽区间 32/36、竖屏按画面宽区间 ≤960→32 / >960→40，不按比例缩放
   - 表头、配色预设、MarginV 全部由 subtitle_style.ass_header() 生成
 
 为什么不用 SRT + force_style：
@@ -79,7 +79,7 @@ def main():
     ap.add_argument("--style", default=None, choices=sorted(_style.STYLE_PRESETS),
                     help="字幕配色预设（默认薄荷青；短剧白字用 white）")
     a = ap.parse_args()
-    # 🔴 字号取公共模块离散档（横 38 / 竖屏短边<960→32、≥960→48），不提供任何覆盖入口。
+    # 🔴 字号取公共模块离散档（横屏按宽区间 32/36、竖屏按宽区间 32/40），不提供任何覆盖入口。
     # 旧 --fontsize 已删除——传 28 想调小、56 想调大都会破坏固定档规范。
     out, fs = convert(a.srt, a.out, a.size, a.style)
     w, h = [int(x) for x in a.size.lower().split("x")]

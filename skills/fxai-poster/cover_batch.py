@@ -140,6 +140,9 @@ def _generate_cover(cfg, size_key, side, role, outdir, custom_prompt, skip_qc,
     """路线 A：版式排版说明写进提示词 → 生图直接把字画在画面上 → 不叠字。"""
     import poster
     reg = _reg()
+    tgt = cfg.get("_cover_target_size")
+    if tgt and size_key != "video_head" and size_key in reg["sizes"]:
+        reg["sizes"][size_key]["w"], reg["sizes"][size_key]["h"] = tgt
     spec = reg["sizes"].get(size_key)
     if not spec:
         raise SystemExit("未知尺寸 key：%s" % size_key)
@@ -162,7 +165,7 @@ def _generate_cover(cfg, size_key, side, role, outdir, custom_prompt, skip_qc,
                      role=role or None, force=force)
     if not raw.is_file():
         raise SystemExit("生图未产出文件：%s" % raw)
-    out = outdir / ("封面_%s_%dx%d_生图带字.png" % (cfg["title"], tw, th))
+    out = outdir / ("封面_%dx%d_生图带字.png" % (tw, th))
     _fit_to_key(raw, out, tw, th, native=(gw, gh), size_key=size_key, anchor=anchor)
     print("成品（不叠字，文字由生图渲染）：%s" % out)
     print("🔴 逐字核对文案，错字漏字重出，不修补（10 册硬规则）")
@@ -189,11 +192,86 @@ def _generate_base(cfg, size_key, side, role, outdir, custom_prompt, skip_qc, fo
     return str(dst)
 
 
+def _master_names(reg, vw, vh):
+    """封面母版候选文件名：按项目方向取平台规格那张（横 1920×1080 / 竖 1080×1920），再退「封面.png」。"""
+    key = "horiz_16x9" if vw >= vh else "vert_9x16"
+    s = (reg.get("sizes") or {}).get(key) or {}
+    names = []
+    if s.get("w") and s.get("h"):
+        w, h = int(s["w"]), int(s["h"])
+        names.append("封面_%dx%d.png" % (w, h))
+        names.append("封面_%dx%d_生图带字.png" % (w, h))
+    names.append("封面.png")
+    return names
+
+
+def _find_master_cover(proj, outdir, reg, vw, vh):
+    """在 outdir / 项目根找母版；找不到返回 None（调用方报错并给出生成命令）。
+
+    候选顺序：规格名 → 封面_{W}x{H}（视频尺寸成品，比例一致时可直接当母版）→ 封面.png
+    → 项目根任意 `封面_*.png`（如「封面_与未来有个约会.png」命名母版）。
+    """
+    names = _master_names(reg, vw, vh) + ["封面_%dx%d.png" % (vw, vh)]
+    for d in (outdir, proj):
+        for n in names:
+            p = pathlib.Path(d) / n
+            if p.is_file():
+                return p
+        # 兜底：项目根「封面_*.png」命名母版（排除带分辨率后缀的成品，优先大图）
+        for p in sorted(pathlib.Path(d).glob("封面_*.png")):
+            import re
+            if not re.search(r"_\d+x\d+\.png$", p.name) and "_竖版" not in p.name:
+                return p
+    return None
+
+
+# ---------------------------------------------------------------- 图片输入的两种模式
+# 用户 2026-12-13 定：拿到一张原始图片时先判别意图，再走对应流程。
+#   ① 图片即封面（--input-image）：图就是成品/母版，只按实测视频尺寸派生片头卡，不重生图。
+#   ② 图片作参考（--ref-image）：图是风格/构图/配色参考，反推提示词后重生封面。
+# 两种模式的分判决策树写进 SKILL.md / 01 册；这里只做程序落点。
+
+_BORROW_WORDS = {
+    "composition": "沿用参考图的构图、主体站位与留白布局",
+    "color": "沿用参考图的配色、色调与光影氛围",
+    "style": "沿用参考图的整体风格、质感与画面气质",
+    "text": "沿用参考图的文字版式：位置、字号层级与样式",
+    "subject": "沿用参考图的主体内容与人物/场景形象",
+}
+
+
+def _prepare_ref_image(local_path, subdir="cover_ref"):
+    """把本机参考图上传到服务端，返回可填 --gen-role 的 rel 路径。
+
+    🔴 upload_image 只返回裸文件名（如 test.png），而 _role_ref/生图节点要的是
+    「<子目录>/<文件名>」形式的 rel（如 cover_ref/test.png），必须拼上 subdir。
+    """
+    p = pathlib.Path(local_path)
+    if not p.is_file():
+        raise SystemExit("参考图不存在：%s" % p)
+    _WF = str(_HERE.parent / "fxai-workflow")
+    if _WF not in sys.path:
+        sys.path.insert(0, _WF)
+    import comfy_client as CC
+    name = CC.upload_image(str(p), subdir=subdir, filename=p.name, overwrite=True)
+    rel = name if "/" in name else "%s/%s" % (subdir, name)
+    print("[ref] 参考图已上传服务端：%s" % rel)
+    return rel
+
+
+def _borrow_prompt(parts):
+    """把借鉴维度词拼成提示词引导句；空则整图借鉴。"""
+    words = [_BORROW_WORDS[x] for x in parts if x in _BORROW_WORDS]
+    if not words:
+        return "完整参考这张图的风格、构图、配色与文字布局"
+    return "；".join(words)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="封面生成（文字生在图上 / 多尺寸叠加层）")
     ap.add_argument("--project", default="", help="作品目录（含 封面.json）")
     ap.add_argument("--only", default="", help="只出指定尺寸 key，逗号分隔")
-    ap.add_argument("--outdir", default="", help="产物目录，默认 <项目>/封面")
+    ap.add_argument("--outdir", default="", help="产物目录，默认项目根（封面不与项目根重复存两份）")
     ap.add_argument("--side", default="", help="文字侧 left/right/auto；默认读项目 text_side")
     ap.add_argument("--bg", default="", help="直接指定底图路径；调版式时不必重新生图")
 
@@ -215,6 +293,14 @@ def main() -> int:
     ap.add_argument("--gen-prompt", default="", help="自定义提示词全文，覆盖自动拼装")
     ap.add_argument("--skip-qc", action="store_true", help="跳过提示词质检门（不推荐）")
     ap.add_argument("--force", action="store_true", help="忽略生图缓存，强制重出")
+
+    # ---- 图片输入的两种模式（2026-12-13 用户定；分判决策树见 SKILL.md / 01 册）----
+    ap.add_argument("--input-image", default="",
+                    help="【模式① 图片即封面】本机原图路径：图就是成品/母版，只按实测视频尺寸派生片头卡，不重生图")
+    ap.add_argument("--ref-image", default="",
+                    help="【模式② 图片作参考】本机原图路径：上传作风格/构图/配色参考，反推提示词后重生封面")
+    ap.add_argument("--borrow", default="",
+                    help="模式②借鉴维度，逗号分隔：composition/color/style/text/subject；留空=整图借鉴")
 
     ap.add_argument("--list-sizes", action="store_true", help="列出尺寸注册表")
     ap.add_argument("--list-styles", action="store_true", help="列出封面模板（常用/按主题两档）")
@@ -255,6 +341,27 @@ def main() -> int:
     if a.gen_size not in CP.GEN_PIXELS:
         raise SystemExit("未知 --gen-size：%s" % a.gen_size)
 
+    # ---- 🔴 路线门禁（2026-12-13《与未来有个约会》返工固化）--------------------
+    # 坑：把路线 B（--gen-base 无字底图 + 叠字）当成默认，还手写 --gen-prompt
+    #    重新设计底图 → 底图另起一张（白墙/分界线），与已认可样板样式全变。
+    # 正解：封面默认走路线 A（--gen-cover），文字与渐变透明色带由生图一次画出。
+    # 只有「一次出多尺寸 / 后续要改字 / 像素级控字」才走路线 B，且提示词必须由
+    # cover_prompt.py --no-text 生成，不得手写 --gen-prompt 自行设计底图。
+    if a.gen_base and a.gen_prompt:
+        raise SystemExit(
+            "FAIL 路线B(--gen-base)不得手写 --gen-prompt：无字底图的提示词必须由 "
+            "cover_prompt.py --no-text 从 gen_brief 拼装，手写会重新设计底图、换掉已认可样式。\n"
+            "  封面默认请走路线A：python cover_batch.py --project <项目> --gen-cover "
+            "--gen-size horiz_16x9 --gen-role <角色图> --side <left|right>\n"
+            "  确需路线B（一次出多尺寸/后续改字）才用 --gen-base，且不传 --gen-prompt。")
+    if a.gen_base and not a.force:
+        raise SystemExit(
+            "FAIL 路线B(--gen-base)是例外、不是默认，需显式确认：\n"
+            "  1) 封面默认走路线A --gen-cover（文字直接生图上、渐变透明色带由生图画出）；\n"
+            "  2) 仅当「一次出多尺寸 / 后续要改字 / 像素级控字」才走路线B；\n"
+            "  3) 已有认可母版时只改字、不重生底图（底图可复用就复用）。\n"
+            "  确认要走路线B请加 --force；提示词由 cover_prompt.py --no-text 生成，禁手写。")
+
     proj = pathlib.Path(a.project)
     cfg_p = proj / "封面.json"
     if not cfg_p.is_file():
@@ -263,7 +370,69 @@ def main() -> int:
     foreign = _bi.check_cover(str(proj), c)   # 多语种歌：缺中文/外语标题直接拦
     c["_foreign_title"] = foreign or ""
     c["_bilingual"] = bool(foreign)
-    outdir = pathlib.Path(a.outdir) if a.outdir else proj / "封面"
+    outdir = pathlib.Path(a.outdir) if a.outdir else proj
+
+    # ================= 模式① 图片即封面（图就是成品/母版，不重生图）=================
+    # 顺序铁律：先实测视频宽高 → 再把图缩放/裁切成片头卡。顺序不得反。
+    if a.input_image:
+        if a.ref_image:
+            raise SystemExit("--input-image 与 --ref-image 互斥：前者图即封面，后者图作参考重生")
+        src = pathlib.Path(a.input_image)
+        if not src.is_file():
+            raise SystemExit("图片不存在：%s" % src)
+        if not (a.video or a.video_size):
+            raise SystemExit(
+                "模式① 图片即封面必须给 --video <成片.mp4> 或 --video-size WxH："
+                "先用 video_meta 实测视频宽高，再把图缩放到该尺寸（顺序铁律）。")
+        (vw, vh), source = VS.resolve(video=a.video or None, size_text=a.video_size or None,
+                                      cfg=c, default=None)
+        print("[模式① 图片即封面] 实测视频 %dx%d（来源：%s）→ 图按此尺寸派生，不重生图"
+              % (vw, vh, source))
+        outdir.mkdir(parents=True, exist_ok=True)
+        import shutil as _sh
+        import poster as _P
+        # 母版：把原图登记到项目（图即成品封面，一图两用的Source）
+        master = proj / ("封面_%dx%d.png" % (
+            int(reg["sizes"].get("horiz_16x9", {}).get("w", 1920)),
+            int(reg["sizes"].get("horiz_16x9", {}).get("h", 1080))))
+        _sh.copy(str(src), str(master))
+        print("  封面母版：%s（原图原样，未改未重生）" % master)
+        # 片头卡：母版按实测视频尺寸派生（同比例纯缩放 / 异比例填满裁）
+        head = outdir / ("封面_%dx%d.png" % (vw, vh))
+        if pathlib.Path(master).resolve() == head.resolve():
+            print("RESULT image_as_cover master=%s head=%s final=%dx%d"
+                  % (master, head, vw, vh))
+            return 0
+        _P.derive_head_from_cover(str(master), a.video or a.video_size,
+                                  out=str(head), align="top",
+                                  text_side=c.get("text_side", "auto"))
+        print("RESULT image_as_cover master=%s head=%s final=%dx%d"
+              % (master, head, vw, vh))
+        return 0
+
+    # ================= 模式② 图片作参考（反推/借鉴 → 重生封面）=================
+    if a.ref_image:
+        borrow = [x.strip().lower() for x in a.borrow.split(",") if x.strip()]
+        unknown = [x for x in borrow if x not in _BORROW_WORDS]
+        if unknown:
+            raise SystemExit("--borrow 未知维度 %s；可选 %s"
+                             % (unknown, ", ".join(_BORROW_WORDS)))
+        rel = _prepare_ref_image(a.ref_image)
+        guide = _borrow_prompt(borrow)
+        # 反推提示词：优先用调用方（AI 看图反推后）传入的 --gen-prompt；
+        # 未给则把借鉴引导句作为提示词前缀，提示词门会提示补六段骨架要素。
+        prompt = a.gen_prompt or ("参考这张图的画面：%s。" % guide)
+        print("[模式② 图片作参考] 借鉴维度=%s  引导=%s"
+              % (",".join(borrow) if borrow else "整图", guide))
+        print("  参考图(服务端 rel)=%s  提示词来源=%s"
+              % (rel, "--gen-prompt（AI 反推）" if a.gen_prompt else "自动引导句（建议补 --gen-prompt）"))
+        # 走路线 A：参考图注入生图、文字由生图渲染。role 传 rel，_role_ref 原样透传。
+        side = _side_for_generation(c, a.side)
+        outdir.mkdir(parents=True, exist_ok=True)
+        _generate_cover(c, a.gen_size, side, rel, outdir,
+                        prompt, a.skip_qc, a.force, native=None, anchor=a.crop_anchor)
+        print("RESULT image_as_reference role=%s size=%s" % (rel, a.gen_size))
+        return 0
 
     # ---- 🔴 片头卡尺寸来源：视频实际宽高，不手填 cover_sizes.json ----
     requested_keys = [x.strip() for x in a.only.split(",") if x.strip()]
@@ -285,6 +454,8 @@ def main() -> int:
         #    把原本贴右的竖排标题挪到画面中间——版式口径一个字都不得改。
         base_key = "horiz_16x9" if vw >= vh else "vert_9x16"
         CP.RATIO_WORD["video_head"] = CP.RATIO_WORD[base_key]
+        if base_key in reg["sizes"]:
+            reg["sizes"][base_key]["w"], reg["sizes"][base_key]["h"] = vw, vh
         native = (gw, gh)
         print("[video] 片头卡最终尺寸 %dx%d（来源：%s）；原生生图 %dx%d → 只裁不缩"
               % (vw, vh, source, gw, gh))
@@ -296,11 +467,50 @@ def main() -> int:
             raise SystemExit("FAIL 片头卡只能走 --gen-cover（文字生在图上、只裁不缩）。"
                              "叠加层路线会 scale 缩放，禁用；改用 "
                              "--gen-cover --gen-size video_head --video <成片.mp4>")
+        # ★★ 派生路线（2026-12-12 用户定）：片头卡不生图，直接由封面母版缩放/裁切。
+        #    另生一张必然跑版（实测 1920×1080 与 1280×768 文字/人物/顶部留白全不同）。
+        import poster as _P
+        master = _find_master_cover(proj, outdir, reg, vw, vh)
+        if not master:
+            raise SystemExit(
+                "FAIL 找不到封面母版（%s 或 封面.png）——请先生成母版：\n"
+                "  python cover_batch.py --project %s --gen-cover --only %s\n"
+                "片头卡由母版派生，不单独生图。"
+                % (", ".join(_master_names(reg, vw, vh)), proj,
+                   "horiz_16x9" if vw >= vh else "vert_9x16"))
+        head_png = outdir / ("封面_%dx%d.png" % (vw, vh))
+        # 母版查找可能命中目标成品本身（项目根单份存放时）：同路径不派生，直接用。
+        if pathlib.Path(master).resolve() == head_png.resolve():
+            print("RESULT head=%s (已是视频尺寸成品，跳过派生)" % head_png)
+            return 0
+        outdir.mkdir(parents=True, exist_ok=True)
+        _P.derive_head_from_cover(str(master), a.video or a.video_size,
+                                  out=str(head_png), align="top",
+                                  text_side=c.get("text_side", "auto"))
+        print("RESULT head=%s master=%s final=%dx%d" % (head_png, master, vw, vh))
+        return 0
     elif a.resolve_size:
         raise SystemExit("--resolve-size 需配合 --gen-size video_head 使用")
     elif (a.video or a.video_size):
-        print("WARN --video/--video-size 只对 gen-size=video_head 生效；"
-              "平台双封面仍按 cover_sizes.json 的 vert_9x16 + horiz_16x9 出图。")
+        # 🔴 视频封面（平台母版）同样受视频元数据约束（2026-12-13 用户定）：
+        #   传了视频就先实测宽高，按实测方向锁定母版画幅（横片→horiz_16x9 / 竖片→vert_9x16）。
+        #   顺序铁律：先 probe 视频 → 再定封面尺寸/叠字布局，不得反过来拿标称尺寸凑。
+        (vw0, vh0), src0 = VS.resolve(video=a.video or None, size_text=a.video_size or None,
+                                      cfg=c, default=None)
+        want_key = "horiz_16x9" if vw0 >= vh0 else "vert_9x16"
+        print("[video] 实测视频 %dx%d（来源：%s）→ 封面母版画幅锁定 %s"
+              % (vw0, vh0, src0, want_key))
+        if a.only and want_key not in [x.strip() for x in a.only.split(",") if x.strip()]:
+            print("WARN --only 未含 %s（与实测视频方向 %s 不符），按视频方向补入"
+                  % (want_key, "横" if vw0 >= vh0 else "竖"))
+            a.only = ",".join([x for x in a.only.split(",") if x.strip()] + [want_key])
+        # 尺寸注册表里的母版分辨率同步为实测方向对应的规格（封面一图两用的尺寸真源）
+        requested_keys = [x.strip() for x in a.only.split(",") if x.strip()] or project_keys
+        for k in requested_keys:
+            if k in (want_key, "video_head") and k in reg["sizes"]:
+                reg["sizes"][k]["w"], reg["sizes"][k]["h"] = vw0, vh0
+                CP.GEN_PIXELS[k] = VS.native_size(vw0, vh0)
+        c["_cover_target_size"] = (vw0, vh0)
 
     # 生图路线先过角色参考图数量门（画面几人传几张），再进提示词门
     if a.gen_cover or a.gen_base:

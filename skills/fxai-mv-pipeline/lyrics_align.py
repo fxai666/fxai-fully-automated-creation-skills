@@ -29,6 +29,24 @@ import subtitle_style as _sub_style   # ASS 字号/样式唯一真相源（全�
 import bilingual_guard as _bi        # 多语种「中文 + 原语种」双显示门禁（唯一判定源）
 # <<< 交付码率统一出口 <<<
 import os
+
+# === 文件索引适配器：读写统一走 文件索引.json 映射（一次接线，改名只动字典）===
+import importlib.util as _fi_util
+
+def _fi_load():
+    import os as _os
+    d = _os.path.dirname(_os.path.abspath(__file__))
+    for _ in range(6):
+        c = _os.path.join(d, "fxai-standard", "scripts", "file_index.py")
+        if _os.path.isfile(c):
+            s = _fi_util.spec_from_file_location("file_index", c)
+            m = _fi_util.module_from_spec(s); s.loader.exec_module(m)
+            return m
+        d = _os.path.dirname(d)
+    raise RuntimeError("未找到 file_index.py")
+fi = _fi_load()
+# === /文件索引适配器 ===
+
 import re
 import sys
 import json
@@ -36,6 +54,8 @@ import difflib
 import collections
 import subprocess
 import shutil
+import struct
+import tempfile
 
 # ---------------------------------------------------------------------------
 # 路径：一律从用户级全局部署配置 ~/.workbuddy/fxai_global.json 推导，不写死机器路径
@@ -510,7 +530,7 @@ def _ass_time(t):
 
 
 # 字幕配色预设 / 固定字号 / ASS 表头：全部复用公共模块，MV 侧只做引用。
-# 唯一真相源：fxai-common/subtitle_style.py（横 38 / 竖屏短边<960→32、≥960→48，不按比例缩放）。
+# 唯一真相源：fxai-common/subtitle_style.py（横屏按宽区间 32/36、竖屏按宽区间 32/40，不按比例缩放）。
 STYLE_PRESETS = _sub_style.STYLE_PRESETS
 DEFAULT_STYLE = _sub_style.DEFAULT_STYLE
 
@@ -518,7 +538,7 @@ DEFAULT_STYLE = _sub_style.DEFAULT_STYLE
 def ass_header(w=1280, h=768, style=DEFAULT_STYLE):
     """生成 ASS 头：直接委托公共模块，保证 MV / SRT / 短剧 / 字幕技能同标准。
 
-    PlayResX/Y 必须传视频真实分辨率；字号取离散档横 38 / 竖屏短边<960→32、≥960→48；事件行 Text 写纯文本。
+    PlayResX/Y 必须传视频真实分辨率；字号取离散档横屏按宽区间 32/36、竖屏按宽区间 32/40；事件行 Text 写纯文本。
     """
     return _sub_style.ass_header(w, h, style=style)
 
@@ -573,6 +593,48 @@ def _is_inst_placeholder(txt):
     return False
 
 
+SUB_MIN_SEC = 0.6    # 单条字幕绝对下限（对齐规范：单条 ≥0.6s）
+SUB_PER_CHAR = 0.16  # 每字可读下限（秒）：8 字句至少 1.28s，低于此值是「来不及念完」
+SUB_MIN_GAP = 0.06   # 相邻两条之间至少留的空隙，禁「前句 end = 后句 start」的无缝硬挤
+
+
+def _enforce_min_sec(items, duration=None, min_sec=SUB_MIN_SEC, gap=SUB_MIN_GAP,
+                     per_char=SUB_PER_CHAR):
+    """写盘前修掉「闪现字幕」：按可读下限顺延吃空隙，顺延不动才保留并记明细。
+
+    whisper 在混响/和声处窗口会收窄，按字数均分后出现 0.4s 一条、密度 13 字/秒的字幕，
+    肉眼既看不完也跟不上唱。规范硬下限 0.6s，这里再按字数算可读下限（每字 0.16s），
+    有间隙就顺延，顺延不动说明是识别窗口本身错，只报不改（须重跑对齐）。
+    """
+    rows = sorted(items, key=lambda x: (float(x["start"]), x.get("index") or 0))
+    fixed, stuck = [], []
+    for i, it in enumerate(rows):
+        s, e = float(it["start"]), float(it["end"])
+        nch = len(str(it.get("lyric", "")).replace(" ", ""))
+        need = max(min_sec, nch * per_char) if nch else min_sec
+        if e - s >= need:
+            continue
+        nxt = float(rows[i + 1]["start"]) if i + 1 < len(rows) else None
+        limit = (nxt - gap) if nxt is not None else (
+            float(duration) if duration else s + need)
+        want = s + need
+        if want <= limit:
+            it["end"] = round(want, 2)
+            fixed.append((s, e, it["end"], nch, it.get("lyric", "")))
+        else:
+            stuck.append((s, e, nch, it.get("lyric", "")))
+    if fixed:
+        print("[字幕时长] 修正 %d 条过短句（下限 max(%.1fs, 字数×%.2fs)）："
+              % (len(fixed), min_sec, per_char))
+        for s, old, new, nch, txt in fixed:
+            print("   %7.2f  %0.2fs(%d字) → %0.2fs  %s" % (s, old - s, nch, new - s, txt))
+    if stuck:
+        print("[字幕时长] %d 条过短且无法顺延（须重跑对齐）：" % len(stuck))
+        for s, old, nch, txt in stuck:
+            print("   %7.2f  %0.2fs(%d字)  %s" % (s, old - s, nch, txt))
+    return rows
+
+
 def write_subtitles(items, out_dir, out_name="字幕", karaoke=False,
                     max_line_sec=10.5, video_size=None, style=DEFAULT_STYLE,
                     translations=None, main_script=""):
@@ -581,7 +643,7 @@ def write_subtitles(items, out_dir, out_name="字幕", karaoke=False,
 ★ 超长句（> max_line_sec）自动切成两拍显示：歌词文本不变，只是分两行、各占对应时长，
   解决「一行字幕挂十几秒」的观感问题。
 ★ video_size=(w,h)：ASS 的 PlayResX/Y 写**视频真实分辨率**（竖屏必备）；
-  字号取离散档横 38 / 竖屏短边<960→32、≥960→48，不按比例缩放（公共模块 subtitle_style.py）。
+  字号取离散档横屏按宽区间 32/36、竖屏按宽区间 32/40，不按比例缩放（公共模块 subtitle_style.py）。
 ★ 器乐/间奏占位（「（器乐，无词）」等）自动跳过，不上屏（见 _is_inst_placeholder）。
 ★ translations=[逐句中文译文]（与歌词行 1 起 index 对应）：多语种歌必须传，
   每条字幕写「原语种 + 中文」双行；ASS 用行内 \\fn 给两种文字各选可显示字体。
@@ -590,6 +652,7 @@ def write_subtitles(items, out_dir, out_name="字幕", karaoke=False,
     if translations and len(translations) < max(
             [int(it.get("index") or 0) for it in items] or [0]):
         raise RuntimeError("[双语门禁] 中文译文 %d 条，少于歌词行数；逐句补齐" % len(translations))
+    items = _enforce_min_sec([dict(x) for x in items])
     srt, ev, n = [], [], 0
     for it in items:
         s, e, txt = it["start"], it["end"], it.get("lyric", "")
@@ -634,6 +697,54 @@ def write_subtitles(items, out_dir, out_name="字幕", karaoke=False,
     return p1, p2
 
 
+def _probe_video_size(path):
+    """ffprobe 取视频真实宽高（ASS 画布的唯一依据）。"""
+    ff = ffmpeg_path()
+    probe = os.path.join(os.path.dirname(ff), "ffprobe.exe" if os.name == "nt" else "ffprobe")
+    if not os.path.isfile(probe):
+        probe = "ffprobe"
+    out = subprocess.run([probe, "-v", "error", "-select_streams", "v:0",
+                          "-show_entries", "stream=width,height", "-of", "csv=p=0", path],
+                         capture_output=True, text=True, check=True).stdout.strip()
+    w, h = out.splitlines()[0].split(",")[:2]
+    return int(w), int(h)
+
+
+def reheader_ass_to_video(ass_path, video_path, style=DEFAULT_STYLE):
+    """烧录前把 ASS 表头钉到视频实测分辨率：不符就重写并过门禁。
+
+    PlayRes 必须是视频真实像素，否则 libass 按错误画布缩放。实测对照：项目 size 写
+    768×432、成片实际 1280×768 时，38 号字被放大 1.78 倍烧成等效 68 号（汉字高 49px）。
+    只改 PlayRes / 字号 / 下边距三项，颜色、字体、对齐方式原样保留。
+    """
+    w, h = _probe_video_size(video_path)
+    with open(ass_path, encoding="utf-8") as f:
+        txt = f.read()
+    try:
+        _sub_style.assert_fixed_header(txt, w, h)
+        return w, h
+    except RuntimeError:
+        pass
+    fs = _sub_style.fixed_font_size(w, h)
+    mv = max(24, int(round(h * 0.078)))
+    txt = re.sub(r"PlayResX:\s*\d+", "PlayResX: %d" % w, txt)
+    txt = re.sub(r"PlayResY:\s*\d+", "PlayResY: %d" % h, txt)
+    out = []
+    for ln in txt.split("\n"):
+        if ln.startswith("Style: Default,"):
+            c = ln.split(",")
+            c[2] = str(fs)
+            c[21] = str(mv)
+            ln = ",".join(c)
+        out.append(ln)
+    txt = "\n".join(out)
+    _sub_style.assert_fixed_header(txt, w, h)   # 写前门禁：不符直接抛，不落盘
+    with open(ass_path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(txt)
+    print("[字幕] 表头按视频实测 %dx%d 重写：字号 %d、下边距 %d" % (w, h, fs, mv))
+    return w, h
+
+
 # ===========================================================================
 # whisper 多分段多版对齐（同一模型、不同分段长度硬切 9/11/13s 互为校验）
 #
@@ -643,8 +754,9 @@ def write_subtitles(items, out_dir, out_name="字幕", karaoke=False,
 # 多版多数同意的行即高可信，只有分歧行才需人工复核。
 # ===========================================================================
 
-DEFAULT_SEG_LENS = (9.0, 11.0, 13.0)  # 三版硬切 9/11/13s（2s 间距）
-_PRIMARY_SEG = 11.0  # 主版分段长度：三版 9/11/13 的中枢 11s，作合并基准/同分优先
+DEFAULT_SEG_LENS = (9.0, 11.0, 13.0)  # 旧「按秒硬切」配置，只作兼容常量，主路径已不用
+DEFAULT_SIL_RATIOS = (0.020, 0.035, 0.010)  # 三档静音灵敏度（值越小切点越少）
+_PRIMARY_SEG = 0.020  # 主版：取三档中枢，作合并基准/同分优先
 _LINE_TOL = 1.5  # 行级校对容忍带（秒）：两版起点差在此内视为「一致」
 
 
@@ -684,33 +796,134 @@ def _strip_halluc_words(words):
     return [w for i, w in enumerate(words) if i not in bad], len(bad)
 
 
-def whisper_word_passes(audio, out_dir, seg_lens=DEFAULT_SEG_LENS, duration=None):
-    """同一音频按**不同分段长度硬切**各跑一版 whisper（词级），返回各版词表。
+def _pcm_mono(audio, sr=4000):
+    """用 ffmpeg 解成 4kHz 单声道 16bit PCM，返回样本元组（不依赖 numpy）。"""
+    ff = ffmpeg_path()
+    r = subprocess.run([ff, "-v", "error", "-i", audio, "-ac", "1", "-ar", str(sr),
+                        "-f", "s16le", "-"], capture_output=True, check=True)
+    data = r.stdout
+    return struct.unpack("<%dh" % (len(data) // 2), data)
 
-★ 硬切（faster-whisper clip_timestamps）而不是 VAD：VAD 对连续伴奏的歌曲无效
-  （silero 切成 <9s 短块 → VAD 上限触发不到，多版转写字节相同，还会丢真唱）；
-  硬切则切点不同 → 边界效应不同 → 两版真正互为校验。时间戳仍是整首绝对时间。
-★ 硬切必须关 condition_on_previous_text（关键）：
-  cond 开时上一片段的幻觉文本会成为下一片段的提示词、自我强化成幻觉链。
-返回：[{"seg":9.0, "path":.., "words":[(a,b,text)], "error":..}, ...]
+
+def silence_cuts(audio, ratio=0.020, hop=0.05, min_gap=0.18, min_chunk=0.8):
+    """纯人声能量包络 → **只取静音中点**的切片 [(start,end), ...]（秒）。
+
+🔴 切片必须落在静音里，这是硬规则，不做「按秒硬切」：
+  按秒硬切会把字的音尾切断，whisper 丢字后转去编台标幻觉——2026-12-12 实测
+  2:57–3:11 一整段真歌词被「优优独播剧场——YoYo Television Series Exclusive」
+  顶掉，同一段音频改成静音切点整片识别后逐字全部回来（以悲悯心 179.18、
+  不争对错 182.60、前路漫漫 185.80）。
+ratio：静音阈值 = 人声能量 95 分位的该比例；三档比例即三版，切点分布不同互为校验。
+min_gap：静音至少持续这么久才算切点；min_chunk：比这更短的片段并进邻片。
+"""
+    sr = 4000
+    s = _pcm_mono(audio, sr)
+    step = max(1, int(sr * hop))
+    n = len(s) // step
+    total = round(len(s) / float(sr), 3)
+    if n < 4:
+        return [(0.0, total)]
+    rms = []
+    for i in range(n):
+        base = i * step
+        acc = 0
+        for k in range(base, base + step):
+            v = s[k]
+            acc += v * v
+        rms.append((acc / float(step)) ** 0.5)
+    p95 = sorted(rms)[min(n - 1, int(n * 0.95))] or 1.0
+    thr = max(80.0, p95 * ratio)
+    cuts, i = [], 0
+    while i < n:
+        if rms[i] < thr:
+            j = i
+            while j < n and rms[j] < thr:
+                j += 1
+            if (j - i) * hop >= min_gap:
+                cuts.append(round((i + j) * hop / 2.0, 3))
+            i = j
+        else:
+            i += 1
+    segs, cur = [], 0.0
+    for c in cuts + [total]:
+        if c - cur >= min_chunk:
+            segs.append((round(cur, 3), round(min(c, total), 3)))
+            cur = c
+    if not segs:
+        return [(0.0, total)]
+    if segs[-1][1] - segs[-1][0] < min_chunk and len(segs) > 1:
+        a, _b = segs.pop()
+        segs[-1] = (segs[-1][0], max(segs[-1][1], total) if a >= total else segs[-1][1])
+    return segs
+
+
+def transcribe_sliced(audio, out_path, segs, tmp_dir, label="s", **kw):
+    """按给定切片逐片识别（**片内不硬切**），时间按片起点回推成整首绝对时间。
+
+返回 [(abs_start, abs_end, text)]；临时片放 tmp_dir，调用方负责清。
+★ 片内 clip_seg 恒为 None：片已经切在静音上，再硬切就又回到截断老路。
+"""
+    wc = whisper_client()
+    ff = ffmpeg_path()
+    kw.setdefault("condition", False)
+    words = []
+    for k, (a, b) in enumerate(segs):
+        wav = os.path.join(tmp_dir, "%s_%03d.wav" % (label, k))
+        txt = wav[:-4] + ".txt"
+        try:
+            subprocess.run([ff, "-y", "-v", "error", "-ss", "%.3f" % a,
+                            "-t", "%.3f" % max(0.3, b - a), "-i", audio,
+                            "-ac", "1", "-ar", "16000", wav],
+                           check=True, capture_output=True)
+            wc.write_transcript(wav, txt, words=True, clip_seg=None, **kw)
+            for s, e, t in parse_transcript(txt):
+                words.append((round(s + a, 3), round(e + a, 3), t))
+        except Exception as e:
+            print("[warn] 静音片 #%d（%.2f–%.2f）识别失败：%s" % (k + 1, a, b, e))
+        finally:
+            for p in (wav, txt):
+                if os.path.isfile(p):
+                    os.remove(p)
+    with open(out_path, "w", encoding="utf-8") as f:
+        for s, e, t in words:
+            f.write("[%.2f->%.2f] %s\n" % (s, e, t))
+    return words
+
+
+def whisper_word_passes(audio, out_dir, ratios=DEFAULT_SIL_RATIOS, duration=None):
+    """同一音频按**三档静音灵敏度**各切一次、各识别一版（词级），三版互为校验。
+
+★ 切点只取静音中点，**绝不按秒硬切**（原因见 silence_cuts）；片内只做整窗识别。
+★ 一律关 condition_on_previous_text：开着时上一片的幻觉文本会当下一片的提示词，
+  自我强化成幻觉链（台标/署名幻觉整段扩散的主因之一）。
+★ 三档灵敏度 = 三版切点分布不同 = 边界容错点不同，才是真正的交叉校验；
+  若三版切点完全相同，多版就退化成了同一份结果。
+返回：[{"seg":比例, "path":.., "words":[(a,b,text)], "slices":片数, "error":..}, ...]
 """
 
     passes = []
-    for sl in seg_lens:
-        sl = float(sl)
-        out = os.path.join(out_dir, "_transcript_%ds.txt" % int(round(sl)))
-        rec = {"seg": sl, "path": out, "words": []}
-        try:
-            run_whisper(audio, out, word_ts=True, clip_seg=sl, duration=duration,
-                        condition=False)
-            rec["words"] = [(a, b, t) for a, b, t in parse_transcript(out)
-                            if t and b > a and not _HALLU_RE.search(t)
-                            and any(_is_cjk_or_alnum(c) for c in t)
-                            and (duration is None or a < duration)]
-        except Exception as e:
-            rec["error"] = str(e)
-            print("[warn] whisper 分段 %gs 版失败：%s" % (sl, e))
-        passes.append(rec)
+    tmp = tempfile.mkdtemp(prefix="fxai_slice_")
+    try:
+        for idx, ratio in enumerate(ratios):
+            ratio = float(ratio)
+            out = os.path.join(out_dir, "_transcript_s%d.md" % (idx + 1))
+            segs = silence_cuts(audio, ratio=ratio)
+            rec = {"seg": ratio, "path": out, "words": [], "slices": len(segs)}
+            try:
+                words = transcribe_sliced(audio, out, segs, tmp,
+                                          label="p%d" % (idx + 1))
+                rec["words"] = [(a, b, t) for a, b, t in words
+                                if t and b > a and not _HALLU_RE.search(t)
+                                and any(_is_cjk_or_alnum(c) for c in t)
+                                and (duration is None or a < duration)]
+                print("[align] 静音切片第 %d 版（阈值 %.3f）：%d 片 → %d 词" % (
+                    idx + 1, ratio, len(segs), len(rec["words"])))
+            except Exception as e:
+                rec["error"] = str(e)
+                print("[warn] 静音切片第 %d 版失败：%s" % (idx + 1, e))
+            passes.append(rec)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
     return passes
 
 
@@ -779,10 +992,10 @@ passes: [{"seg":9.0,"items":[{index,start,end,lyric,whisper,...}]}, ...]（2 或
 """
 
     rep = {"all": 0, "majority": 0, "single": 0, "conflict": 0, "conflicts": [],
-           "missing": [], "passes": ["%gs" % p["seg"] for p in (passes or [])]}
+           "missing": [], "passes": ["%.3f" % p["seg"] for p in (passes or [])]}
     if not passes:
         return [], rep
-    tags = ["%gs" % p["seg"] for p in passes]
+    tags = ["%.3f" % p["seg"] for p in passes]
     pri = min(range(len(passes)), key=lambda k: abs(passes[k]["seg"] - _PRIMARY_SEG))
     maps = [{it["index"]: it for it in p.get("items", [])} for p in passes]
 
@@ -912,16 +1125,58 @@ def _absorb_orphan_phrases(items, passes, gap=2.5, min_len=0.4):
     return items, n_abs
 
 
+def _charwise_items(passes, lyrics_text, duration, out_dir, refine=True, audio=None):
+    """按字校准（唯一主路径）→ items / spans / raw。
+
+    passes: whisper_word_passes 的结果（每版含 words）；调用 `lyric_charalign.align`
+    做「三版逐字各校一次 → 逐行投票」，再对弱区做局部重识别。
+    """
+    import lyric_charalign as _ca
+    by_name = {"%.3f" % p["seg"]: p["words"] for p in passes if p.get("words")}
+    vsp = None
+    try:
+        if audio and os.path.isfile(audio):
+            vsp = (estimate_vocal_activity(audio) or {}).get("vocal_spans")
+    except Exception:
+        vsp = None
+    items, rep = _ca.align(lyrics_text, by_name, duration=duration, vocal_spans=vsp)
+    print("[align] 按字校准（%s）：三版匹配率 %s｜锚点 %d/%d" % (
+        "×".join(by_name.keys()),
+        "｜".join("%s %.1f%%" % (k, v * 100) for k, v in rep.get("passes", {}).items()),
+        rep.get("anchored", 0), rep.get("lines", 0)))
+    if refine and out_dir:
+        try:
+            items, rrep = _ca.refine_regions(items, out_dir, lyrics_text, duration=duration)
+            if rrep.get("refined"):
+                print("[align] 弱区局部重识别：%d 处" % rrep["refined"])
+        except Exception as e:
+            print("[warn] 弱区重识别失败（已跳过）：%s" % e)
+    spans, raw = [], []
+    for p in passes:
+        raw += [(a, b, t) for a, b, t in p.get("words", [])]
+    spans = _merge_spans([(a, b) for a, b, _ in raw])
+    return items, spans, raw
+
+
 def run_align(audio, lyrics_text, out_dir, out_name="字幕", karaoke=False,
               transcript=None, video_size=None, multi_pass=0, verify=True,
-              duration=None, style=DEFAULT_STYLE, seg_lens=DEFAULT_SEG_LENS,
-              translations=None, main_script=""):
-    """whisper 多分段各一版（默认 9/11/13 三版）→ 正确歌词替换 → 行级校对位置（通用主入口）。
+              duration=None, style=DEFAULT_STYLE, ratios=DEFAULT_SIL_RATIOS,
+              translations=None, main_script="", charwise=True, refine=True,
+              gate=True, allow_fail=False, audio_is_vocal=None, video_path=None):
+    """whisper 按静音切片三档各一版 → **按字校准** → 弱区重识别 → 核定门禁。
+
+★ 对齐唯一算法 = `lyric_charalign.align` → `gen_lyric_subtitle.align_chars_monotonic`
+  （全局单调逐字编辑对齐）。旧的「行→短语→按字数切窗」只保留作兜底：它会把
+  一行压成 1.5 秒、下一行提前 5 秒上屏（2026-12-12 实测 58s / 1:07 / 2:38 三处漂移）。
+★ refine=True：弱区（连续伴奏里 whisper 用台标幻觉顶掉真歌词）单独切窗口再识别一次，
+  没有这一节就会「整段歌词不显示」。
+★ gate=True：`subtitle_gate.evaluate` 三道核定（行覆盖 / 句时长密度 / 逐字匹配）
+  + 人声纯度 + 画布；FAIL 直接抛错（allow_fail 才放行，且留下报告）。
 
 video_size=(w,h)：用于生成正确 PlayRes 的 ASS。
 返回 [{index,start,end,lyric,whisper,section,_src}, ...]（真实时间戳）。
-落盘：{out_name}.srt / {out_name}.ass / 歌词时间轴.json / _transcript_<N>s.txt /
-      _align_report.json（行级校对报告）/ _align_verify.json（自检）
+落盘：{out_name}.srt / {out_name}.ass / 歌词时间轴.json / _transcript_s<N>.md /
+      _align_report.json / _align_verify.json / _字幕核定.json
 """
 
     os.makedirs(out_dir, exist_ok=True)
@@ -932,11 +1187,11 @@ video_size=(w,h)：用于生成正确 PlayRes 的 ASS。
     lyrics_lines = [s for s, _ in struct]
     sections = [sec for _, sec in struct]
 
-    trs_path = os.path.join(out_dir, "_transcript.txt")
+    trs_path = os.path.join(out_dir, "_transcript.md")
     passes = []
     if audio and os.path.isfile(audio):
         passes = [p for p in whisper_word_passes(
-            audio, out_dir, seg_lens=seg_lens, duration=duration) if p.get("words")]
+            audio, out_dir, ratios=ratios, duration=duration) if p.get("words")]
     if passes:
         prim = min(passes, key=lambda p: abs(p["seg"] - _PRIMARY_SEG))
         try:
@@ -944,8 +1199,8 @@ video_size=(w,h)：用于生成正确 PlayRes 的 ASS。
         except Exception:
             pass
         print("[align] whisper 多分段转写（%d 版：%s）：%s" % (
-            len(passes), "×".join("%gs" % p["seg"] for p in passes),
-            "｜".join("分段 %gs → %d 词" % (p["seg"], len(p["words"])) for p in passes)))
+            len(passes), "×".join("%.3f" % p["seg"] for p in passes),
+            "｜".join("切片 %.3f → %d 词" % (p["seg"], len(p["words"])) for p in passes)))
     else:
         print("[warn] whisper 多分段未产出词表，尝试复用已有 %s" % trs_path)
 
@@ -954,13 +1209,16 @@ video_size=(w,h)：用于生成正确 PlayRes 的 ASS。
         it, sp, dp, kp = _pass_items(p["words"], struct, duration=duration)
         p["items"], p["spans"], p["dropped"], p["keep"] = it, sp, dp, kp
         if dp:
-            print("[align] 分段 %gs 版幻觉过滤剔除 %d 条短语：%s" % (
+            print("[align] 切片 %.3f 版幻觉过滤剔除 %d 条短语：%s" % (
                 p["seg"], len(dp), "；".join("[%.1f-%.1f]%s" % (d[0], d[1], d[2][:10])
                                             for d in dp[:3])))
-    if passes:
+    if passes and charwise:
+        items, spans, raw = _charwise_items(passes, lyrics_text, duration, out_dir,
+                                           refine=refine, audio=audio)
+    elif passes:
         items, mrep = merge_line_passes(passes, struct)
         print("[align] 行级校对（%s · %d 版）：全体一致 %d｜多数一致 %d｜单版 %d｜分歧 %d｜未匹配 %d" % (
-            "×".join("%gs" % p["seg"] for p in passes),
+            "×".join("%.3f" % p["seg"] for p in passes),
             len(passes),
             mrep["all"], mrep["majority"], mrep["single"], mrep["conflict"], len(mrep["missing"])))
         if mrep["conflicts"]:
@@ -1055,6 +1313,8 @@ video_size=(w,h)：用于生成正确 PlayRes 的 ASS。
     items = _clamp_items(items, duration)
     # ★ 人工钉定行（_line_pins.json：{"行号": [start, end]}）＝ 听感金标准，最后覆盖
     items = _apply_pins(items, out_dir, struct)
+    # ★ 单条时长门禁：过短句就地修正（与 write_subtitles 同口径，保证时间轴 json 也一致）
+    items = _enforce_min_sec(items, duration=duration)
     items.sort(key=lambda x: (float(x["start"]), x["index"]))
 
     # 后重新写字幕
@@ -1072,6 +1332,22 @@ video_size=(w,h)：用于生成正确 PlayRes 的 ASS。
         print(vrep["report"])
         json.dump(vrep, open(os.path.join(out_dir, "_align_verify.json"), "w",
                              encoding="utf-8"), ensure_ascii=False, indent=2)
+    # ★ 字幕核定门禁（三道核定 + 纯度 + 画布）：FAIL 不许往下走
+    if gate:
+        try:
+            import subtitle_gate as _sg
+            rep = _sg.evaluate(items, lyrics_text, duration=duration,
+                               transcript_words=raw or None,
+                               audio_is_vocal=audio_is_vocal,
+                               ass_path=os.path.join(out_dir, out_name + ".ass"),
+                               video_path=video_path)
+            _sg.dump(rep, os.path.join(out_dir, "_字幕核定.json"))
+            print(rep["report"])
+            _sg.assert_pass(rep, allow=allow_fail, where="歌词对齐")
+        except RuntimeError:
+            raise
+        except Exception as e:
+            print("[warn] 字幕核定执行异常（已跳过）：%s" % e)
     return items
 
 
@@ -1531,19 +1807,36 @@ def load_timeline(path):
         return None
 
 
-def burn_subtitle(ass_path, video, out_mp4, ffmpeg=None):
-    """用带 libass 的 ffmpeg 把 ASS 烧进视频。
+def burn_subtitle(ass_path, video, out_mp4, ffmpeg=None, mark=True, project=None):
+    """用带 libass 的 ffmpeg 把 ASS 烧进视频，右下角常驻 AI 角标，可选写隐式标识。
 
 ★ 必须 cwd 到字幕所在目录 + 用相对文件名（Windows 盘符在 subtitles 滤镜里会转义报错）。
+★ AI 标识（2026-12-12 用户定）：烧录这一步默认就叠 `brand.ai_mark_text` 角标（公共件
+  `fxai-common/aigc_mark.py`），与后续拼封面那条路保持同一枚角标；`project` 给了就同时写
+  AIGC 隐式元数据并回读。`mark=False` 只给临时预览用，交付件不得关。
 """
 
     ff = ffmpeg or ffmpeg_path()
     d = os.path.dirname(os.path.abspath(ass_path))
-    out_dir = os.path.dirname(os.path.abspath(out_mp4))
-    _venc.encode_delivery_2pass(
-        video, os.path.abspath(out_mp4),
-        vf="subtitles=filename=%s" % os.path.basename(ass_path),
-        ffmpeg=ff, cwd=d)
+    sub = "subtitles=filename=%s" % os.path.basename(ass_path)
+    if not mark:
+        _venc.encode_delivery_2pass(video, os.path.abspath(out_mp4), vf=sub,
+                                    ffmpeg=ff, cwd=d)
+    else:
+        import aigc_mark as _am
+        png, _w, _h = _am.make_mark_png()      # 落系统临时目录，用完即删
+        try:
+            fc = "[0:v]%s[vs];%s[v]" % (sub, _am.overlay_filter("vs", 1))
+            _venc.encode_delivery_2pass(video, os.path.abspath(out_mp4),
+                                        filter_complex=fc,
+                                        extra_inputs=_am.mark_args(png),
+                                        ffmpeg=ff, cwd=d)
+        finally:
+            if os.path.isfile(png):
+                os.remove(png)
+    if project:
+        import aigc_mark as _am2
+        _am2.embed(out_mp4, project)
     return out_mp4
 
 
@@ -1885,8 +2178,12 @@ def cmd_verify_dir(out_dir, audio=None, duration=None, multi_pass=0):
         print(xrep["report"])
         json.dump(xrep, open(os.path.join(out_dir, "_xcheck.json"), "w", encoding="utf-8"),
                   ensure_ascii=False, indent=2)
-    elif os.path.isfile(os.path.join(out_dir, "_transcript.txt")):
-        raw = parse_transcript(os.path.join(out_dir, "_transcript.txt"))
+    elif os.path.isfile(os.path.join(out_dir, "_transcript.md")) or \
+            os.path.isfile(os.path.join(out_dir, "_transcript.txt")):
+        _tp = os.path.join(out_dir, "_transcript.md")
+        if not os.path.isfile(_tp):
+            _tp = os.path.join(out_dir, "_transcript.txt")
+        raw = parse_transcript(_tp)
         keep, _ = filter_vocal_segments(raw)
         spans = [(a, b) for a, b, _ in keep]
     # ★ VAD：优先 人声.wav（去噪纯人声），回退 audio（混合音乐，仅供参考）

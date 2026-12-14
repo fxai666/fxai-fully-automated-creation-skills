@@ -14,8 +14,9 @@
 
 用法：
     from global_config import get, python_exe, brand_asset, font_dir
-    python global_config.py --init       # 安装时采集并写入
-    python global_config.py --show       # 打印当前采集口径
+    python global_config.py --init                # 安装时采集并写入
+    python global_config.py --show                # 打印当前采集口径
+    python global_config.py --set-version 3.1     # 安装/升级时记录当前技能包版本到顶层 version（覆盖写）
 """
 import argparse
 import json
@@ -151,26 +152,52 @@ def collect():
     return found
 
 
+def _save(cfg):
+    """整份写回全局配置（UTF-8 + 末尾换行），目录不存在则建。"""
+    p = config_path()
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8") as fh:
+        json.dump(cfg, fh, ensure_ascii=False, indent=2)
+        fh.write("\n")
+    return p
+
+
+# 顶层 version：与官网 upgrade/skill.json、自动更新器 fxai_update_state.json 的 version 同名，全链路一致。
+SKILL_VERSION_KEY = "version"
+
+
+def set_version(version):
+    """安装/升级时记录当前技能包版本到顶层 version（覆盖写，便于升级后刷新）。返回 (路径, 版本)。"""
+    version = (version or "").strip().lstrip("Vv")
+    if not version:
+        raise ValueError("版本号缺失")
+    cfg = load()
+    cfg[SKILL_VERSION_KEY] = version
+    return _save(cfg), version
+
+
 def init_config():
     """安装环节调用：合并采集结果，打印待补键，返回 (路径, 写入键列表)。"""
-    p = config_path()
     cfg = load()
     wrote = []
     for key, val in collect().items():
         if _put(cfg, key, val):
             wrote.append(key)
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    with open(p, "w", encoding="utf-8") as fh:
-        json.dump(cfg, fh, ensure_ascii=False, indent=2)
-        fh.write("\n")
-    return p, wrote
+    return _save(cfg), wrote
 
 
 def main():
     ap = argparse.ArgumentParser(description="凤希AI 全局配置采集与查看")
     ap.add_argument("--init", action="store_true", help="采集本机数据并合并写入全局配置")
     ap.add_argument("--show", action="store_true", help="打印当前全局配置采集口径")
+    ap.add_argument("--set-version", dest="set_version", metavar="VER", default=None,
+                    help="记录当前技能包版本到全局配置（覆盖写）")
     a = ap.parse_args()
+    ver = a.set_version
+    if ver:
+        p, v = set_version(ver)
+        print("已记录技能包版本 %s → %s（键 %s）" % (v, p, SKILL_VERSION_KEY))
+        return 0
     if a.init:
         p, wrote = init_config()
         print("全局配置：%s" % p)
@@ -186,6 +213,7 @@ def main():
     if a.show:
         cfg = load()
         print("全局配置：%s" % config_path())
+        print("  %-20s %s" % (SKILL_VERSION_KEY, get(SKILL_VERSION_KEY, "", cfg) or "（未填）"))
         for k in COLLECT_KEYS:
             print("  %-20s %s" % (k, get(k, "", cfg) or "（未填）"))
         print("  %-20s %s" % ("python_exe(生效)", python_exe(cfg)))

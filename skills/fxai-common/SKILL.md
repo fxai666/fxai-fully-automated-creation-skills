@@ -12,8 +12,9 @@ description: fxai 全系列技能共用的底层公共件（**公共目录，不
 | `SKILL.md` | 本文件：本公共件是什么/谁依赖它/提供哪些函数/等任务纪律/ref 路径语义（代码层事实 + 指针） |
 | `fxai_common.py` | 函数实现，被别的技能 import；**不用通读**，只在改公共函数或排障时查对应函数 |
 | `video_tone.py` | **分段视频的影调/接缝对齐**（纯后处理，不依赖 8188）。拼段前段间跳色、画面发灰时用；算法与 `FxAiToneMatch` / `FxAiSeamColorMatch` 同口径 |
-| `video_encode.py` | **最终交付成片编码**：按「上限 2000 kbps」（目标 1900）取参数、两遍编码、只判上界的码率验收。规格见 `fxai-standard/references/12-交付视频编码规格.md` |
-| `subtitle_style.py` | **ASS 字幕样式与字号档位的唯一真相源**：横屏 38、竖屏短边 <960→32 / ≥960→48（离散档，2026-12-01 改），`ass_header()` 生成表头，`assert_fixed_header()` 门禁。MV / SRT 转换 / 字幕技能 / 短剧 / slide-video 全依赖它 |
+| `video_encode.py` | **最终交付成片编码**：按「目标 1600 kbps、上限 1800 kbps」取参数、两遍编码、只判上界的码率验收。规格见 `fxai-standard/references/12-交付视频编码规格.md` |
+| `subtitle_style.py` | **ASS 字幕样式与字号档位的唯一真相源**：横屏按画面宽区间 ≤1400→32 / >1400→36、竖屏按画面宽区间 ≤960→32 / >960→40（离散档，2026-12-01 改），`ass_header()` 生成表头，`assert_fixed_header()` 门禁。MV / SRT 转换 / 字幕技能 / 短剧 / slide-video 全依赖它 |
+| `font_size.py` | **字号查询工具**：给尺寸（或给视频路径用 ffprobe 实测）返回档位、字号、字面高、下边距、单行容量。`python font_size.py 1280x768` / `--table` / `--scan 1280x768,1920x1080` / `--range 1000-1400` / `--video x.mp4` / `--json`；库调用 `pick(w,h)` / `pick_by_video(path)`。档位数值只读 `subtitle_style`，本文件不存字号 |
 | `aigc_mark.py` | **所有最终交付视频的 AIGC 隐式标识**：`embed()` 写入 + `verify()` 回读验收 + 命令行验收门。字段规范见 `fxai-standard/references/01-产出铁律.md`「成片品牌标识」 |
 | `rework.py` | **返修/指定生成的公共判定**：`parse_shots()` 取 1 起场景号，`plan_mode()` 区分「指定场景(不连续) / 连续区间 / 续跑 / 整片」，`is_rework()` 判是否只重渲一段 |
 | `rework_batch.py` | **返修编排器**：`--shots` 逐镜串行（无指定场景入口的技能用）；`--scenes` / `--start-index` / `--resume-from` 一次提交 |
@@ -62,11 +63,17 @@ fixed = video_tone.align(段列表, outdir="tmp/tone")   # 返回等长同序的
 产线不各自写 `-b:v` / `-crf`；交付前跑 `assert_delivery_bitrate()` 验收。
 函数清单见 01 册，规格与判据见 `fxai-standard/references/12-交付视频编码规格.md`。
 
-### AIGC 隐式标识（`aigc_mark.py`）
+### AIGC 标识：隐式元数据 + 显式角标（`aigc_mark.py`）
 
-所有最终交付视频（成片 / 对比片 / 宣传样片）除画面显式角标外，必须有 `AIGC` 隐式元数据。
-封装时走 `embed(path, project, author=None)`（幂等，`-c copy` 不动画面），交付前逐个走
-`verify(path)`（`Label=1` 且字段齐全，缺键抛错）；命令行入口逐个验收并返回 0/1。
+所有最终交付视频（成片 / 对比片 / 宣传样片）**显式角标与隐式元数据两样都要有**，本模块一处提供。
+
+- **隐式**：封装时走 `embed(path, project, author=None)`（幂等，`-c copy` 不动画面），交付前逐个走
+  `verify(path)`（`Label=1` 且字段齐全，缺键抛错）；命令行入口逐个验收并返回 0/1。
+- **显式**：`make_mark_png(out_png=None, text=None, font_size=None)` 现生成右下角品牌角标 PNG
+  （返回 `(png, 宽, 高)`，默认落系统临时目录），`mark_args(png)` 给 ffmpeg 输入参数，
+  `overlay_filter(base_label, idx)` 给 `overlay=W-w-24:H-h-24:shortest=1` 滤镜片段。
+  文案唯一来源 `brand.ai_mark_text`，位置/样式按规范固定，产线不另画一套、不硬编码品牌名。
+
 规则正文与字段规范只写 `fxai-standard/references/01-产出铁律.md`「成片品牌标识」，产线只调用。
 
 ### 返修/指定生成（`rework.py` + `rework_batch.py`）

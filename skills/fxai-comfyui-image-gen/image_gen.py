@@ -48,7 +48,7 @@ DEFAULT_SAVE_DIR = os.getcwd()
 # =====================================================================
 def ref_for(role=None):
     """角色参考图相对路径（喂给工作流节点，由 ComfyUI 服务端解析，不外漏本机目录）。
-role: None/""         -> 纯场景，无人物参考（返回空串）
+role: None/""         -> 无角色参考（群演 / NPC / 其他角色由提示词决定，返回空串）
      "woman"/"女"/省略 -> 女性 000（默认）
      "man"/"男"        -> 男性 001
      "both"/"双人"/... -> 001,000（双人同框）
@@ -102,7 +102,7 @@ def _clamp_size(v, name="width"):
 # 因此规则**只针对「直接引用角色底图」这一种情况**（role=woman/man/both → 挂 000/001）：
 #   ①【穿搭/服装】词（缺 → 报错）；②【头型/发型】词（缺 → 报错）；③ 发饰/配饰（缺 → 告警建议）。
 # 其他情况一律免检：
-#   · 纯场景图 role=None（画面里没人）；
+#   · 无角色参考图 role=None（未注入自有角色；群演 / NPC / 其他角色由提示词决定，免检）；
 #   · 二次生成 / 场景融合——输入本身就是「已经穿好衣服的角色图」，不必再描述穿搭；
 #     这种也走 role=None（或显式传 allow_no_outfit=True）。
 # =====================================================================
@@ -117,7 +117,7 @@ def generate_image(prompt, role="woman", width=1280, height=720,
 
 参数：
   prompt      : 中文提示词（千问2.1 原生中文理解，无需翻译成英文）
-  role        : "woman"(默认)/"man"/"both"/None(纯场景)。人物图务必指定，固定自有角色五官
+  role        : "woman"(默认)/"man"/"both"/None(无角色参考)。人物图务必指定，固定自有角色五官
   width/height: 像素。公众号横幅建议 1280x720
   tag         : 输出文件名（不含扩展名）；None 则自动用时间戳
   comfy_subdir: ComfyUI 输出根下的子目录名（节点117「目录」）
@@ -172,7 +172,7 @@ def main():
     import argparse
     ap = argparse.ArgumentParser(description="本地 ComfyUI 中文提示词生图（经 fxai-workflow/comfy_client）")
     ap.add_argument("prompt", help="中文提示词")
-    ap.add_argument("--role", default="woman", help="woman/man/both/空(纯场景)")
+    ap.add_argument("--role", default="woman", help="woman/man/both/空(无角色参考)")
     ap.add_argument("--w", type=int, default=1280)
     ap.add_argument("--h", type=int, default=720)
     ap.add_argument("--tag", default=None, help="输出文件名(无扩展名)")

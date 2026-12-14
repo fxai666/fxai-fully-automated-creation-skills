@@ -54,7 +54,7 @@ _SONG_KEEP_FILES = {
     "歌曲.md", "场景素材.md", "分镜剧本.md", "运镜提示词.md", "场景提示词.md", "MV提交提示词.json", "ComfyUI任务记录.md",
     "制作.json", "meta.json", "歌词时间轴.json", "音乐.wav", "字幕.ass", "字幕.srt",
 }
-_SONG_KEEP_PREFIX = ("成片_", "合并_") # 带分辨率后缀的交付视频
+_SONG_KEEP_PREFIX = ("成片_", "母版_", "合并_") # 带分辨率后缀的交付视频（合并_=老项目母版，兼容保留）
 _SONG_KEEP_DIRS = {"图片", ".workbuddy"} # 产出图归档 + 项目记忆（清理时整目录保留）
 # ⚠️ 例外（agent 自己的记录，重渲需要，保留）：
 # - _vocal_spans.json：whisper 原始人声窗。produce_song --phase render --reuse-music 时跳过对齐，
@@ -65,60 +65,6 @@ _SONG_KEEP_DIRS = {"图片", ".workbuddy"} # 产出图归档 + 项目记忆（�
 # - _assets.json：人物/场景/道具参考图的服务端相对路径缓存（char_rels/scene_rels/prop_rels）。
 #   --mv-only 复用已生成图、resolve_prop_rels 写回都依赖它；缺失会让下次重渲找不到参考图、
 #   被迫重新生图或反查日志（日志也带 _ 前缀会被一并清掉），故必须保留。
-def split_fourview_front(png_path, out_path=None):
-    """从四视图里裁出「正面全身」那一格，作为 Ref2VA 的人物参考图。
-
-    🔴 为什么必须裁（2026-12-07 固化）：四视图里有 4 个同一个人，直接喂 H3 多参考会让模型
-       在画面里复制出两个人；而且四视图首格是半身像、后三格是全身，配饰信息（帽子/围巾）
-       自相矛盾，会出现「同一支片子里一会儿戴帽一会儿不戴」。Ref2VA 的人物参考图必须是
-       **单张正面全身照**。
-
-    四视图布局固定：半身像 | 正面全身 | 侧面 | 背面（等宽四栏、近白底）。
-    做法：按「非白像素列分布」找 4 个连通区间，取第 2 格，上下按非白裁到人物边界，
-    再补白到 9:16（720x1280）——补白不改变人物比例，H3 认得白底参考图。
-
-    返回 (单张png路径, 是否成功)。裁不出 4 格时返回 (原图路径, False)，调用方决定是否告警。
-    """
-    try:
-        from PIL import Image
-        import numpy as np
-    except Exception:
-        return png_path, False
-    try:
-        im = Image.open(png_path).convert("RGB")
-        w, h = im.size
-        a = np.asarray(im).astype(int)
-        colsum = (a.sum(2) < 720).sum(0)          # 非白像素的列分布
-        thresh = max(3, colsum.max() * 0.02)
-        on = colsum > thresh
-        spans, s0 = [], None
-        for x, v in enumerate(on):
-            if v and s0 is None:
-                s0 = x
-            elif not v and s0 is not None:
-                if x - s0 > w * 0.03:
-                    spans.append((s0, x))
-                s0 = None
-        if s0 is not None:
-            spans.append((s0, w))
-        if len(spans) < 3:                        # 不是四视图（或已经是单张）→ 原样返回
-            return png_path, False
-        x0, x1 = spans[1]                         # 第 2 格 = 正面全身
-        sub = im.crop((x0, 0, x1, h))
-        b = np.asarray(sub).astype(int)
-        rows = np.where((b.sum(2) < 720).sum(1) > 2)[0]
-        if len(rows):
-            sub = sub.crop((0, max(0, rows.min() - 6), sub.size[0], min(h, rows.max() + 7)))
-        pw, ph = sub.size
-        tw = max(pw, int(round(ph * 9.0 / 16.0)))
-        canvas = Image.new("RGB", (tw, ph), (255, 255, 255))
-        canvas.paste(sub, ((tw - pw) // 2, 0))
-        canvas = canvas.resize((720, 1280), Image.LANCZOS)
-        out_path = out_path or (os.path.splitext(png_path)[0] + "_单.png")
-        canvas.save(out_path)
-        return out_path, True
-    except Exception:
-        return png_path, False
 
 
 _SONG_KEEP_TEMP = {"_vocal_spans.json", "_music_ref.json", "_assets.json",
@@ -126,35 +72,81 @@ _SONG_KEEP_TEMP = {"_vocal_spans.json", "_music_ref.json", "_assets.json",
                    "_fxai_memory.md", "_fxai_project.json"}
 
 
+def _manifest_keep_names(song_dir):
+    """读 meta.json outputs，递归展开成保留文件名集合；返回 (集合, 是否有 outputs)。
+    清单是「成片后清理」的唯一白名单：要留什么，先在 outputs 里登记什么。"""
+    import json as _json
+    keep = set()
+    meta_p = os.path.join(song_dir, "meta.json")
+    if not os.path.isfile(meta_p):
+        return keep, False
+    try:
+        with open(meta_p, encoding="utf-8") as f:
+            obj = _json.load(f)
+    except Exception:
+        return keep, False
+    outputs = obj.get("outputs")
+    if not isinstance(outputs, dict) or not outputs:
+        return keep, False
+
+    def walk(v):
+        if isinstance(v, str):
+            keep.add(v)
+        elif isinstance(v, (list, tuple)):
+            for x in v:
+                walk(x)
+        elif isinstance(v, dict):
+            for x in v.values():
+                walk(x)
+
+    for v in outputs.values():
+        walk(v)
+    return keep, True
+
+
 def cleanup_song_tmp(song_dir):
-    '生成完成后清理中间件/临时件：删除 _ 开头的临时文件（whisper 转录/人声段/对齐报告/各阶段日志/\n回收脚本/抽帧）、__pycache__ / .cache* / *.bak，仅保留约定交付物。\n\n删除策略只命中「显式临时模式」（`_` 前缀、`.bak` 后缀、缓存目录），未知文件/目录一律不动，安全。\n返回 (removed:list, kept:list) 便于日志。\n'
-
-
-
-
-
+    """成片后清理：以交付清单 meta.json outputs 为唯一白名单，清单外的中间文件一律清。
+    - 保留：outputs 列出的文件 + 图片/ + 清单/记忆 + 重渲必需缓存 + 视频前缀文件。
+    - 清理：其余所有文件（临时转录/报告/作废封面/.miora 工程稿/各中间版本）与目录（assets/、_tmp/、缓存）。
+    - 兼容：项目无 outputs 时回退旧策略（只删 `_` 前缀/.bak/缓存目录），不误删老项目文件。
+    返回 (removed, kept)。"""
     removed, kept = [], []
     if not os.path.isdir(song_dir):
         return removed, kept
+    keep_files, has_manifest = _manifest_keep_names(song_dir)
+
     for name in os.listdir(song_dir):
         p = os.path.join(song_dir, name)
         if os.path.isdir(p):
             if name in _SONG_KEEP_DIRS:
                 kept.append(name + "/")
                 continue
-            if name == "__pycache__" or name.startswith(".cache"):
+            # 清单驱动：非白名单目录一律清（assets/场景规格、_tmp 等）；兼容模式只清缓存
+            if has_manifest or name == "__pycache__" or name.startswith(".cache"):
                 shutil.rmtree(p, ignore_errors=True)
                 removed.append(name + "/")
             continue
-        if name in _SONG_KEEP_FILES or name.startswith(_SONG_KEEP_PREFIX) or name in _SONG_KEEP_TEMP:
-            kept.append(name)
-            continue
-        if name.startswith("_") or name.endswith(".bak"):
+        if has_manifest:
+            # 白名单 = 交付清单 outputs ∪ 固有创作文档/清单/缓存/视频前缀
+            if (name in keep_files or name in _SONG_KEEP_FILES or name in _SONG_KEEP_TEMP
+                    or name.startswith(_SONG_KEEP_PREFIX)):
+                kept.append(name)
+                continue
             try:
                 os.remove(p)
                 removed.append(name)
             except OSError:
                 pass
+        else:
+            if name in _SONG_KEEP_FILES or name.startswith(_SONG_KEEP_PREFIX) or name in _SONG_KEEP_TEMP:
+                kept.append(name)
+                continue
+            if name.startswith("_") or name.endswith(".bak"):
+                try:
+                    os.remove(p)
+                    removed.append(name)
+                except OSError:
+                    pass
     return removed, kept
 
 
@@ -192,7 +184,8 @@ def gen_mv(mode, aud_rel, char_rel=None, scene_ref=None,
            char_desc=None, scene_desc=None, ref2va_prompts=None,
            seg_prompts=None, char_descs=None, subdir=None, prompt_out=None,
            start_index=None, end_index=None, model=None, prop_rel=None,
-           relay_flags=None, auto_relay=True):
+           relay_flags=None, auto_relay=True, scene_indices=None, relay_run_limit=None,
+           prop_rels_by_seg=None):
     """生成 MV 视频（MiniMax 三模式：single 单场景 / multi 多场景 / multiref 多参考）。
 
     实现见公共件 fxai-audio-video（音频驱动 → 视频，数字人口播共用同一份）。
@@ -207,6 +200,8 @@ def gen_mv(mode, aud_rel, char_rel=None, scene_ref=None,
                      subdir=subdir or ("mv_%s" % mode), prompt_out=prompt_out,
                      start_index=start_index, end_index=end_index, model=model,
                      relay_flags=relay_flags, auto_relay=auto_relay,
+                     scene_indices=scene_indices, relay_run_limit=relay_run_limit,
+                     prop_rels_by_seg=prop_rels_by_seg,
                      kind="sing", prefix="mv",
                      multiref_landscape=(mode == "multiref"
                                          and int(size[0]) > int(size[1])),

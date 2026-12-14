@@ -9,7 +9,7 @@
   · fxai-weixin-gzh-publisher/scripts/html_guard.py  check()  —— 建草稿 / check-html 都过它
   · fxai-voiceover-script/script_gen.py                     —— 生成口播稿时默认转敬称 + 提交前拦一道
 
-管辖范围与豁免（避免误拦引用与代码）：
+管辖范围与豁免（防误拦引用与代码）：
   · 只查正文可见文字；HTML 标签、属性、<style>/<script>/<!--注释--> 不查
   · Markdown 的引用行（行首 >）、围栏代码块、行内代码 `...` 不查（他人原话 / 代码）
   · 标题不归本门禁管——发布规范 13 册明确「第二人称」是 mass 档合法标题钩子

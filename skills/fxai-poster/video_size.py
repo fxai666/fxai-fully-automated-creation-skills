@@ -43,9 +43,23 @@ def ffprobe_bin():
 
 
 def probe_size(video):
-    """读成片宽高，返回 (w, h)。读不到抛 RuntimeError（绝不静默退回默认尺寸）。"""
+    """读成片宽高，返回 (w, h)。读不到抛 RuntimeError（绝不静默退回默认尺寸）。
+
+    🔴 唯一口径在 `fxai-common/video_meta.probe_video_size`（2026-12-12 定）：
+    全技能包共用同一份实测实现，本函数只是薄封装，禁各自再造一套读法。
+    """
     if not video or not os.path.isfile(video):
         raise RuntimeError("视频不存在，无法探测尺寸：%s" % video)
+    common = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                          "fxai-common")
+    if common not in __import__("sys").path:
+        __import__("sys").path.insert(0, common)
+    try:
+        import video_meta
+        m = video_meta.probe_video_meta(video)
+        return int(m["w"]), int(m["h"])
+    except Exception:
+        pass
     out = subprocess.run(
         [ffprobe_bin(), "-v", "error", "-select_streams", "v:0",
          "-show_entries", "stream=width,height", "-of", "json", video],

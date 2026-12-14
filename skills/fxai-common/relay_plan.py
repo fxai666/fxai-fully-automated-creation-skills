@@ -103,17 +103,16 @@ def subject_key(item):
     return tuple(imgs[:-1])
 
 
-# 自动续接的三道门（2026-12-05 用户定，替代旧「只看同场景」）：
-#   ① 同场景；② 人物绑定序列不变（没有人进/出、没有换 Subject 位）；
-#   ③ 连续续接次数 < RELAY_RUN_LIMIT（默认 4，即最多 3 次续接）。
-# 用户口径：不写「≤3」，执行程序统一写「< 4」，避免边界歧义。
+# 自动续接的三道门（2026-12-05 定，2026-12-13 按用户口径收紧）：
+#   ① 同场景；② 人物只进不出或只出不进（整批换人才断）；③ 连续续接次数 < 3。
+# 用户口径（2026-12-13）：一条续接链里的镜头数小于 4，即最多 3 个镜头串成一条、最多 2 次续接。
 # 显式 relay 永远优先；自动断开的接缝会被调用方打印原因，方便回分镜层改设计。
-RELAY_RUN_LIMIT = 4
-MAX_RELAY_RUN = RELAY_RUN_LIMIT - 1   # 兼容旧名：旧 max_run=3 ⇔ 新 limit=4
+RELAY_RUN_LIMIT = 3
+MAX_RELAY_RUN = RELAY_RUN_LIMIT - 1   # 兼容旧名：连续续接次数上限（开区间）
 
 
 def _resolve_limit(relay_run_limit, max_run):
-    """兼容旧 max_run 参数；新口径一律用 relay_run_limit（连续次数 < 4）。"""
+    """兼容旧 max_run 参数；新口径一律用 relay_run_limit（连续次数 < 3，即 3 镜成链）。"""
     if max_run is not None:
         return max(2, int(max_run) + 1)
     return max(2, int(relay_run_limit or RELAY_RUN_LIMIT))
@@ -125,7 +124,7 @@ def plan_ex(keys, explicit=None, auto=True, subjects=None,
 
     keys: 每段场景标识；subjects: 每段人物绑定序列（subject_key() 的输出，可缺省）。
     explicit: 与 keys 等长，True/False/None；None = 走自动。
-    relay_run_limit: 连续续接次数上限（开区间），默认 4 → 第 4 次不勾。
+    relay_run_limit: 连续续接次数上限（开区间），默认 3 → 第 3 次不勾（最多 3 镜成链）。
     reasons 取值：relay / scene_change / subject_change / run_limit / explicit / auto_off / last。
     """
     keys = list(keys or [])
@@ -151,10 +150,12 @@ def plan_ex(keys, explicit=None, auto=True, subjects=None,
             continue
         s1 = subjects[i] if subjects and i < len(subjects) else None
         s2 = subjects[i + 1] if subjects and i + 1 < len(subjects) else None
-        if s1 is not None and s2 is not None and s1 != s2:
-            reasons[i] = "subject_change"
-            run = 0
-            continue
+        if s1 is not None and s2 is not None:
+            _a, _b = set(s1), set(s2)
+            if not (_a <= _b or _b <= _a):
+                reasons[i] = "subject_change"
+                run = 0
+                continue
         # 用户口径：连续次数 < limit 才允许；run 是已勾的连续次数，本次是第 run+1 次
         if not (run + 1 < limit):
             reasons[i] = "run_limit"

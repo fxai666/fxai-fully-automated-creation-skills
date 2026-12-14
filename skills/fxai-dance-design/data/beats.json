@@ -1,0 +1,64 @@
+{
+  "domain": "beats",
+  "display": "卡点链模板",
+  "match_rule": "按每段的拍数与强度曲线选模板；三段落点必须是 重拍 → 流动 → 收势。",
+  "note": "卡点链只给节奏骨架与动作密度，具体的舞蹈术语从 glossary.json 取。",
+  "categories": [
+    { "id": "four", "name": "四拍基础", "en": "four-beat basic" },
+    { "id": "eight", "name": "八拍完整", "en": "eight-beat phrase" },
+    { "id": "accent", "name": "重拍强化", "en": "accent pattern" },
+    { "id": "flow", "name": "流动过渡", "en": "flow pattern" },
+    { "id": "finish", "name": "收势", "en": "finish pattern" }
+  ],
+  "entries": [
+    {
+      "id": "four-01", "name": "四拍：沉-弹-停-换", "category": "four", "tier": "high",
+      "summary": "最稳的基础链，治水母晃动。",
+      "keywords": ["四拍", "沉弹停换"],
+      "beats": ["1 屈膝下沉", "2 蹬地弹起", "3 急停定格", "4 重心换侧"],
+      "body": "每拍只一个动作；第 3 拍的定格是链子的锚点。"
+    },
+    {
+      "id": "eight-01", "name": "八拍：起势+主段+收", "category": "eight", "tier": "high",
+      "summary": "三段式在八拍内的最小完整实现。",
+      "keywords": ["八拍", "完整段"],
+      "beats": ["1-2 入场起势", "3-4 主段第一次推进", "5-6 重拍爆点", "7 流动过渡", "8 收势定格"],
+      "body": "1-2 与 7-8 不得省，省了就会无限循环或动作断裂。"
+    },
+    {
+      "id": "accent-01", "name": "重拍急停链", "category": "accent", "tier": "high",
+      "summary": "配 Beat-Sync Slider 正权重。",
+      "keywords": ["急停", "重拍", "卡点"],
+      "beats": ["重拍前 1 拍蓄力", "重拍瞬间急停定格", "后 1 拍流动化解"],
+      "body": "急停后必须接流动拍，否则整段僵硬。"
+    },
+    {
+      "id": "accent-02", "name": "强弱交替链", "category": "accent", "tier": "mid",
+      "summary": "防全程同一力度。",
+      "keywords": ["强弱交替", "力度曲线"],
+      "beats": ["强拍大动作", "弱拍小动作", "强拍再起", "弱拍收"],
+      "body": "强弱至少交替两轮，才形成节奏感。"
+    },
+    {
+      "id": "flow-01", "name": "流动过渡链", "category": "flow", "tier": "mid",
+      "summary": "两个爆点之间的桥。",
+      "keywords": ["过渡", "流动"],
+      "beats": ["重心流动", "手臂波浪", "脚步跟上", "接下一重拍"],
+      "body": "过渡拍不设定格，保持连续。"
+    },
+    {
+      "id": "finish-01", "name": "定格收势链", "category": "finish", "tier": "high",
+      "summary": "防止无限循环。",
+      "keywords": ["收势", "定格", "落定"],
+      "beats": ["最后一个大动作", "缓冲 1 拍", "定格 1-2 拍"],
+      "body": "收势后动作收住；写清最终姿态。"
+    },
+    {
+      "id": "finish-02", "name": "下行收势链", "category": "finish", "tier": "high",
+      "summary": "多段连续舞蹈的段间收尾。",
+      "keywords": ["下行收势", "回站姿"],
+      "beats": ["大动作下落", "重心回落", "回到站姿站稳"],
+      "body": "适合 0.00s 多段续接时的段尾。"
+    }
+  ]
+}

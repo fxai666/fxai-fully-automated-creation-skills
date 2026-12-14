@@ -42,6 +42,7 @@ import cover_layout as CL       # noqa: E402
 GEN_PIXELS = {
     "vert_9x16": (864, 1536),
     "vert_3x4": (1056, 1440),
+    "vert_3x5": (768, 1280),  # 精确 3:5 的 32 倍数，纯缩放不裁切
     "square_1x1": (1024, 1024),
     "horiz_16x9": (1536, 864),
     "wechat_235": (1216, 512),
@@ -53,6 +54,7 @@ GEN_PIXELS = {
 RATIO_WORD = {
     "vert_9x16": "9:16 竖版画幅",
     "vert_3x4": "3:4 竖版画幅",
+    "vert_3x5": "3:5 竖版画幅",
     "square_1x1": "1:1 方形画幅",
     "horiz_16x9": "16:9 横版画幅",
     "wechat_235": "2.35:1 横向宽幅",
@@ -121,7 +123,7 @@ def _vert_title_texts(t, side, w, h):
         '%s一条细金色竖线作为装饰线，与主标等高，线宽约两个字宽的十分之一；'
         % p["deco"],
         '文字区只垫一层极淡的深蓝黑半透明色带，黑色浓度约 %.2f（约七成透明、能清楚看见'
-        '背后的台灯与设备景物），靠米白字的清晰度而非压黑背景来保证可读，'
+        '背后的景物细节），靠米白字的清晰度而非压黑背景来保证可读，'
         '%s，不遮住人物；' % (CL.TEXT_MASK_ALPHA, p["band"]),
     ]
     if t["badge"]:
@@ -221,7 +223,10 @@ def build_prompt(cfg, size_key, side="right", no_text=False, role=None):
     if size_key not in GEN_PIXELS:
         raise SystemExit("未知尺寸 key：%s（可选 %s）" % (size_key, ", ".join(GEN_PIXELS)))
     w, h = GEN_PIXELS[size_key]
-    brief = cfg.get("gen_brief") or {}
+    # 竖版尺寸优先读竖版专用构图 brief：横版「人物立右侧/左侧街道」套到竖版会构图错乱。
+    # 项目未单独写 gen_brief_vert 时回退通用 gen_brief（保持向后兼容）。
+    brief = (cfg.get("gen_brief_vert") or {}) if h > w else {}
+    brief = brief or (cfg.get("gen_brief") or {})
     missing = [k for k in BRIEF_KEYS if not str(brief.get(k, "")).strip()]
     if missing and not no_text:
         raise SystemExit("项目 封面.json 缺 gen_brief 字段：%s（画面内容由项目提供）"

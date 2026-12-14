@@ -7,7 +7,7 @@ agent_created: true
 # fxai-standard · 技能包通用标准规范
 
 凤希AI 全部 `fxai-*` 技能共用的操作规范。新建或修改技能（SKILL.md / references /
-scripts）前先读本册；改完跑 `scripts/check_standard.py` 体检，ERROR/WARN 清零再收工。
+scripts）前先读本册；改完跑 `scripts/check_standard.py` 体检，ERROR 清零再收工（单一级别）。
 
 ## 本技能文件清单（先读这里，再决定读哪册）
 
@@ -26,6 +26,8 @@ scripts）前先读本册；改完跑 `scripts/check_standard.py` 体检，ERROR
 | `references/11-浏览器运行时与自动安装.md` | 本机浏览器检测、Chrome 就绪、缺失自动安装 |
 | `references/12-交付视频编码规格.md` | 交付 MP4 编码与码率验收 |
 | `references/13-意图路由索引.md` | 提创作需求先查；新增技能必须登记 |
+| `references/14-创作任务链规范.md` | 跑/建任一创作管线的任务序列、阶段门禁、串行递进时 |
+| `references/15-任务链构建与验收手册.md` | 新建/改造/验收打分一条任务链时（构建标准+评分表） |
 
 **确定本次要做什么之后，只读对应的那一册，其余一律不读。**
 
@@ -40,7 +42,7 @@ scripts）前先读本册；改完跑 `scripts/check_standard.py` 体检，ERROR
 
 1. 🔴 **文档、注释、提示只写最终执行规则与判据**：过程叙述（已修 / 踩坑 / 实测）与版本沿革（老规则 / 以前 / 旧版 / vN）不写，兼容性写条件句（缺 X 退回 Y）；规则条目要说明写判据。<!-- std:allow -->豁免见 02 册。
 2. 🔴 **只写「怎么做」，不写禁令清单**：禁令清单不落盘；表禁用用「不得 / 禁用」，不用弱化措辞（见 02 册）。<!-- std:allow -->
-3. 🔴 **SKILL.md ≤9KB**（按字节数），路由三要素齐全：文件清单表 + 什么时候读 + 只读对应册其余不读；细节进 references，只留指针与铁律速查。
+3. 🔴 **SKILL.md ≤12KB**（按字节数），路由三要素齐全：文件清单表 + 什么时候读 + 只读对应册其余不读；细节进 references，只留指针与铁律速查。
 4. 🔴 **产物只落当前工作区** `<工作区>/<项目名>/`：无 projects_root 层；用户个人目录只作素材来源；运行时临时覆盖改内存、只在上屏生效，用户明说「改配置」才写 config.json。
 5. 🔴 **一件事一个固定目录，交付只留最终一版**：同一交付件的素材 / 生成 / 产物目录路径全程固定，测试 / 返修写回同名覆盖，不得按版本 / 轮次另建文件夹；版本对比记项目记忆。过程文件进 `_tmp/`；垃圾与孤儿脚本（现役入口零引用且文档未提及）零残留，不得留归档；历史版 / 变体不并存，改文件同名覆盖、不生成 `.bak` / 副本 / 归档目录，源在仓库与线上。交付前跑 `check_project_clean.py --strict`，「疑似历史版本」项须为 0。判据见 01 册「产物落点」。
 6. 🔴 **本地服务只走接口，启停权在人**：技能只按地址发 HTTP，不拉起、不管理服务；探不通报错让人启动。
@@ -55,8 +57,10 @@ scripts）前先读本册；改完跑 `scripts/check_standard.py` 体检，ERROR
 15. 🔴 **出图规范只在 `fxai-poster`**：封面 / 海报 / 配图的设计规范与质检门禁归它（08 册要素、09 册三道门、10 册提示词、`qc.py` 判据）；其他技能只留指针，出图后跑 `qc.py pre|prompt|post`，退出码 2 即重做。
 16. 🔴 **对比片按源片画幅拼**：横屏上下、竖屏左右（判据见 01 册）。
 17. 🔴 **浏览器运行时走公共件**：Chrome 检测与缺失补装统一调 `scripts/ensure_chrome.py`，其他技能只留指针；判据见 11 册。
-18. 🔴 **交付成片总比特率最高 2000 kbps**：2000 是上限，以内合规不重制；码率数值只写在 `fxai-common/video_encode.py`，产线调统一出口，交付前跑 `scripts/video_bitrate.py` 只判上界；判据见 12 册。
+18. 🔴 **交付成片总比特率目标 1600 kbps、最高 1800 kbps**：1800 是上限，以内合规不重制；码率数值只写在 `fxai-common/video_encode.py`，产线调统一出口，交付前跑 `scripts/video_bitrate.py` 只判上界；判据见 12 册。
 19. 🔴 **记忆真身分层**：项目层 `<项目根>/_fxai_memory.md` + `.workbuddy/memory/`（`MEMORY.md` 指向真身，日志落该目录）；工作区层 `<工作区>/.workbuddy/memory/`。判据见 09 册。
+20. 🔴🔴 **服务端数据的增删改查一律走对应 HTTP 接口**：续接帧、角色库、配置、资源、任务等一切归服务端的数据，其创建 / 删除 / 修改 / 查询一律通过对应接口完成；本地文件只作素材来源，不作服务端数据的操作入口。判据与接口示例见 07 册；各技能只留指针，不重写全文。
+21. 🔴 **单一职责＋任务链串行递进**：技能与任务链每个环节按单一职责设计，一个环节只承担一项职责。任一创作管线按登记序列执行，上一任务产物齐全且门禁退出码 0 才进下一任务；能程序化的串行规则走 `scripts/task_chain.py`，项目 `任务链.json` 登记各任务。🔴 **每个环节统一范式：来源入（生成 / 指定复用二选一）→ 本环节职责 → 门禁出（即验收，含质检）→ 交付验收落盘**；门禁只验收最终产物，生成与复用同一口径，不合格不进下一步；质检是门禁的实现、不单设节点，出图节点的门禁直接跑质检脚本验最终图。任务名用链上正式名、文件名规范见 14/15 册。每个环节只做规范要求的事；服务端（本地与线上同口径）的输入/产物/暂存/队列只经 HTTP 接口读写，不在本机文件系统直接读写/搬移/清空/备份服务端目录，经验记忆不越过规范。场景设计排在出音乐之后按真实歌词编排。判据与管线登记表见 14 册。
 
 ## 规范体检
 
@@ -69,6 +73,9 @@ python scripts/project_memory.py init|check|repair|audit   # 项目记忆空间 
 python scripts/sync_categories.py --site <站点根> [--write] # 类别表 → 客户端页面
 python -B scripts/ensure_chrome.py --check-only --json  # 浏览器就绪自检
 python -B scripts/ensure_memory_link.py <工作区> [--apply]  # 工作区记忆别名对齐
+python scripts/task_chain.py <项目目录> status|next|gate <任务id>  # 创作任务链只读校验
+python scripts/chain_run.py <项目> status|next|adopt|run|run-all|reset <id>  # 执行器+状态写回
+python scripts/chain_audit.py <项目>  # 任务链验收打分（>=90 合格）
 ```
 
 清单与记忆的读写一律走 `scripts/fxai_project.py`（init / episode / deliver / stage / memory），

@@ -24,9 +24,8 @@
      已起就直接把 root 切到这个项目，一条命令幂等，随便重复跑；返回的 URL 就是预览地址。
      `start` 是前台阻塞版（需放后台），`ensure` 自带后台拉起，AI 执行时优先用 ensure。
   2. **收尾即 `finish`**：一篇稿子走完发布流程，一律 finish 收尾。
-  3. **闲置自动退出**：服务默认 30 分钟无任何请求即自行 shutdown 并清场，端口自动释放。
-     起服务时可用 --idle <分钟> 或环境变量 FXAI_PREVIEW_IDLE 调整；设 0 表示永不自动退。
-  4. finish / stop / 自动退出，都会顺手删掉本服务生成的 预览.html 与 预览_平台版.html，
+  3. **常驻**：预览期间服务不闲置退出（默认 --idle 0），只在发布命令成功后由 finish 收尾清场。
+  4. finish / stop 都会顺手删掉本服务生成的 预览.html 与 预览_平台版.html，
      项目目录不留垃圾；用户自己原有的同名页不会被误删（只删状态文件里登记的那份）。
 
 <物理路径> 可以是：
@@ -57,8 +56,8 @@ DEFAULT_PORT = 8765
 MARK = "fxai-local-server"
 HTML_NAME = "预览.html"
 PLAT_HTML_NAME = "预览_平台版.html"
-# 闲置自动退出：默认 30 分钟无请求即自动关停（0 = 不自动退）
-DEFAULT_IDLE_MIN = 30
+# 常驻：预览不闲置退出，直到发布命令成功后自动收尾（IDLE_MIN=0 也由 deliver.py 强制传入）
+DEFAULT_IDLE_MIN = 0
 LAST_HIT = time.time()
 
 
@@ -172,6 +171,33 @@ def inline(s):
     return s
 
 
+def wrap_welfare(items):
+    """福利块套卡片（07 册口径）：眉标「仙友专属福利」起，至署名行之前收尾。
+
+    眉标必须是单独的 `<p><strong>仙友专属福利</strong></p>`；块内 4~10 位
+    纯字母数字的一段单独渲染成白底虚线框票根（邀请码，方便长按复制）。
+    """
+    start = None
+    for i, s in enumerate(items):
+        if s.startswith("<p><strong>仙友专属福利</strong></p>"):
+            start = i
+            break
+    if start is None:
+        return items
+    end = start + 1
+    while end < len(items) and "文章内容及图片皆由" not in items[end]:
+        end += 1
+    body = []
+    for s in items[start + 1:end]:
+        m = re.match(r"^<p>([A-Za-z0-9]{4,10})</p>$", s)
+        if m:
+            body.append('<p class="codebox">%s</p>' % m.group(1))
+        else:
+            body.append(s)
+    card = ['<section class="welfare">', items[start]] + body + ['</section>']
+    return items[:start] + card + items[end:]
+
+
 def md_to_html(text, root, missing=None):
     missing = missing if missing is not None else []
     out = []
@@ -199,7 +225,11 @@ def md_to_html(text, root, missing=None):
                            % (url, alt, "" if ok else ' class="broken"', cap))
             continue
         if line.startswith("::pill"):
-            out.append('<div class="pill">%s</div>' % inline(line[len("::pill"):].strip()))
+            out.append('<section class="pillwrap"><span class="pill"><span class="pilldot"></span>%s</span></section>'
+                       % inline(line[len("::pill"):].strip()))
+            continue
+        if line.startswith("> "):
+            out.append('<p class="lead">%s</p>' % inline(line[2:]))
             continue
         m = re.match(r"^(#{1,3})\s+(.*)$", line)
         if m:
@@ -210,7 +240,7 @@ def md_to_html(text, root, missing=None):
             out.append("<hr>")
             continue
         out.append("<p>%s</p>" % inline(line))
-    return "\n".join(out)
+    return "\n".join(wrap_welfare(out))
 
 
 CSS = """
@@ -225,8 +255,20 @@ img{width:100%;height:auto;border-radius:10px;display:block}
 figure{margin:26px 0;text-align:center}
 figcaption{font-size:13px;color:#999;margin-top:8px}
 hr{height:1px;background:#eee;border:0;margin:28px 0}
+.pillwrap{text-align:center;margin:26px 0 30px}
 .pill{display:inline-block;background:#fff2ec;border:1px solid #ffd2bd;color:#d24a12;
- border-radius:24px;padding:6px 16px;font-size:15px;margin:8px 0 20px}
+ border-radius:24px;padding:11px 26px 11px 22px;font-size:15px;letter-spacing:1px;line-height:1.5}
+.pilldot{display:inline-block;width:6px;height:6px;border-radius:3px;background:#ff6b35;
+ vertical-align:middle;margin-right:8px}
+.pill p{margin:0}
+p.lead{font-size:15px;color:#5b6879;background:#f7f9fc;border-left:3px solid #dbe4f0;
+ padding:10px 14px;border-radius:6px;margin:0 0 22px}
+.welfare{background:#fff7f2;border:1px solid #ffd9c4;border-radius:16px;padding:24px 22px;margin:32px 0}
+.welfare p:first-child{color:#d24a12;font-size:16px;font-weight:700;letter-spacing:1px;margin:0 0 14px}
+.welfare p{font-size:15px;margin:0 0 14px}
+.welfare p.codebox{background:#fff;border:1px dashed #ffb994;border-radius:10px;color:#d24a12;
+ font-size:23px;font-weight:700;letter-spacing:5px;text-align:center;padding:12px 0}
+.welfare p:last-child{font-size:13px;color:#8b95a5;line-height:1.8;margin:0}
 code{background:#f5f5f5;padding:1px 5px;border-radius:4px}
 .banner{background:#eef7ff;border:1px solid #bfe0ff;color:#1a6fa8;border-radius:10px;
  padding:12px 16px;font-size:14px;margin-bottom:24px}
@@ -252,7 +294,7 @@ def missing_banner(missing):
     if not missing:
         return ""
     items = "".join("<li>%s</li>" % m for m in missing)
-    return ('<div class="missing"><b>资源未加载（%d 个），这一版不能交付</b>'
+    return ('<div class="missing"><b>资源未加载（%d 个），这一版不得交付</b>'
             '<ul>%s</ul></div>' % (len(missing), items))
 
 
@@ -264,6 +306,15 @@ def page(title, body, root, tabs="", missing=None):
             % (title, CSS, title, root, missing_banner(missing or []), tabs, body))
 
 
+def tabbar(current):
+    """两个 tab：公众号版 / 平台版（任务链固定两版，无第三版）。"""
+    links = ['<a class="%s" href="/%s">公众号版</a>'
+             % ("on" if current == "gzh" else "", urllib.parse.quote(HTML_NAME)),
+             '<a class="%s" href="/%s">平台版</a>'
+             % ("on" if current == "plat" else "", urllib.parse.quote(PLAT_HTML_NAME))]
+    return '<div class="tabs">%s</div>' % "".join(links)
+
+
 def build_md_preview(root, md_path, out_name=HTML_NAME):
     """生成预览页。返回 (out_name, missing)：missing 是本页引用了但没找到的资源。"""
     missing = []
@@ -273,16 +324,12 @@ def build_md_preview(root, md_path, out_name=HTML_NAME):
     tabs = ""
     plat = os.path.join(root, "doc", "正文_平台版.md")
     if os.path.basename(md_path) == "正文.md" and os.path.exists(plat):
-        tabs = ('<div class="tabs"><a class="on" href="/%s">公众号版</a>'
-                '<a href="/预览_平台版.html">平台版</a></div>' % urllib.parse.quote(out_name))
+        tabs = tabbar("gzh")
         pmiss = []
         with open(plat, "r", encoding="utf-8") as f:
             pbody = md_to_html(f.read(), root, pmiss)
-        with open(os.path.join(root, "预览_平台版.html"), "w", encoding="utf-8") as f:
-            f.write(page("平台版", pbody, root,
-                         '<div class="tabs"><a href="/%s">公众号版</a>'
-                         '<a class="on" href="/预览_平台版.html">平台版</a></div>'
-                         % urllib.parse.quote(out_name), pmiss))
+        with open(os.path.join(root, PLAT_HTML_NAME), "w", encoding="utf-8") as f:
+            f.write(page("平台版", pbody, root, tabbar("plat"), pmiss))
     with open(out, "w", encoding="utf-8") as f:
         f.write(page("公众号版", body, root, tabs, missing))
     return out_name, missing
@@ -331,7 +378,7 @@ def report_missing(missing, root):
     if not missing:
         print("资源校验：全部找到")
         return 0
-    print("资源校验：%d 个引用找不到，预览会裂图，这一版不能交付：" % len(missing))
+    print("资源校验：%d 个引用找不到，预览会裂图，这一版不得交付：" % len(missing))
     for m in missing:
         print("  -", m, "（在", root, "下找不到）")
     return len(missing)

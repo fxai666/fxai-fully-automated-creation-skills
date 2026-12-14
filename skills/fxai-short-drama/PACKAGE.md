@@ -21,7 +21,7 @@
 |---|---|---|
 | `fxai-workflow` | 共享 ComfyUI 客户端 `comfy_client.py` + 双采版工作流 `shortdrama-minimax-filmdrama-api.json`（Ref2VA 多参考 + For 循环批量 + 视频合并） | **必需**，短剧直接 `import` 它 |
 | `fxai-fourview-gen` | 角色四视图 / 三视图生成（`gen_char_view` / `gen_threeview`） | 生图复用 |
-| `fxai-scene-gen` | 场景图生成（空场景 / 含人物，`gen_scene_image`） | 生图复用 |
+| `fxai-scene-gen` | 场景图生成（无主角场景图 / 含主角场景；前者群演 / NPC / 其他角色按需，`gen_scene_image`） | 生图复用 |
 | `fxai-comfyui-image-gen` | 本地 ComfyUI 文生图（千问2.1 模板） | 备选生图 |
 | `fxai-h3-video-prompt` | H3 六段式提示词规范（含字幕/对白写法） | 提示词依据 |
 | `fxai-whisper-transcribe` | whisper 专用 venv（faster-whisper 词级） | `gen_subtitle_aligned` 运行时调它取时间轴 |

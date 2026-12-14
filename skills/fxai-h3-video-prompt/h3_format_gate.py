@@ -15,7 +15,7 @@
       另允许 `<Audio N>` 行：绑定说话人时写成 `… <Subject N> (Sx)`，Sx 与详细描述一致。
   段② 摘要      _audit_summary
       白名单三句骨架（短剧）：`[reference generation] <站位句>。目标视频是 <Subject N> <本镜动作>。`
-      `此场景不需要生成和叠加字幕、字幕条和对白字幕，不要出现乱码文字或扭曲不清的字形。`
+      `此场景不需要叠加和生成字幕、字幕条，不要出现乱码文字或扭曲不清的字形。`  # std:allow
       站位句限主体打头 + 位置动词 + 画面坐标，动作句限一句概览。
       Ref2VA（MV / 口播）走引导句检查：须含 `目标视频是 / 展示 / 采用`。
   段③ 延续分析  _audit_retention
@@ -183,21 +183,29 @@ _STATION_MIN_CHARS = 8
 _STATION_COORD_RE = re.compile("画面(?:正中|中央|左侧|右侧|上方|下方|正中偏左|正中偏右|左下方|右上方|右后方|左前方)")
 
 # 🔴 摘要白名单三句骨架（2026-11-30 用户定，白名单式）：
-# `[reference generation] <站位句。>目标视频是 <一句概览动作。>[此场景不需要生成和叠加字幕、字幕条和对白字幕，不要出现乱码文字或扭曲不清的字形。]`
+# `[reference generation] <站位句。>目标视频是 <一句概览动作。>[此场景不需要叠加和生成字幕、字幕条，不要出现乱码文字或扭曲不清的字形。]`  # std:allow
 # 整段必须匹配这个骨架才放行；站位句每句主体打头、动作句只写一句概览（不收过程终点）。
-# 🔴 2026-12-04 二次收敛：禁字幕句标准形＝合并句（字幕条只出现一次）；
-#   旧版「此场景不需要生成字幕和字幕条。」及一次扩写版仍兼容放行（drama_pipeline 会就地升级）。
+# 🔴 2026-12-10 三次收敛：禁字幕句标准形＝「叠加和生成字幕、字幕条」；
+#   旧版（生成和叠加 / 生成与叠加 / 生成字幕和字幕条 等）仍兼容放行（drama_pipeline 会就地升级）。
 # **只约束短剧分支**；Ref2VA（MV / 广告 / 口播）摘要另带段落标签与音频声明，不套这套骨架。
-_NO_SUB_SENTS = ("和叠加字幕、字幕条和对白字幕，不要出现乱码文字或扭曲不清的字形"
-                 # 2026-12-06 前的旧句「与叠加」：老集已落盘提示词仍须放行
-                 "|与叠加字幕、字幕条和对白字幕，不要出现乱码文字或扭曲不清的字形"
-                 "|字幕和字幕条，画面上不要出现叠加的字幕条、对白字幕，也不要出现乱码文字或扭曲不清的字形"
-                 "|字幕和字幕条|任何文字、字幕或字幕条|字幕")
+# 标准句原文（发给 H3 的固定条款，逐字不得改）：消息里引用它，字面量只此一处
+_SUB_CLAUSE = ("此场景不需要叠加和生成字幕、字幕条，"  # std:allow
+               "不要出现乱码文字或扭曲不清的字形。")  # std:allow
+
+_NO_SUB_SENTS = (
+    # 🔴 2026-12-10 标准句：开头是「不需要叠加和生成」这一形
+    "叠加和生成字幕、字幕条，不要出现乱码文字或扭曲不清的字形"  # std:allow
+    # 以下为生成起头的旧句：老集已落盘提示词仍须放行
+    "|生成(?:和叠加字幕、字幕条和对白字幕，不要出现乱码文字或扭曲不清的字形"  # std:allow
+    # 2026-12-06 前的旧句「与叠加」
+    "|与叠加字幕、字幕条和对白字幕，不要出现乱码文字或扭曲不清的字形"  # std:allow
+    "|字幕和字幕条，画面上不要出现叠加的字幕条、对白字幕，也不要出现乱码文字或扭曲不清的字形"  # std:allow
+    "|字幕和字幕条|任何文字、字幕或字幕条|字幕)")
 _SUMMARY_TEMPLATE_RE = re.compile(
     r"^\[reference generation[^\]]*\]\s*"
     r"(?P<station>[\s\S]*?。)\s*"
     r"(?P<goal>目标视频(?:是|展示|采用)(?:(?!收在)[^。])+。)"
-    r"(?:\s*(?P<nosub>此场景不需要生成(?:%s)。))?\s*$" % _NO_SUB_SENTS
+    r"(?:\s*(?P<nosub>此场景不需要(?:%s)。))?\s*$" % _NO_SUB_SENTS
 )
 # 站位句白名单：主体打头 + 位置 / 包含 / 呈现动词；「与 / 和 / 分别作为…参考」这类空话不匹配。
 _STATION_SENTENCE_RE = re.compile(
@@ -211,19 +219,17 @@ _DETAIL_META_RE = re.compile("共同生成|生成本镜|用于生成|生成这�
 
 # ---------------------------------------------------------------- 段③ 延续分析
 
+# fully_preserved 三套模板：只写正向沿用范围、结尾句号收住，不带否定尾巴。
 _PRESERVED_KINDS = (
     ("人物", re.compile(
         "^<Subject (\\d+)> \\(appears in \\[[^\\]]*\\]\\): fully_preserved - "
-        "人物身份、五官发型、以及参考图中的全部穿着与配件完全沿用 <Picture \\d+>；"
-        "不新增、不替换图里没有的任何服饰细节。$")),
+        "人物身份、五官发型、以及参考图中的全部穿着与配件完全沿用 <Picture \\d+>。$")),
     ("场景", re.compile(
         "^<Subject (\\d+)> \\(appears in \\[[^\\]]*\\]\\): fully_preserved - "
-        "场景环境、背景与画面中已有元素完全沿用 <Picture \\d+>；"
-        "不新增参考图里没有的任何内容。$")),
+        "场景环境、背景与画面中已有元素完全沿用 <Picture \\d+>。$")),
     ("道具", re.compile(
         "^<Subject (\\d+)> \\(appears in \\[[^\\]]*\\]\\): fully_preserved - "
-        "道具形制、材质与颜色完全沿用 <Picture \\d+>；"
-        "不新增参考图里没有的任何部件。$")),
+        "道具形制、材质与颜色完全沿用 <Picture \\d+>。$")),
 )
 # 延续分析的音频行白名单：官方 §4.1 两种标记都收
 #   fully_copy —— 整条原音频复用作成片音轨
@@ -276,14 +282,30 @@ _DETAIL_SUBJ = re.compile("<Subject (\\d+)>")
 _PICTURE_REF = re.compile("<Picture\\s*(\\d+)>")
 
 # 触发词 / 首帧钉死 / 面部表情 / 双人眼神互动
+# Combat Base V2/V3：prfight2=打斗基础、prfin1=重终结（须与 prfight2 同现）。
+# camera motion 属运镜 LoRA，与战斗词可叠加。
 _TRIGGER_CAM_RE = re.compile("^camera motion\\b")
+_COMBAT_STRONG_RE = re.compile(
+    r"交手|对招|过招|拆招|接招|出招|招式|连击|格挡|架住|架刀|硬接|硬挡|"
+    r"劈砍|劈下|劈落|横斩|直刺|刺出|挑开|撩开|横扫|上架|卸力|"
+    r"弓步|马步|虚步|腾挪|闪身|侧闪|后撤步|翻滚|翻身|旋身|"
+    r"擒拿|锁住|绞住|绊倒|摔|投技|压制|逼退|抢攻|反击|"
+    r"兵刃|兵器|剑锋|剑尖|刀锋|刀光|剑光|枪尖|棍梢|长枪|朴刀|长剑|短刀|"
+    r"拳风|掌风|重拳|飞踢|侧踢|回旋踢|肘击|膝撞|近身缠斗|缠斗|肉搏|厮打|"
+    r"围攻|合围|包抄|抢中线|杀招|绝招|必杀|终结一击|致命一击|最后一击|蓄势|爆发|动量")
+_FINISH_RE = re.compile(r"终结|绝招|杀招|必杀|致命一击|最后一击|一击定胜负|一击制敌|收招")
+_VAGUE_FIGHT_RE = re.compile(
+    r"(?:两人|两人|两个人|双方|他俩|二人|一个人|一男一女|一女一男|一群人)[^。；\\n]{0,12}"
+    r"(?:打斗|打架|交手|对战|搏斗|缠斗|厮打|乱挥拳|激烈枪战)|"
+    r"(?:激烈|猛烈|疯狂|激烈地)?(?:打斗|打架|交战|枪战|搏杀)(?:[，,。；]|$)"
+    r"(?!.*(?:格挡|招式|劈砍|刺出|侧闪|后撤步|腾挪|擒拿|摔|抢攻|反击|冲撞|击飞| momentum))")
 _FIRST_FRAME_RE = re.compile("(第一帧|首帧|画面开头)")
 _EXPR_RE = re.compile(
     "(笑|笑意|眼神|目光|神情|眉眼|嘴角|眼眶|抿唇|挑眉|抬眼|垂眼|眯眼|对视|相视|视线|眉眼弯|撇嘴|皱眉|扬眉"
     "|瞳孔|牙关|咬[着]?牙|眼睛(?:亮|发|睁|红)|脸色|面无表情|嘴唇(?:抿|抖|发白)|愣|发狠|屏住呼吸|睫毛(?:湿|颤)|下颌|喉结"
     # 2026-12-06：人话动作链也算面部交代——「两眼看着某某的脸」是可拍的视线动作，
     # 旧判据只认「神情/眉眼/嘴角」类状态词，和禁书面状态词的新规范直接冲突。
-    r"|两眼看着|双眼看着|眼睛看着|两眼盯着|看着[^。；]{0,10}的脸|盯着"
+    r"|两眼看着|双眼看着|眼睛看着|两眼盯着|看着[^。；]{0,24}的脸|盯着"
     "|smil|grin|laugh|frown|gaze|glance|stare|eyes|brow|lip|expression|look|smirk)", re.I)
 _GAZE_RE = re.compile("(对视|相视|视线|看向他|看向她|看他|看她|目光|迎上)")
 
@@ -316,7 +338,7 @@ _META_NEG_RE = re.compile(
     # 用肯定句按起→承→转→收往下叙述；否定式元描述一律硬拦。
     r"|画面(?:里|上|中)?(?:始终|一直|永远)?(?:不出现|没有|看不到|看不见)(?:任何)?"
     r"(?:<Subject\s+\d+>|人物|人影|角色|字幕|文字)"
-    r"|(?:无需|不必|不用|不要再|不要画|不要生成|不要出现|禁止|严禁)(?:任何)?"
+    r"|(?:无需|不必|不用|不要再|不要画|不要生成|不要出现|禁止|严禁)(?:任何)?"  # std:allow
     r"(?:<Subject|人物|画面|字幕|文字|定格)"
 )
 # 台词 `</d>。` 后同一行还有文字 → 必须另起 `At MM:SS.mmm, <Subject N> …` 行（状语后直接接主语）。
@@ -350,7 +372,7 @@ _PLACE_OBJ_RE = re.compile(
     r"|(?:捧|抱)在(?:胸前|怀里|手里)")
 # 承托面若在场景图里确实存在，须用「场景图方位锚点」写明（范式三），如「画面左侧大班台的桌面」。
 
-# 🔴 范式四：禁止「纯状态形容词 / 名词化状态」当动作拍（2026-12-05 用户定，镜17/19「神色不动」根因）。
+# 🔴 范式四：不得「纯状态形容词 / 名词化状态」当动作拍（2026-12-05 用户定，镜17/19「神色不动」根因）。
 # H3 六段式核心＝可观测因果链；动作拍必须「主体 + 动词 + 对象」，纯状态词画不出来。
 # 判据是语法形态：状态词后面没有可拍动词（抬/转/攥/放/看/走…）就拦。
 # 2026-12-05 补：成语式整词（面沉如水 / 面无表情 / 不动声色…）一并拦——
@@ -384,7 +406,7 @@ _FURNITURE_RE = re.compile(
     "(?:办公桌|大班台|前台桌|餐桌|圆桌|桌子|桌|办公椅|转椅|椅子|沙发|茶几|矮几|柜|书架|书柜|"
     "台灯|落地灯|吊灯|落地窗|窗|钢琴|床|柜台|吧台|屏风|鱼缸|绿植|花盆|冰箱|电视|复印机|打印机)")
 # 锚点必须与家具名词紧邻：方位词 + ≤4字 + 家具，或 家具 + ≤4字 + 方位/场景图来源。
-# 不能只凭段落里任意一处「画面左侧」（那是人物站位）就算家具被锚定。
+# 不得只凭段落里任意一处「画面左侧」（那是人物站位）就算家具被锚定。
 # 有效锚点＝明确写出「场景图/参考图」来源，或用家具专名（大班台/办公桌/沙发/茶几/书柜）
 # 并带方位；泛指「桌」「画面左侧桌后」不算——那正是凭空造桌的措辞。
 _SCENE_ANCHOR_RE = re.compile(
@@ -449,6 +471,31 @@ _MUSIC_WHITELIST = (
     "旋律", "和弦", "节奏", "鼓", "贝斯", "钢琴", "弦乐", "管弦", "合成", "电子",
     "铺底", "单音", "拨弦", "音色", "打击乐", "渐强", "渐弱", "速度", "拍子", "琶音",
     "低音", "长音", "混响", "和声", "节拍", "音垫", "琶音",
+)
+
+# --- 音效两段正确范式收紧（2026-12-14 用户定，据 base-modes-en.txt §4.6/4.7）---
+# 这两段以前只跑「命中白名单词即放行」，从未按官方定义验证过；门禁放过 ≠ 符合范式。
+# 新规则只在「系统生成音频」（短剧，ctx.audio_driven=False）时生效；
+# MV / 数字人走原音频复用（audio_driven=True），另按 02 册口径，不套本范式。
+
+# 无声元描述：拿「没有声音」当音效写。官方 §4.6：只有用户明确要求全片静音才写 N/A。
+_SOUND_SILENCE_RE = re.compile(
+    "静场|静默|死寂|寂静|沉寂|万籁俱寂|无声|没有声音|只剩呼吸|鸦雀无声|一拍静止"
+)
+# 印象式配乐空话：官方 §4.7 禁抽象情绪词 / 解释配乐的情绪功能。
+_MUSIC_IMPRESSION_RE = re.compile(
+    "一记|压住|压场|造紧张|营造|紧张感|压迫感|悬念感|肃杀感|悲壮感"
+)
+# 配乐编制 / 乐器词（非「无」时须命中至少一个）
+_MUSIC_INSTRUMENT_WORDS = (
+    "钢琴", "弦乐", "管弦", "大提琴", "小提琴", "中提琴", "贝斯", "低音提琴",
+    "鼓", "定音鼓", "合成器", "电子", "拨弦", "打击乐", "音垫", "竖琴",
+    "长笛", "单簧管", "圆号", "小号", "单音", "长音", "和弦", "琶音", "旋律", "和声",
+)
+# 配乐速度 / 动态走向词（非「无」时须命中至少一个）
+_MUSIC_MOTION_WORDS = (
+    "速度", "缓慢", "慢速", "中速", "快速", "徐缓", "急促",
+    "渐强", "渐弱", "渐起", "渐收", "收束", "铺底", "渐次", "音量", "强弱", "节奏",
 )
 
 # ---------------------------------------------------------------- 语言策略
@@ -601,6 +648,7 @@ def _audit_subject_defs(i, body, ctx):
                 % (i, " / ".join(_IDENT_WHITELIST))]
     seen = {}
     kinds = {}
+    kinds_seq = []          # 主体定义行的类目出现顺序（行位置，与 Subject 号无关）
     audio_spk = {}
     for line in _nonempty_lines(body):
         am = _AUDIO_DEF_LINE.match(line)
@@ -612,7 +660,7 @@ def _audit_subject_defs(i, body, ctx):
                 if not (ctx or {}).get("audio_driven"):
                     bad.append("镜%d 「主体定义」<Audio %s> 行不符合白名单句式（%s…）——"
                                "只能写一句 `<Audio N> 是 <Subject M> (Sx) 的参考音色。`，"
-                               "不要把「是…参考音色」和「作为…音色参考」叠在一句里，也不加其它修饰"
+                               "勿把「是…参考音色」和「作为…音色参考」叠在一句里，也不加其它修饰"
                                % (i, am.group(1), line[:40]))
                 continue
             bind = _AUDIO_BIND.search(line)
@@ -642,6 +690,7 @@ def _audit_subject_defs(i, body, ctx):
             bad.append("镜%d 「主体定义」重复定义 <Subject %s>——每个主体只能有一行" % (i, n))
         seen[n] = pic
         kinds[n] = kind
+        kinds_seq.append(kind)
     nums = sorted(int(k) for k in seen)
     # 🔴 2026-12-05 用户定：Subject 号是**本镜局部**引用，同一分镜内必须从 1 连续编号。
     # 跨镜人物一致性靠「同一参考图 = 同一人物身份 + fully_preserved」保证，不靠固定 Subject 位。
@@ -671,6 +720,20 @@ def _audit_subject_defs(i, body, ctx):
     ctx["subjects"] = {int(k): int(v) for k, v in seen.items()}
     ctx["subject_kind"] = {int(k): v for k, v in kinds.items()}
     ctx["audio_spk"] = audio_spk
+    # 🔴 主体定义类目顺序（2026-12-11 用户定，硬）：人物在前 → 场景居中 → 道具最后。
+    # 按定义行的出现顺序（非 Subject 号）取类目组序号 0/1/2，回退即乱序硬拦；同类目内多行并列合法。
+    # 只调整定义行的排列即可合规——<Subject N> 是显式标号、H3 按号绑定，行位置不影响引用，
+    # 无需重排编号或改详细描述里的引用号。
+    _rank_of = lambda k: 1 if k == "场景" else (2 if k == "道具" else 0)
+    ranks = [_rank_of(k) for k in kinds_seq]
+    if ranks != sorted(ranks):
+        desc = " → ".join(
+            "%s(%s)" % (kind, "人物" if _rank_of(kind) == 0 else "场景" if _rank_of(kind) == 1 else "道具")
+            for kind in kinds_seq)
+        bad.append("镜%d 「主体定义」类目顺序不对（%s）——须人物在前、场景居中、道具最后；"
+                   "把定义行按人物→场景→道具重排（<Subject N> 号保持不变，详细描述引用号不用改），"
+                   "同类目内可任意并列"
+                   % (i, desc))
     return bad
 
 
@@ -720,10 +783,8 @@ def _audit_summary(i, body, ctx):
     """段② 白名单：任务类型标签 + 站位句 + 目标视频句；不带 Picture、不带 (Sx)。"""
     if not body:
         return ["镜%d 「摘要」段为空——白名单骨架（官方 §3）："
-                "`[reference generation] <站位句>。目标视频是 <Subject N> <本镜动作>。"
-                "此场景不需要生成和叠加字幕、字幕条和对白字幕，"
-                "不要出现乱码文字或扭曲不清的字形。`"
-                "图与人的对应关系写在主体定义里，摘要不重复挂 Picture" % i]
+                "`[reference generation] <站位句>。目标视频是 <Subject N> <本镜动作>。%s`"
+                "图与人的对应关系写在主体定义里，摘要不重复挂 Picture" % (i, _SUB_CLAUSE)]
     bad = []
     flat = " ".join(_nonempty_lines(body))
     # 🔴 连续句号（2026-12-07 用户定）：站位句自身带句号时，拼接处再补一个会得到「。。」。
@@ -731,7 +792,7 @@ def _audit_summary(i, body, ctx):
     if "。。" in flat:
         bad.append("镜%d 「摘要」出现连续句号「。。」——站位句与目标视频句之间只留一个句号；"
                    "拼接前沿用 `station.strip().rstrip('。') + '。'` 规范化，"
-                   "不要手抄双句号（当前：%s）" % (i, flat[:60]))
+                   "勿手抄双句号（当前：%s）" % (i, flat[:60]))
     # 🔴 白名单三句骨架（2026-11-30 用户定）：整段必须匹配才放行，不匹配就给正面模板。
     # 只约束短剧分支；Ref2VA（MV / 口播）的摘要按官方 §3 还带段落标签与音频声明，走下面的引导句检查。
     tm = None
@@ -739,10 +800,8 @@ def _audit_summary(i, body, ctx):
         tm = _SUMMARY_TEMPLATE_RE.match(flat)
         if tm is None:
             bad.append("镜%d 「摘要」不符合白名单三句骨架——整段须逐字填满："
-                       "`[reference generation] <站位句>。目标视频是 <Subject N> <本镜动作>。"
-                       "此场景不需要生成和叠加字幕、字幕条和对白字幕，"
-                       "不要出现乱码文字或扭曲不清的字形。` 当前：%s"
-                       % (i, flat[:56]))
+                       "`[reference generation] <站位句>。目标视频是 <Subject N> <本镜动作>。%s` 当前：%s"
+                       % (i, _SUB_CLAUSE, flat[:56]))
     elif not re.search(r"目标视频(?:是|展示|采用)", flat):
         bad.append("镜%d 「摘要」缺引导句——须写成 `目标视频是 / 展示 / 采用 …`（官方 §3）" % i)
     if "<Picture" in flat:
@@ -799,9 +858,11 @@ def _audit_retention(i, body, ctx):
     if not body:
         return ["镜%d 「延续分析」段为空——白名单句式按类目枚举：\n"
                 "        人物：`<Subject N> (appears in [Shot 1]): fully_preserved - 人物身份、五官发型、"
-                "以及参考图中的全部穿着与配件完全沿用 <Picture N>；不新增、不替换图里没有的任何服饰细节。`\n"
+                "以及参考图中的全部穿着与配件完全沿用 <Picture N>。`\n"
                 "        场景：`<Subject N> (appears in [Shot 1]): fully_preserved - 场景环境、"
-                "背景与画面中已有元素完全沿用 <Picture N>；不新增参考图里没有的任何内容。`" % i]
+                "背景与画面中已有元素完全沿用 <Picture N>。`\n"
+                "        道具：`<Subject N> (appears in [Shot 1]): fully_preserved - 道具形制、"
+                "材质与颜色完全沿用 <Picture N>。`" % i]
     bad = []
     kinds_hint = " / ".join(k for k, _ in _PRESERVED_KINDS)
     # 🔴 (Sx) 检查按行做，音频行豁免：音频行若带 (Sx) 单独提示，普通行带 (Sx) 照旧拦。
@@ -814,14 +875,30 @@ def _audit_retention(i, body, ctx):
                            % i)
             continue
         hit = [k for k, rgx in _PRESERVED_KINDS if rgx.match(line)]
-        if hit:
-            if _ALIAS_REF.search(line):
-                bad.append("镜%d 「延续分析」出现 (Sx)——官方明确要求延续分析里不写 (Sx)，该段只写 <Subject N>"
-                           % i)
+        if not hit:
+            bad.append("镜%d 「延续分析」不符合白名单句式（%s…）——只能照抄本类目模板（%s），"
+                       "面部 / 衣着 / 颜色等具体外观一个字都不写，也不带 (Sx) 说话人编号"
+                       % (i, line[:34], kinds_hint))
             continue
-        bad.append("镜%d 「延续分析」不符合白名单句式（%s…）——只能照抄两类模板之一（%s），"
-                   "面部 / 衣着 / 颜色等具体外观一个字都不写，也不带 (Sx) 说话人编号"
-                   % (i, line[:34], kinds_hint))
+        if _ALIAS_REF.search(line):
+            bad.append("镜%d 「延续分析」出现 (Sx)——官方明确要求延续分析里不写 (Sx)，该段只写 <Subject N>"
+                       % i)
+        # 🔴 类目必须对应（2026-12-11 用户定，硬）：延续分析模板须与主体定义里的类目一致。
+        # 旧门禁只查「这行是不是三套模板之一」，道具行套人物模板（五官/发型/穿着）也能过——
+        # 用户镜8 手机道具就踩了这个洞。这里按 ctx 的 编号→类目 精确核对，串类硬拦。
+        sm = re.match(r"^<Subject (\d+)>", line)
+        kinds_map = (ctx or {}).get("subject_kind") or {}
+        if sm:
+            n = int(sm.group(1))
+            want_kind = kinds_map.get(n)
+            # 主体定义里的身份词（男子/女子/男人…）归一到「人物」大类，再与模板类目比对
+            want = "场景" if want_kind == "场景" else ("道具" if want_kind == "道具" else "人物")
+            got = hit[0]
+            if want_kind and want != got:
+                bad.append("镜%d 「延续分析」<Subject %d> 在主体定义里是「%s」（%s类），延续分析却写成「%s」模板——"
+                           "须按主体类目照抄对应模板：人物=身份五官穿着、场景=环境背景陈设、"
+                           "道具=形制材质颜色（手机等道具不得套人物模板）"
+                           % (i, n, want_kind, want, got))
     return bad
 
 
@@ -841,6 +918,12 @@ def _audit_detail(i, body, ctx):
         if not (lines and _TRIGGER_CAM_RE.match(lines[0])):
             bad.append("镜%d 「详细描述」首行不是触发词 `camera motion`——漏挂 = 运镜 LoRA 完全不生效，"
                        "提示词文本上看不出任何异常，必须补" % i)
+        head = lines[0] if lines else ""
+        for old in ("prfight1", "prslow1"):
+            if re.search(r"\b" + old + r"\b", head):
+                bad.append("镜%d 触发词行 `%s` 不合法——Combat Base V2/V3 只认 `prfight2` / `prfin1`" % (i, old))
+        if re.search(r"\bprfin1\b", head) and not re.search(r"\bprfight2\b", head):
+            bad.append("镜%d 触发词行有 `prfin1` 却没有 `prfight2`——终结词必须叠加在基础词上，单独用无意义" % i)
         shot_idx = next((k for k, ln in enumerate(lines) if ln.startswith("[Shot")), None)
         if shot_idx is None:
             bad.append("镜%d 「详细描述」没有以 `[Shot 1]` 起头的正文行——白名单要求正文以 `[Shot 1]` 开头" % i)
@@ -965,27 +1048,34 @@ def _audit_detail(i, body, ctx):
                        % (i, sx, "、".join("<Subject %d>" % x for x in sorted(ns))))
 
     used = sorted(spk2sub)
-    # 音频驱动（MV / 口播）：(Sx) 恒等于 <Subject x>（按参考图顺序排），不是「按开口先后」，
-    # 单人开口的段落天然只出现一个 S2，不该判跳号（2026-12-06）。
     if used and used != list(range(1, len(used) + 1)) and not _AD:
         miss = [x for x in range(1, max(used) + 1) if x not in used]
-        bad.append("镜%d 「详细描述」说话人编号是 %s，跳了 %s——编号从 S1 起按开口先后连续排，"
-                   "中间不许空号（官方 §5.1 “stable (S1), (S2), and subsequent IDs”）"
+        bad.append("镜%d 「详细描述」说话人编号是 %s，跳了 %s——编号按开口先后从 S1 起连续排，"
+                   "中间不留空号（官方 §5.1 “stable (S1), (S2), and subsequent IDs”）；"
+                   "开口的人要占连续的主体号，不开口的人排在其后"
                    % (i, "、".join("S%d" % x for x in used), "、".join("S%d" % x for x in miss)))
 
-    # 首个事件不写时刻（2026-11-26 修正）：判据只落在「`[Shot 1]` 那一行本身」和「显式打 00:00.000」两处。
-    # 切点制下动作行本来就该带 At，第一个动作也允许直接并进 [Shot 1] 行里写，
-    # 所以不能拿「[Shot 1] 之后的第一条 At」当判据（会误杀镜11 这种写法）。
+    # `[Shot 1]` 行本身不带时刻（2026-11-26 定，与「第一帧开口」不冲突）：
+    # 建场 / 机位句并进 [Shot 1] 行，起口时刻写在台词行的 At 上。
     for _l in body_text.split("\n"):
         _l = _l.strip()
         if _l.startswith("[Shot"):
             if _AT_RE.search(_l):
-                bad.append("镜%d 「详细描述」`[Shot 1]` 那一行带了时刻（%s）——首个事件不写时刻，"
-                           "动作直接写在 [Shot 1] 行里，从第二个事件起才用 `At MM:SS.mmm,` 起头"
+                bad.append("镜%d 「详细描述」`[Shot 1]` 那一行带了时刻（%s）——建场句不带时刻，"
+                           "开口时刻写在台词行的 `At MM:SS.mmm,` 上"
                            % (i, _AT_RE.search(_l).group(0)))
             break
-    if "At 00:00.000" in body_text:
-        bad.append("镜%d 「详细描述」给开场打了 `At 00:00.000`——首个事件不写时刻" % i)
+    _d_at_lines = [ln for ln in body_text.split("\n")
+                   if "<d>" in ln and _AT_RE.search(ln)]
+    _any_d = bool(re.search(r"<d>", body_text))
+    if _any_d:
+        if not _d_at_lines:
+            bad.append("镜%d 有台词但台词行没有 `At` 时刻——开场说话必须写 `At 00:00.000,`，从第一帧开口" % i)
+        else:
+            _first_d_at = _AT_RE.search(_d_at_lines[0]).group(0).replace("At ", "").rstrip(",")
+            if _first_d_at != "00:00.000":
+                bad.append("镜%d 第一句台词起口是 `%s`——开场说话一律 `At 00:00.000`，从第一帧开始"
+                           % (i, _first_d_at))
 
     n_d = len(_D_TAG_RE.findall(body_text))
     n_lang = len(_D_LANG_RE.findall(body_text))
@@ -1164,7 +1254,7 @@ def _audit_detail(i, body, ctx):
             bad.append("镜%d 台词行 `<Subject %s>` 后直接跟了标点「%s」——"
                        "白名单只允许 ` (Sx)` 别名或直接接正文（汉字 / 字母 / 数字），"
                        "逗号、顿号等任何标点都不许加；"
-                       "改成「看着 <Subject %s>说：」，不要写「看着 <Subject %s>，说：」"
+                       "改成「看着 <Subject %s>说：」，勿写「看着 <Subject %s>，说：」"
                        % (i, _m.group(1), _next, _m.group(1), _m.group(1)))
 
     # 🔴 详细描述整段按范式校验（2026-11-28 用户定）：
@@ -1226,7 +1316,7 @@ def _audit_detail(i, body, ctx):
     # 动作落在手 / 膝 / 脚上（递、接过、放进、攥、捧、手心、跪、磕头），
     # 景别却是近景 / 特写，而那一镜里没交代取景范围——这个部位就在框外，
     # 动作写多少遍都不会出现，跪着和站着也分不出来。
-    # 2026-12-01：改为**按 [Shot N] 分段各自校验**（段内多镜每镜景别不同，不能拿 [Shot 1] 的景别管整段）。
+    # 2026-12-01：改为**按 [Shot N] 分段各自校验**（段内多镜每镜景别不同，不得拿 [Shot 1] 的景别管整段）。
     _HAND_ACT = ("递", "接过", "放进", "攥", "捧", "手心", "掌心", "跪", "磕头")
     _shot_blocks = []
     for _l in _lines:
@@ -1396,7 +1486,7 @@ def _audit_detail(i, body, ctx):
 
 # 🔴 台词行引导语范式（2026-12-04 用户定）：`说：` 前只允许「说话人 + 说/画外音说」。
 # 表演、状态、对谁说全部拆成独立动作拍，按「有什么 → 做了什么 → 最后什么样子」
-# 的动作链写，避免 H3 / TTS 把可朗读短语当台词念出来。这里是句式槽位校验，不是词表。
+# 的动作链写，防 H3 / TTS 把可朗读短语当台词念出来。这里是句式槽位校验，不是词表。
 def _audit_speech_lead_paradigm(i, body, ctx):
     bad = []
     for line in _nonempty_lines(body):
@@ -1439,6 +1529,15 @@ def _audit_soundscape(i, body, ctx):
     if al:
         bad.append("镜%d 「整体音效」出现 (S%s)——`(Sx)` 只在详细描述里主体开口处写，"
                    "这一段要指认人物就写 <Subject N>" % (i, al.group(1)))
+    # 2026-12-14 收紧：系统生成音频（短剧）禁止拿「无声」元描述充当音效。
+    # 官方 base-modes-en.txt §4.6：overall_soundscape 写明可听声，只有用户要全片静音才 N/A。
+    # audio_driven（MV / 口播原音频复用）不套本条。
+    if not (ctx or {}).get("audio_driven"):
+        sil = _SOUND_SILENCE_RE.search(flat)
+        if sil:
+            bad.append("镜%d 「整体音效」出现无声元描述「%s」——那是在写「没有声音」，不是可听声；"
+                       "要写安静就写安静时实际能听见的底噪（空调低鸣 / 纸页轻响…），"
+                       "只有全片静音才写「无」（官方 §4.6）" % (i, sil.group(0)))
     return bad
 
 
@@ -1460,6 +1559,23 @@ def _audit_music(i, body, ctx):
     if al:
         bad.append("镜%d 「非叙事音乐」出现 (S%s)——`(Sx)` 只在详细描述里主体开口处写，"
                    "要指认就写 <Subject N>" % (i, al.group(1)))
+    # 2026-12-14 收紧：系统生成音频（短剧）配乐须写清「编制 + 速度/动态」，或明确「无」。
+    # 官方 base-modes-en.txt §4.7：聚焦 instrumentation / tempo / rhythm / dynamic，
+    # 禁抽象情绪词、禁解释配乐情绪功能。印象式三字短语（低音一记/压住/铺底）一律拦。
+    # audio_driven（MV / 口播原音频复用）不套本条。
+    if not (ctx or {}).get("audio_driven") and not _MUSIC_NONE.match(flat.strip()):
+        imp = _MUSIC_IMPRESSION_RE.search(flat)
+        has_inst = any(w in flat for w in _MUSIC_INSTRUMENT_WORDS)
+        has_motion = any(w in flat for w in _MUSIC_MOTION_WORDS)
+        if imp:
+            bad.append("镜%d 「非叙事音乐」出现印象式空话「%s」——那是在写情绪 / 效果，"
+                       "不是配乐本身；官方 §4.7 禁抽象情绪词与解释配乐功能" % (i, imp.group(0)))
+        if not has_inst:
+            bad.append("镜%d 「非叙事音乐」没写清编制 / 乐器（钢琴 / 弦乐 / 单音 / 合成…）；"
+                       "没有画外配乐就写「无」" % i)
+        if not has_motion:
+            bad.append("镜%d 「非叙事音乐」没写清速度或动态走向（缓慢 / 渐强 / 渐弱 / 收束…）；"
+                       "没有画外配乐就写「无」" % i)
     return bad
 
 
@@ -1474,6 +1590,29 @@ def _audit_cross_section(i, secs, ctx):
     bad = []
     defined = set(subs)
     ret = secs.get("延续分析") or ""
+
+    subj_def = secs.get("主体定义") or ""
+    has_audio_ref = any(_AUDIO_DEF_LINE.match(ln.strip()) for ln in subj_def.splitlines())
+    if has_audio_ref:
+        summary = secs.get("摘要") or ""
+        audio_kind = "reference"
+        for ln in ret.splitlines():
+            m = _PRESERVED_AUDIO.match(ln.strip())
+            if m:
+                audio_kind = m.group(2)
+                break
+        if audio_kind == "fully_copy":
+            need_label, wrong_label = "audio reuse", "audio reference"
+        else:
+            need_label, wrong_label = "audio reference", "audio reuse"
+        task_tag = re.search(r"^\[([^\]]*)\]", summary.strip())
+        tag_text = task_tag.group(1) if task_tag else ""
+        if need_label not in tag_text:
+            bad.append(
+                "镜%d 「摘要」任务标签漏了 `%s`——主体定义有 <Audio> 音色参考（延续分析音频用途=%s），"
+                "摘要标签必须写成 `[reference generation + %s]`。"
+                % (i, need_label, audio_kind, need_label)
+            )
 
     ret_nums = {int(m.group(1)) for m in _DETAIL_SUBJ.finditer(ret)}
     extra = sorted(ret_nums - defined)
@@ -1534,17 +1673,19 @@ def _audit_cross_section(i, secs, ctx):
     # 旁白型画外音（摘要写「黑白旧影」「一只手翻合影」等场景描述）整条跳过——
     # 结果把画外音挂在画内出镜主体上（`<Subject 1> 画外音说` 且 <Subject 1> 还在画面里
     # 有眼睛/动作），H3 认定这张脸在说话，把台词烧成画面字幕（EP07 镜1「不是因为认错」）。
-    # 硬规则：**任何** `画外音说` 台词挂的 Subject N，在详细描述里必须只出现这一次
+    # 硬规则：**任何** `画外音说` 台词挂的 Subject N，在详细描述的动作正文里必须一次都不出现
     # （即画面里没有他，他只是声源）；要画内人开口就改 `说：`，旁白就另开独立图槽的 Subject。
+    # 统计口径：先剔掉全部 `画外音说` 台词行，再数剩余正文——同一主体说多句画外音仍只算声源。
     _VO_LINE_RE = re.compile(
         r"^At \d{2}:\d{2}\.\d{3},\s*<Subject\s*(\d+)\s*>\s*\(S\d+\)\s*"
-        r"(?:画外音说|在画面外说|画外说)[：:]", re.M)
+        r"(?:画外音说|在画面外说|画外说)[：:].*$", re.M)
+    _detail_wo_vo = _VO_LINE_RE.sub("", detail)
     for _m in _VO_LINE_RE.finditer(detail):
         _n = _m.group(1)
-        _occ = len(re.findall(r"<Subject\s*%s\s*>" % _n, detail))
-        if _occ > 1:
+        _occ = len(re.findall(r"<Subject\s*%s\s*>" % _n, _detail_wo_vo))
+        if _occ > 0:
             bad.append(
-                "镜%d 画外音台词挂在 <Subject %s> 上，但这个主体在详细描述里出现了 %d 次——"
+                "镜%d 画外音台词挂在 <Subject %s> 上，但这个主体在详细描述的动作正文里出现了 %d 次——"
                 "说明它是**画内出镜主体**却在说画外音。H3 会把台词贴回这张脸、烧成画面字幕"
                 "（EP07 镜1 根因）。二选一：① 让画内人开口→台词改 `说：`；"
                 "② 旁白→另开一个独立 Subject（同一张参考图另占一个 <Picture> 槽），"
@@ -1559,7 +1700,7 @@ def _audit_cross_section(i, secs, ctx):
     # 合法句式白名单仅这两种（其余「画外音说」「画面外传来…声音」是台词格式，不是位置声明，不受此限）：
     #   `<Subject N> 在画面外。` / `<Subject N> (Sx) 在画面外。`
     # 位置声明必须以句号 / 空白 / 行尾收住；`…在画面外说：` 是台词引导句（旧格式兼容放行），
-    # 不是位置声明，不能算重复。
+    # 不是位置声明，不得算重复。
     _POS_DECL_RE = re.compile(
         r"<Subject\s*(\d+)\s*>(?:\s*\(S\d+\))?\s*在画面外(?=[。．.\s]|$)")
     summary_off = {int(m.group(1)) for m in _POS_DECL_RE.finditer(summary)}
@@ -1577,6 +1718,39 @@ def _audit_cross_section(i, secs, ctx):
                            "白名单只允许摘要站位句写主体位置（`<Subject N> 在画面外。`），"
                            "其他段一律不写"
                            % (i, _sec_name, _pn))
+
+    # 🔴🔴 画外音同一人只绑一个主体（2026-12-11 用户定，硬）：同一个画外人说多句（或一行多句）
+    # 画外音，只允许绑定一个 <Subject N>；不同人不同内容才各绑一个。判据：抽出详细描述里所有
+    # `画外音说` 台词行挂的 Subject，经主体定义映射到 <Picture M>，再经 ctx["images"] 映射到真实
+    # 参考图路径；两个不同 Subject 的画外音指向同一张图 = 同一个人被拆成多个主体 → 硬拦。
+    # 无 images（旧脚本 / 非短剧）时退化为按 Picture 号判定，不影响画内多主体（画内人另有判据）。
+    images = (ctx or {}).get("images") or []
+    subj_pic = {int(m.group(1)): int(m.group(2))
+                for m in re.finditer(r"<Subject\s*(\d+)\s*>\s*是\s*<Picture\s*(\d+)\s*>", secs.get("主体定义") or "")}
+    detail = secs.get("详细描述") or ""
+    vo_subj = {}
+    for m in re.finditer(r"^At \d{2}:\d{2}\.\d{3},\s*<Subject\s*(\d+)\s*>\s*\(S\d+\)\s*"
+                         r"(?:画外音说|在画面外说|画外说)[：:]", detail, re.M):
+        vo_subj.setdefault(int(m.group(1)), 0)
+        vo_subj[int(m.group(1))] += 1
+    if len(vo_subj) >= 2:
+        # Subject -> 真实图路径（缺 images 时用 Picture 号占位）
+        def _img_key(n):
+            pic = subj_pic.get(n)
+            if pic is not None and 0 < pic <= len(images):
+                return str(images[pic - 1])
+            return ("pic", pic)
+        buckets = {}
+        for n in vo_subj:
+            buckets.setdefault(_img_key(n), []).append(n)
+        for key, ns in buckets.items():
+            if len(ns) >= 2:
+                bad.append(
+                    "镜%d 画外音用了多个主体 %s 说同一个人的台词（同一张参考图 %s）——"
+                    "同一个人说多句画外音只绑一个主体：合并成一个 <Subject N>，多句用不同 At 时间点、"
+                    "同一主体逐句写 `<Subject N> (Sx) 画外音说：<d>…</d>`；不同人不同内容才各绑一个主体"
+                    % (i, "、".join("<Subject %d>" % x for x in sorted(ns)),
+                       key if isinstance(key, str) else "Picture %s" % key[1]))
     return bad
 
 
@@ -1628,7 +1802,7 @@ def _audit_state_consistency(i, body, ctx):
         if hit:
             bad.append("镜%d 台词行的引导句里写了位置 / 姿态锚点「%s」——"
                        "建场句与动作拍已经把位置和姿态写死了，台词引导句只写表情 / 语气，"
-                       "不重复「在沙发前站定」这类收尾拍；先写起身动作再开口，不要在台词行里换锚点"
+                       "不重复「在沙发前站定」这类收尾拍；先写起身动作再开口，勿在台词行里换锚点"
                        % (i, "、".join(dict.fromkeys(hit))))
 
     # ④ 坐 → 站必须有显式承接动作（2026-12-05 修正：按主体追踪）
@@ -1646,8 +1820,41 @@ def _audit_state_consistency(i, body, ctx):
     return bad
 
 
-# 🔴 对话指向铁律（2026-12-04 用户定）：画内台词的说话人，开口时两眼必须落在
+# 🔴 对话指向铁律（2026-12-04 用户定，**仅对话式**）：画内台词的说话人，开口时两眼必须落在
 # 受话人（另一主体）脸上；只写 `说：` 不写落点，H3 会让说话人看镜头 / 看桌面 / 各说各的。
+#
+# 🔴 范式分类（2026-12-13 用户定）：同一条铁律要按片型分开套。用户原话——
+#    「那个说话人必须看着对方的脸，那是因为我们是两个人在对话的这种情况。
+#      但今天这种属于主播直播的情况，双人主播应该面向观众、面向镜头。
+#      就是分成不同的类型吧：对话式的、直播式的、或者讲解式的。」
+#   于是把「受话人在哪」抽成范式维度，三型各自一套判据：
+#
+#   | pattern     | 中文       | 受话人       | 视线落点                              | 典型片型             |
+#   |-------------|------------|--------------|---------------------------------------|----------------------|
+#   | `dialogue`  | 对话式     | 画内对方     | 必须落在对方脸上（缺即拦）            | 短剧对手戏（默认）   |
+#   | `anchor`    | 直播式     | 镜头外观众   | 主体朝镜头（缺即拦）；**允许**穿插    | 双人主播 / 双人直播  |
+#   |             |            |              | 瞥一眼对方、两人互动，那不算违规      |                      |
+#   | `narration` | 讲解式     | 镜头外观众   | 主体朝镜头；允许看物件/看听众         | 单人讲解 / 教学      |
+#
+# 🔴 直播式的边界（2026-12-13 用户二次澄清，别做过头）：
+#    「直播室的这种，可以看上对方在动作链设计里面啊，就是在说话的过程中双方对视一下呀，
+#      或者互动这些都没问题的。但是就是面向观众，但是你在这个过程中可以转过去看一下对方，
+#      看一下两个人之间的互动，这些都可以。」
+#    → 要的是「主朝向观众、穿插互动」，不是「全程钉死在镜头上」。门禁只强制朝向镜头，
+#      对视/互动交给动作链自由设计，不拦。
+#
+# 默认 `dialogue`，不传等于旧行为，历史脚本零影响。
+_PATTERN_ALIAS = {
+    "dialogue": "dialogue", "对话": "dialogue", "对话式": "dialogue", "对手戏": "dialogue",
+    "anchor": "anchor", "直播": "anchor", "直播式": "anchor", "主播": "anchor", "双主播": "anchor",
+    "narration": "narration", "讲解": "narration", "讲解式": "narration", "口播": "narration",
+}
+PATTERN_LABEL = {"dialogue": "对话式", "anchor": "直播式", "narration": "讲解式"}
+# 直播式 / 讲解式必须写出的朝向镜头说法（身体朝向，不是头部动作）
+_TO_CAMERA_RE = re.compile(
+    r"(?:面向|朝向|看向|正对|对着)\s*(?:镜头|观众|画面外观众)"
+    r"|(?:镜头前方|观众方向|镜头方向)")
+
 _DIALOGUE_IN_RE = re.compile(
     r"^At \d{2}:\d{2}\.\d{3},\s*<Subject\s*(\d+)\s*>\s*\(S\d+\)\s*说[：:]")
 _DIALOGUE_VO_RE = re.compile(
@@ -1657,17 +1864,28 @@ _GAZE_TARGET_RE = re.compile(
     r"(?:两眼|目光|视线|眼神)?\s*(?:看向|看着|注视|盯着|转向|落在)\s*<Subject\s*(\d+)\s*>")
 
 
-def _audit_dialogue_addressing(i, body, ctx):
-    """画内台词逐句核「说话人开口时看向另一主体」；缺落点即拦（2026-12-04 对话指向铁律）。
+def norm_pattern(p):
+    """范式归一化；未知值按默认 dialogue（fail-safe：旧脚本行为不变）。"""
+    return _PATTERN_ALIAS.get(str(p or "").strip().lower(), "dialogue")
 
-    - 画外音说 / 画外说豁免（无受话人）。
-    - 落点 M 必须 ≠ 说话人 N（自己看自己不算对话落点）。
-    - 落点句可以在建场句或任一动作拍，只要在同一镜详细描述里出现即算。
+
+def _audit_dialogue_addressing(i, body, ctx):
+    """画内台词「受话人落点」核验——**按范式分流**（2026-12-13 范式分类）。
+
+    - `dialogue` 对话式：说话人开口时两眼必须落在另一主体脸上（2026-12-04 铁律）。
+    - `anchor` 直播式：必须写出「面向镜头 / 视线朝向镜头前方」；且**视线落在对方主体之外**
+      （双人主播互相对视＝说给搭档听，不是介绍给观众，属明确错误）。
+    - `narration` 讲解式：必须写出朝向镜头；允许视线落到画面物件（本正则只认 <Subject N>，
+      看物件天然不命中，故不额外拦）。
+    - 画外音说 / 画外说：无受话人，三型一律豁免。
     - 全镜只有画外音、无画内台词：豁免（旁白收束镜）。
+    - ref2va 分支（MV / 口播原音频驱动）：无对手戏概念，直接豁免。
     """
     bad = []
     if (ctx or {}).get("ref2va"):
-        return bad  # 只对短剧对手戏强制；MV / 口播无对手戏
+        return bad
+    pat = norm_pattern((ctx or {}).get("pattern"))
+    label = PATTERN_LABEL[pat]
     lines = [ln.strip() for ln in (body or "").splitlines() if ln.strip()]
     in_speakers = set()
     for ln in lines:
@@ -1677,14 +1895,32 @@ def _audit_dialogue_addressing(i, body, ctx):
     if not in_speakers:
         return bad  # 无画内台词（纯画外音 / 静场）
     gaze_targets = {int(m.group(1)) for m in _GAZE_TARGET_RE.finditer(body or "")}
-    for n in sorted(in_speakers):
-        others = {t for t in gaze_targets if t != n}
-        if not others:
-            bad.append("镜%d 画内台词由 <Subject %d> 说出，但本镜没有任何「<Subject %d> 看向/看着/两眼落在 "
-                       "<Subject M>（M≠%d）」的视线落点——成片会看着镜头/桌面/别处自说自话。"
-                       "在台词前的动作拍补一句：`At MM:SS.mmm, <Subject %d> 转头看着 <Subject M>。`，"
-                       "M 填该句真正的受话人。" % (i, n, n, n, n))
+
+    if pat == "dialogue":
+        for n in sorted(in_speakers):
+            others = {t for t in gaze_targets if t != n}
+            if not others:
+                bad.append("镜%d 画内台词由 <Subject %d> 说出，但本镜没有任何「<Subject %d> 看向/看着/两眼落在 "
+                           "<Subject M>（M≠%d）」的视线落点——成片会看着镜头/桌面/别处自说自话。"
+                           "在台词前的动作拍补一句：`At MM:SS.mmm, <Subject %d> 转头看着 <Subject M>。`，"
+                           "M 填该句真正的受话人。"
+                           "（若本镜其实是双人主播 / 讲解片型，请在 build_workflow 传 pattern='anchor' 或 "
+                           "'narration'，照旁白式写单向注视。）" % (i, n, n, n, n))
+        return bad
+
+    # ---- 直播式 / 讲解式：受话人是镜头外的观众 ----
+    if not _TO_CAMERA_RE.search(body or ""):
+        bad.append("镜%d 是%s（受话人是镜头外的观众），但详细描述里没有写朝向镜头——"
+                   "必须补一句身体朝向：「两人身体朝向镜头，两人的视线都朝向镜头前方」"
+                   "（朝向只写身体朝向，点头与眼神细节省去）。%s"
+                   % (i, label,
+                      "双人主播尤其危险：不写这句，H3 会让两人全程互相对视、变成说给搭档听。" if pat == "anchor" else ""))
+    # 直播式**允许**中途看向对方（用户 2026-12-13 原话：「在说话的过程中双方对视一下、
+    # 或者互动这些都没问题，但是要面向观众；你在这个过程中可以转过去看一下对方，
+    # 看一下两个人之间的互动，这些都可以」）。所以这里不拦对视，只提示一句写法边界：
+    # 对视/互动是**穿插**，主体朝向仍是镜头；若整镜只写对视、没有朝向镜头，上面那条已经拦住了。
     return bad
+
 
 
 # 🔴 指代锚定铁律（2026-12-05 用户定）：台词里「派人去请一个不在场的人」的代词，
@@ -1726,7 +1962,7 @@ def _audit_pronoun_anchor(i, body, ctx):
 
 
 def _audit_object_interaction(i, body, ctx):
-    """范式一（2026-12-05）：物体交互必须完整——取起一个实体物后必须有落点动作，禁止物体悬浮。
+    """范式一（2026-12-05）：物体交互必须完整——取起一个实体物后必须有落点动作，物体不得悬浮。
 
     镜6 成片「照片悬浮空中」根因：提示词只写「递出一沓照片」，没写递到哪、放到哪。
     这里对每条动作拍检查：出现取物动词 + 物体，却在同一拍/后续拍里找不到落物动词 + 承托面，就拦。
@@ -1737,7 +1973,7 @@ def _audit_object_interaction(i, body, ctx):
     has_take = bool(_TAKE_OBJ_RE.search(all_text))
     if not has_take:
         return bad
-    # 全段只要有任一落物动词 + 承托面即认为动作链闭合（不要求同一拍，允许后续拍完成）
+    # 全段只要有任一落物动词 + 承托面即认为动作链闭合（无需同一拍，允许后续拍完成）
     if _PLACE_OBJ_RE.search(all_text):
         return bad
     bad.append("镜%d 「详细描述」写了取用实体物（递出/拿出/抢过/抽出 照片/纸/笔/信…），"
@@ -1768,7 +2004,7 @@ def _audit_detail_appearance(i, body, ctx):
 
 
 def _audit_static_adjective(i, body, ctx):
-    """范式四（2026-12-05）：禁止书面状态形容词，必须写成可拍的动词动作。
+    """范式四（2026-12-05）：不得书面状态形容词，必须写成可拍的动词动作。
 
     镜17/19「神色不动」根因：H3 是「可观测因果链」，状态词画不出来，只会生成僵住的脸。
     判据：出现「神色/神情/面色/眉眼… + 不动/平静/沉静…」或成语式整词就拦。
@@ -1784,7 +2020,7 @@ def _audit_static_adjective(i, body, ctx):
             continue
         for m in _STATIC_ADJ_RE.finditer(probe):
             # 状态形容词本身就是缺陷：H3 画不出「神色不动」，即便同拍另有动词也一样。
-            # 不能用「同拍有动词就放行」——那会让镜17「神色不动、手指攥紧」蒙混过关。
+            # 不得用「同拍有动词就放行」——那会让镜17「神色不动、手指攥紧」蒙混过关。
             bad.append("镜%d 「详细描述」里用了书面状态词「%s」——"
                        "这类状态描述模型识别不了，只会生成僵住的脸（第6集镜17/19「神色不动」根因）。"
                        "改法（按优先级）：① 直接删掉不写，只留动作——表情交给参考图与场景自然呈现；"
@@ -1826,7 +2062,7 @@ def _audit_plain_speech(i, body, ctx):
     """人话动作链（2026-12-06）：详细描述禁书面视线、否定状态、部位状态堆叠。
 
     用户原话判据：动作链是「做什么」，不是「状态描述 / 记事文」。
-    人物眼睛已经看着 A，就不能再写「看也不看 B」——那是状态句，不是动作。
+    人物眼睛已经看着 A，就不得再写「看也不看 B」——那是状态句，不是动作。
     """
     bad = []
     rules = (
@@ -1851,10 +2087,46 @@ def _audit_plain_speech(i, body, ctx):
     return bad
 
 
+# 🔴 简洁优先·返修换写法（2026-12-13 用户定，铁律）：
+# 提示词是画面指令，不是问题补丁清单。返修一律「对原有提示词换一种方式描述」，
+# 不许往原句后叠加重复的定位 / 限定句去堵漏——重复指令会让模型放大人物、压错家具。
+# 判据只收可客观判定的一种：同一主体的完整站位句在详细描述里出现 ≥2 次。
+_CONCISE_STATION_RE = re.compile(
+    r"(<Subject (\d+)>) 站在(?: <Subject \d+> 的)?画面"
+    r"(?:正中|中央|左侧|右侧|左|右)[^。；]{0,24}?"
+    r"(?:地面上|地毯上|台面上|座位上|舞台上|舞台下方|前方|后方)")
+
+
+def _audit_concise_rewrite(i, body, ctx):
+    """简洁优先·返修换写法（2026-12-13）：同一主体的完整站位句只写一次。
+
+    用户口径：返修是「对原有提示词换一种方式描述」，不是往原句后堆补丁。
+    最典型的补丁式堆砌＝建场句已给主体定位，时间轴拍又完整复述一遍
+    「<Subject M> 站在 <Subject N> 的画面…的地面上」——重复定位指令会让模型
+    把人物放大、压到错误的前景家具上（EP13 镜14/15 比例失调类根因）。
+    判据：挖掉台词后，同一 Subject 的完整站位句出现 ≥2 次即拦。
+    """
+    if (ctx or {}).get("audio_driven"):
+        return []
+    probe = _DIALOG_RE.sub("", body)
+    hits = {}
+    for m in _CONCISE_STATION_RE.finditer(probe):
+        hits.setdefault(m.group(2), []).append(m.group(0))
+    bad = []
+    for n, found in sorted(hits.items(), key=lambda kv: int(kv[0])):
+        if len(found) >= 2:
+            bad.append(
+                "镜%d 「<Subject %s>」的完整站位句写了 %d 次——"
+                "简洁优先：站位在建场句写一次即可，返修要「换一种方式描述」，"
+                "不许在时间轴拍重复复述定位去堵漏；重复定位指令会让模型放大人物、压到前景家具上。"
+                % (i, n, len(found)))
+    return bad
+
+
 def _audit_scene_furniture_anchor(i, body, ctx):
     if (ctx or {}).get("audio_driven"):
         return []  # 音频驱动的场景是实拍参考图，家具由场景图本身带入，不需要文字登记清单
-    """范式三（2026-12-05）：场景家具必须按场景图写，禁止臆造场景图没有的家具。
+    """范式三（2026-12-05）：场景家具必须按场景图写，不得臆造场景图没有的家具。
 
     两道判据：
       ① 若本镜提供 `scene_elements`（场景图里实际存在的家具清单，由分镜作者看图登记），
@@ -1922,11 +2194,8 @@ def _audit_scene_furniture_anchor(i, body, ctx):
 
 
 # 🔴 专业镜头语言（2026-12-05 用户定）：镜头描述是给摄影师的拍摄指令，不是观后感。
-# 「画面框进 X 的脸与肩」把景别、机位、取景范围糊在一句里，模型只能猜——
-# EP06 镜17 写「框进脸与肩」，实测生成**背影**，就是猜错的结果。
-_CAMERA_BANNED_RE = re.compile("框进|框住|框取|框在画面|取进画面|把[^。；]{0,14}框在")
-
-# 景别 → 允许的取景范围（只用于判「明显矛盾」，不做严匹配，避免误伤）
+# 景别档位、占幅与取景说法集中在 `_audit_shot_terminology`；本函数只查取景范围矛盾。
+# 景别 → 允许的取景范围（只用于判「明显矛盾」，不做严匹配，防误伤）
 _SHOT_SIZE_RANGE = {
     "大特写": ("脸部", "脸", "眼部", "眼", "手部", "手", "局部", "嘴", "眉"),
     "特写": ("脸部", "脸", "眼部", "眼", "手部", "手", "局部", "嘴", "眉", "肩部以上"),
@@ -1935,8 +2204,6 @@ _SHOT_SIZE_RANGE = {
     "中景": ("腰部以上", "腰以上", "上半身", "胸部以上", "膝部以上"),
     "中全景": ("膝部以上", "膝以上", "大腿以上", "腰部以上", "全身"),
     "全景": ("全身", "整个人", "膝部以上"),
-    "远景": ("全身", "整个人", "环境"),
-    "大远景": ("全身", "环境"),
 }
 _SIZE_RE = re.compile("|".join(sorted(_SHOT_SIZE_RANGE, key=len, reverse=True)))
 _RANGE_RE = re.compile("肩部以上|肩以上|肩膀以上|头部以上|胸部以上|胸口以上|胸以上|腰部以上|腰以上|上半身|膝部以上|膝以上|大腿以上|全身|整个人|脸部|眼部|手部|局部")
@@ -1945,24 +2212,14 @@ _RANGE_RE = re.compile("肩部以上|肩以上|肩膀以上|头部以上|胸部�
 def _audit_camera_language(i, body, ctx):
     """专业镜头语言（2026-12-05 用户定）。
 
-    ① 禁用土话：框进 / 框住 / 框在画面 / 框取 / 入画 —— 不是景别、不是机位、不是取景范围。
-    ② 景别与取景范围明显矛盾（近景 + 腰部以上 / 全景 + 肩部以上）—— 模型会折中成怪构图。
-    ③ 取景句里没写机位方向（只有「固定机位」没有正面/侧面/过肩/俯仰）—— 软提醒。
+    只查景别与取景范围明显矛盾（近景 + 腰部以上 / 全景 + 肩部以上）——
+    模型会折中成怪构图。景别档位 / 占幅 / 取景说法由 `_audit_shot_terminology` 判。
     """
     bad = []
     for ln in _nonempty_lines(body):
         if "<d>" in ln:
             continue
-        for m in _CAMERA_BANNED_RE.finditer(ln):
-            bad.append("镜%d 「详细描述」用了非专业取景说法「%s」——"
-                       "镜头描述是给摄影师的拍摄指令，要用行业术语："
-                       "「画面框进 X 的脸与肩」应写成「近景，固定机位，正面平视，画面只取 X 的肩部以上」。"
-                       "三个槽各写各的：①景别（大远景/远景/全景/中全景/中景/中近景/近景/特写/大特写）"
-                       "②机位（固定/推/拉/摇/跟 + 正面/侧面/斜侧/过肩/背面 + 平视/俯拍/仰拍）"
-                       "③取景范围（肩部以上/胸部以上/腰部以上/膝部以上/全身/只取眼部）。"
-                       % (i, m.group(0)))
-            break
-        # ② 景别与取景范围矛盾（只在同一小句里同时出现时判）
+        # 景别与取景范围矛盾（只在同一小句里同时出现时判）
         for seg in re.split("[。；]", ln):
             sm = _SIZE_RE.search(seg)
             rm = _RANGE_RE.search(seg)
@@ -2021,7 +2278,7 @@ def _audit_closeup_prop_conflict(i, body, ctx):
     return bad
 
 
-# 🔴 范式十一：空状态拍禁止（2026-12-05 用户定，镜10「眼皮都没抬、下巴微扬」被 TTS 念出根因）。
+# 🔴 范式十一：空状态拍禁用（2026-12-05 用户定，镜10「眼皮都没抬、下巴微扬」被 TTS 念出根因）。
 # 台词后的 At 拍若只有「部位 + 状态」而没有可拍动词，H3 会把它当可朗读短语念出来。
 _DEAD_BEAT_RE = re.compile(
     r"(?:眼皮(?:都)?没抬|下巴微扬|嘴角(?:收紧|微扬|绷着)|嘴唇(?:抿紧|收紧)|"
@@ -2110,12 +2367,230 @@ def _audit_silent_face(i, body, ctx):
     return bad
 
 
+def _audit_combat_prompt(i, body, ctx):
+    """Combat Base V2/V3 打斗提示词硬校验。
+
+    只管两条能从文本判定的作者硬规矩，其余（取词/招式合理性）归 fxai-combat-design：
+      ① 打斗镜触发词必须挂 prfight2（终结加 prfin1，且须与 prfight2 同现）；
+      ② 禁用 two people fighting 类笼统句——必须写出因果链。
+    动作→对白的先后由正文时间轴保证（首个事件不带 At、台词行带 At），
+    已有 _audit_detail 首个事件检查 + 台词独立行检查覆盖，此处不重复。
+    """
+    if not body:
+        return []
+    lines = _nonempty_lines(body)
+    head = lines[0] if lines else ""
+    # 触发词行只在 ref2va（六段式）分支出现；普通分支首行是风格句，不做战斗词判定。
+    if not (ctx or {}).get("ref2va") or not _TRIGGER_CAM_RE.match(head):
+        return []
+    text = "\n".join(lines[1:])
+    if not _COMBAT_STRONG_RE.search(text):
+        return []  # 文戏镜，不套战斗规矩
+    bad = []
+    if not re.search(r"\bprfight2\b", head):
+        bad.append("镜%d 正文有打斗但触发词行没挂 `prfight2`——作者明确：漏挂 = 打斗增强完全不生效，且文本看不出异常" % i)
+    if _FINISH_RE.search(text) and not re.search(r"\bprfin1\b", head):
+        bad.append("镜%d 正文出现终结/必杀，触发词行却没加 `prfin1`——重终结/特技受击须挂该词（与 prfight2 同现）" % i)
+    if _VAGUE_FIGHT_RE.search(text):
+        bad.append("镜%d 打斗写成笼统句——作者原文点名 `two people fighting` 类写法只会得到高速乱挥拳的『王八拳』；"
+                   "须写清：谁先攻 → 做什么 → 落在哪 → 对方怎么躲/反应 → 下一招为何能接上" % i)
+    return bad
+
+
+_DANCE_RE = re.compile(r"舞蹈|跳舞|起舞|齐舞|舞步|律动|卡点|摆动身体|随节奏")
+_FINISH_DANCE_RE = re.compile(r"收势|定格收尾|落定|回到站姿|站稳|停住不动|最后一拍停")
+
+
+def _audit_dance_prompt(i, body, ctx):
+    """舞蹈镜：必须有收势（H3 无收势会无限循环动作）。"""
+    if not body or not _DANCE_RE.search(body):
+        return []
+    if _FINISH_DANCE_RE.search(body):
+        return []
+    return ["镜%d 舞蹈动作没有收势——H3 不知何时结束，会无限循环动作；"
+            "必须写明最终定格姿态或回到站姿" % i]
+
+
+# 🔴 画面感门禁（08 册统一判据，2026-12-12 加）：拦「把情绪结论当画面写」。
+# 空档位置：现有门禁管动作范式 / 静态形容词 / 程度副词 / 含糊站位，
+# 但「她很孤独」「画面唯美大气」这类结论句本就无可拍动词，不在那些正则覆盖内。
+_VISUAL_VAGUE_RE = re.compile(
+    r"(?:孤独|孤单|寂寞|悲伤|难过|忧伤|忧郁|绝望|压抑|沉重|开心|快乐|喜悦|幸福|愤怒|"
+    r"唯美|大气|震撼|唯美大气|氛围感|高级感|电影感|质感|意境|诗意|苍凉|凄美|温馨|"
+    r"感动|动人|深情|落寞|怅然|释然|温暖|凄清|荒凉)"
+)
+# 合法出现位置：首行风格句（含「电影感」等风格描述）、`<d>` 台词、延续分析里的情绪依据、
+# 以及「按歌词情绪写清…」这类制作说明。只查「详细描述」正文行，且先挖掉台词。
+_VISUAL_HAS_OBJECT_RE = re.compile(
+    r"<Subject\s*\d+>|<Picture\s*\d+>|镜头|画面第一帧|"
+    r"(?:手|眼|脸|头|肩|唇|嘴|眉|发|衣|指|膝|脚|背|身)"
+)
+# 风格句：触发词行 / 「目标视频采用…风格」/ `[Shot N]` 建场句——风格词在这些行合法
+_VISUAL_STYLE_LINE_RE = re.compile(
+    r"^camera motion\b|^目标视频(?:采用|是)|^\[Shot\s*\d+\]")
+
+
+def _audit_visual_imagery(i, body, ctx):
+    """画面感门禁：正文里的空泛情绪结论词须换成具象锚点（08 册判据 1/2/4）。
+
+    只扫「详细描述」的叙事正文：跳过触发词行 / 风格句 / `[Shot N]` 建场行，
+    挖掉 `<d>…</d>` 台词。命中情绪结论词、且该行没有可拍锚点即拦——
+    有 `<Subject N>` 或身体部位的行即便带情绪词也放行（如「她露出释然的笑」）。
+    """
+    bad = []
+    for ln in _nonempty_lines(_strip_d_tags(body or "")):
+        if not ln.strip() or _VISUAL_STYLE_LINE_RE.match(ln):
+            continue
+        m = _VISUAL_VAGUE_RE.search(ln)
+        if not m:
+            continue
+        if _VISUAL_HAS_OBJECT_RE.search(ln):
+            continue
+        bad.append("镜%d 「详细描述」正文把情绪结论「%s」当画面写——"
+                   "画面感判据要求换成具象锚点：谁 + 可拍动作 + 有名字的实物 / 身体部位的状态变化，"
+                   "情绪由画面自己长出（fxai-storyboard-previz/references/08-画面感判据.md）。"
+                   % (i, m.group(0)))
+    return bad
+
+
+# 🔴 景别白名单（2026-12-12 用户定，单一程序事实源）：所有视频模型按电影术语体系理解镜头。
+# 白名单内 = 合法景别；白名单外 = 程序拦。文档只留门禁入口与该文件指针。
+_SHOT_WHITELIST = (
+    "大特写", "特写", "近景", "中近景", "中景", "中全景", "全景",
+    "extreme close-up", "extreme close up", "close-up", "close up",
+    "close shot", "medium close-up", "medium close up",
+    "medium shot", "medium full shot", "medium-wide shot", "medium-wide-shot",
+    "medium wide shot", "full shot", "full-shot", "close-up insert", "insert shot",
+)
+_SHOT_WHITELIST_RE = re.compile("|".join(
+    re.escape(x) for x in sorted(_SHOT_WHITELIST, key=len, reverse=True)), re.I)
+# 进入白名单判定的表达结构：景别档位 / 占幅 / 取景说法。
+_SHOT_EXPR_RE = re.compile(
+    r"(?:大?远景|全景|中全景|中景|中近景|近景|大?特写|"
+    r"(?:full|medium|wide|close|extreme)[-\s]*(?:wide\s*)?(?:shot|up)|"
+    r"占(?:画面|画幅|屏幕)[^\s，。；]{0,12}|"
+    r"框进|框住|框取|框在画面|取进画面|把[^。；，]{0,14}框在)", re.I)
+# 不进入判定的结构白名单：否定式；纯场景运镜里的景别档位另按人物建场句收口。
+_SHOT_STRUCT_RE = re.compile(
+    r"占(?:画面|画幅|屏幕)[^\s，。；]{0,12}|"
+    r"框进|框住|框取|框在画面|取进画面|把[^。；，]{0,14}框在", re.I)
+_SHOT_NEG_RE = re.compile(r"(?:不使用|不用|禁用|勿用|不得|勿|非)\s*[^，。；]{0,8}", re.I)
+_SHOT_PERSON_SETUP_RE = re.compile(
+    r"^画面(?:第一|首)帧就是|^The first frame\b|"
+    r"^A\s+[^。；\n]{0,40}?\b(?:shot|close-up)\b[^。；\n]{0,40}?\bframes?\b|"
+    r"以[^，。；\n]{0,8}入画", re.I)
+_SHOT_PERSON_REF_RE = re.compile(
+    r"<Subject\s*\d+>|人物|主角|男女主|两人|双人|\bsubject\b|\bhe\b|\bshe\b", re.I)
+
+
+def _audit_shot_terminology(i, body, ctx):
+    """景别白名单门禁（唯一事实源）：白名单外表达须改回电影术语。
+
+    占幅 / 取景说法按正文表达判定；景别档位只在人物建场 / 取景句判定，
+    纯场景运镜里的远景空镜、否定句、台词与风格句不进入判定。
+    """
+    bad = []
+    for ln in _nonempty_lines(_strip_d_tags(body or "")):
+        if ln.startswith("[Shot") or ln.startswith("camera motion"):
+            continue
+        reported = False
+        for m in _SHOT_EXPR_RE.finditer(ln):
+            hit = m.group(0)
+            if _SHOT_WHITELIST_RE.search(hit):
+                continue
+            before = ln[max(0, m.start() - 10):m.start()]
+            if _SHOT_NEG_RE.search(before):
+                continue
+            is_struct = bool(_SHOT_STRUCT_RE.search(hit))
+            is_person_setup = bool(_SHOT_PERSON_SETUP_RE.search(ln)
+                                   and _SHOT_PERSON_REF_RE.search(ln))
+            if not is_struct and not is_person_setup:
+                continue
+            bad.append("镜%d 景别表达「%s」不在白名单——提交文本只用电影标准术语：%s。"
+                       "H3 按景别词执行，占幅只作人工验收判据。"
+                       % (i, hit, " / ".join(_SHOT_WHITELIST[:7])))
+            reported = True
+            break
+        if reported:
+            continue
+    return bad
+
+
+# 🔴 拦「以台词内容锚定动作」的写法（2026-12-13 用户定）：
+# 「说到××时 / 念到××时 / 讲到××时」会把台词原文片段塞进提示词，
+# H3 会把片段也当待说台词，与 <d> 里的正式台词叠加成胡言乱语。
+# 动作链用时间戳或「说句中段 / 说话中间 / 说句中途」这类不含台词原文的说法。
+_SPEECH_CONTENT_TIME_RE = re.compile(r"(?:说|念|讲|喊|读|唱)[^。；\n]{0,24}?时")
+
+
+def _audit_speech_content_time(i, body, ctx):
+    """详细描述拦「说到××时」——动作时间锚用时间戳，不用台词原文。"""
+    bad = []
+    for ln in _nonempty_lines(body):
+        if "<d>" in ln:
+            continue
+        m = _SPEECH_CONTENT_TIME_RE.search(ln)
+        if not m:
+            continue
+        bad.append(
+            "镜%d 详细描述禁用「以台词内容锚定动作」的写法（命中「%s」）——"
+            "「说到××时 / 念到××时」会把台词原文片段塞进提示词，H3 会把片段也当待说台词，"
+            "与 <d> 里的正式台词叠加成胡言乱语。动作链一律用时间戳或「说句中段 / 说话中间」，"
+            "不得复述台词原文。"
+            % (i, m.group(0))
+        )
+    return bad
+
+
+# ================================================================ 剧情 MV（narrative profile）
+_NARRATIVE_SING_RE = re.compile(
+    "唇形(?:全程|逐字)?(?:严格)?(?:跟随|同步)|口型(?:全程)?(?:严格)?(?:跟随|同步开合)|"
+    "逐字开合|面向镜头开口演唱|开口演唱|唱到音频|(?:S\\d)\\s*开口|"
+    "双唇闭合换气|最后一个音符|歌声波形开合")
+_NARRATIVE_NO_MOUTH_RE = re.compile("不张嘴|不开口|不对口型|不做口型|双唇(?:始终|保持)?(?:自然)?闭合|嘴唇(?:始终|保持)?闭|画外(?:演唱|人声|音|歌声)")
+_NARRATIVE_PHYSICAL_RE = re.compile("手|指|眼|视线|目光|肩|头|身|走|站|坐|抬|放|握|转|望|看|靠|扶|拿|递|接|停|脚步|背影|身影")
+
+
+def _audit_narrative_mode(i, body, ctx):
+    """剧情 MV（profile='narrative'）专属：画面人物不张嘴、不对口型、只演剧情。
+
+    非 narrative 模式直接放行。narrative 模式下：
+      ① 拦演唱驱动措辞（唇形跟随 / 开口演唱 / 口型同步等）——画面人物不得跟唱；
+      ② 摘要与详细描述须有「不张嘴 / 不对口型 / 画外演唱」声明之一；
+      ③ 详细描述须落到具体人物动作或实物（画面感），不得只有情绪结论。
+    台词类审计（<d> /(Sx)/ 开口时刻）在 narrative 模式无台词天然不触发，此处不重复。
+    """
+    if not (ctx or {}).get("narrative"):
+        return []
+    bad = []
+    sec = (ctx or {}).get("_section") or ""
+    flat = " ".join(_nonempty_lines(body or ""))
+    m = _NARRATIVE_SING_RE.search(flat)
+    if m:
+        bad.append("镜%d 剧情 MV「%s」出现演唱驱动措辞「%s」——剧情 MV 画面人物全程不张嘴、"
+                   "不对口型，歌声是画外原声；删除唇形/开口/收音等跟唱描写"
+                   % (i, sec, m.group(0)))
+    # 摘要与详细描述须声明画外/不张嘴；其余段不强制
+    if sec in ("摘要", "详细描述") and not _NARRATIVE_NO_MOUTH_RE.search(flat):
+        bad.append("镜%d 剧情 MV「%s」缺「不张嘴 / 不对口型 / 画外演唱」声明——"
+                   "须写明歌声为画外音、画面人物不开口，防 H3 把画外演唱贴回人物嘴上"
+                   % (i, sec))
+    if sec == "详细描述" and not _NARRATIVE_PHYSICAL_RE.search(flat):
+        bad.append("镜%d 剧情 MV「详细描述」无具体人物动作或实物锚点——"
+                   "画面须落到可拍的动作/实物上应景于歌词，不得只写情绪结论"
+                   % i)
+    return bad
+
+
 _AUDITORS = (
     ("主体定义", _audit_subject_defs),
     ("摘要", _audit_summary),
     ("延续分析", _audit_retention),
     ("详细描述", _audit_detail),
+    ("详细描述", _audit_combat_prompt),
+    ("详细描述", _audit_dance_prompt),
     ("详细描述", _audit_speech_lead_paradigm),
+    ("详细描述", _audit_speech_content_time),
     ("详细描述", _audit_state_consistency),
     ("详细描述", _audit_dialogue_addressing),
     ("详细描述", _audit_pronoun_anchor),
@@ -2123,12 +2598,17 @@ _AUDITORS = (
     ("详细描述", _audit_static_adjective),
     ("详细描述", _audit_detail_appearance),
     ("详细描述", _audit_plain_speech),
+    ("详细描述", _audit_concise_rewrite),
     ("详细描述", _audit_scene_furniture_anchor),
     ("详细描述", _audit_camera_language),
     ("详细描述", _audit_closeup_prop_conflict),
     ("详细描述", _audit_dead_action_beat),
     ("详细描述", _audit_call_handoff),
     ("详细描述", _audit_silent_face),
+    ("详细描述", _audit_visual_imagery),
+    ("详细描述", _audit_shot_terminology),
+    ("摘要", _audit_narrative_mode),
+    ("详细描述", _audit_narrative_mode),
     ("整体音效", _audit_soundscape),
     ("非叙事音乐", _audit_music),
 )
@@ -2198,7 +2678,7 @@ def _audit_cross_shot_binding(shots):
 
 
 def audit_short_drama_six_segment(shots, allow_chinese=True, forbidden_names=None,
-                                  strict_binding=True):
+                                  strict_binding=True, pattern="dialogue"):
     """逐镜检查六段式提示词是否符合白名单模板，返回违规条目列表（空列表 = 通过）。
 
     shots: list[dict]，每项含 "prompt"（六段式中文段名提示词）。
@@ -2209,6 +2689,11 @@ def audit_short_drama_six_segment(shots, allow_chinese=True, forbidden_names=Non
     strict_binding=True（默认）：跨镜人物主体绑定硬门禁——同一参考图整集固定同一
     人物身份、同一人物整集用同一张参考图；`<Subject N>` 本身是本镜局部编号，各镜 1,2,3 连续。
     老脚本可显式 False 临时降级跨镜绑定门禁（仅用于历史成片复核），但本镜连续编号始终强制。
+    pattern：片型范式（2026-12-13 用户定），决定「受话人在哪、视线该落哪」——
+      · `dialogue` 对话式（默认）：对手戏，说话人视线必须落在对方脸上；
+      · `anchor`   直播式：双人主播面向观众，必须朝镜头，且视线各自落在镜头上；
+      · `narration` 讲解式：单人/多人讲解，必须朝镜头，允许看物件。
+      单个 shot 里写 `pattern` 可覆盖本集默认（一集内混排对手戏与口播收束镜）。
     """
     bad = []
     for i, s in enumerate(shots, 1):
@@ -2229,7 +2714,9 @@ def audit_short_drama_six_segment(shots, allow_chinese=True, forbidden_names=Non
         # summary_text / scene_elements 传给「场景家具锚定」检查：
         # 摘要里的场景图方位锚点也算数；scene_elements 是该镜场景图实际家具清单（可选）。
         ctx = {"summary_text": secs.get("摘要", ""),
-               "scene_elements": s.get("scene_elements") if isinstance(s, dict) else None}
+               "scene_elements": s.get("scene_elements") if isinstance(s, dict) else None,
+               "images": s.get("images") if isinstance(s, dict) else None,
+               "pattern": norm_pattern((s.get("pattern") if isinstance(s, dict) else None) or pattern)}
         for name, fn in _AUDITORS:
             if name not in secs:
                 continue
@@ -2254,7 +2741,7 @@ def audit_short_drama_six_segment(shots, allow_chinese=True, forbidden_names=Non
 
 
 def audit_ref2va_six_segment(prompts, allow_chinese=True, label="段", forbidden_names=None,
-                             profile="drama"):
+                             profile="drama", pattern="dialogue"):
     """Ref2VA 分支（MV / 数字人口播）的六段式门禁 —— **与短剧共用同一套校验器**。
 
     短剧走中文段名、MV / 口播走英文段名，本模块用 `SEG_ALIAS` 归一化后跑同一套 `_AUDITORS`；
@@ -2267,6 +2754,10 @@ def audit_ref2va_six_segment(prompts, allow_chinese=True, label="段", forbidden
         正文允许自然叙述代词、<Audio> 行写「整条最终音轨复用」。这三处不套短剧范式，
         其余（主体定义白名单、摘要、延续分析、音效、非叙事音乐、跨段一致、景别/取景、叠词等）
         照旧硬校验。
+      · `narrative`：剧情 MV 口径——画面人物全程不张嘴、不对口型、只演剧情，歌声是画外原声。
+        沿用 `audio_driven` 的宽松叙述分支，另加剧情专属校验：拦演唱驱动措辞（唇形跟随 /
+        开口演唱 / 口型同步）、摘要与详细描述须含「不张嘴 / 画外演唱」声明、详细描述须落到
+        可拍动作或实物；台词类审计在此模式无台词天然不触发。
 
     prompts: list[str] 或 list[dict{prompt}]。返回违规列表（空 = 通过）。
     forbidden_names：项目角色真名清单，非 `<d>` 段落里一律不许出现。
@@ -2289,12 +2780,18 @@ def audit_ref2va_six_segment(prompts, allow_chinese=True, label="段", forbidden
                 got = sorted(SEG_ORDER, key=lambda h: idx[h])
                 bad.append("%s%d 六段顺序不对：当前 %s，应为 %s"
                            % (label, i, " → ".join(got), " → ".join(SEG_ORDER)))
-        ctx = {"ref2va": True, "audio_driven": (profile == "audio_driven"),
+        _narrative = (profile == "narrative")
+        ctx = {"ref2va": True,
+               "audio_driven": (profile in ("audio_driven", "narrative")),
+               "narrative": _narrative,
                "summary_text": secs.get("摘要", ""),
-               "scene_elements": _src.get("scene_elements") if _src else None}
+               "scene_elements": _src.get("scene_elements") if _src else None,
+               "images": _src.get("images") if _src else None,
+               "pattern": norm_pattern((_src.get("pattern") if _src else None) or pattern)}
         for name, fn in _AUDITORS:
             if name not in secs:
                 continue
+            ctx["_section"] = name
             bad.extend(fn(i, secs[name], ctx))
         bad.extend(_audit_cross_section(i, secs, ctx))
         bad.extend(_audit_no_character_names(i, secs, ctx, forbidden_names))

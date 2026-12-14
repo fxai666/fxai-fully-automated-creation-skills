@@ -796,7 +796,13 @@ SERVER_SUBDIR_WHITELIST = frozenset({
     "dh_cover", "dh_broll", "dh_scene", "dh_charview",
     "cover_gen", "cover_base", "poster_img",
     # 视频：分段生成 / 合并 / 换脸 / 精修 / 超分按用途固定
-    "sucai", "merged", "face_restore", "h3_swap", "h3_swap_src", "upscale",
+    # 以下名字以 ComfyUI/user/default/workflows 根目录各工作流的「默认目录」为准（用户 2026-12-10 定）：
+    #   H3角色替换=视频替换、MiniMax单场景=single、多参考MV=multiref、多场景=multiscene、
+    #   影视剧场(短剧)=shortdrama、视频人脸精修=人脸精修、视频超分=视频超分。
+    # 旧的 h3_swap / face_restore / upscale 保留，兼容老脚本与历史产物目录。
+    "sucai", "merged", "single", "multiref", "multiscene", "shortdrama",
+    "视频替换", "人脸精修", "视频超分",
+    "face_restore", "h3_swap", "h3_swap_src", "upscale",
     # temp：服务端 fxai-toolkit 节点自写死的固定临时目录（ffmpeg 合并中转，不经提交门禁，列此保持实况一致）
     "temp",
     # 视频：音频驱动管线按「前缀(=管线)×模式」固定（mv=MV、dh=数字人 × 四种模式）
@@ -858,7 +864,7 @@ def project_asset_subdir(start=None, required=False):
     if required:
         raise RuntimeError(
             "未找到项目服务端素材目录。请先在项目根建 project_def.json 并写 server_subdir —— "
-            "每个短剧项目必须有自己独立的素材目录，禁止用公用目录（公用目录会被别的项目覆盖）。")
+            "每个短剧项目必须有自己独立的素材目录，不得用公用目录（公用目录会被别的项目覆盖）。")
     return None
 
 
@@ -1380,7 +1386,7 @@ def _type_ok(val, spec_type):
 
 
 def _check_multiref_lines(ld):
-    'lines_data 必须是合法 JSON 字符串，或解析后为非空 list，每行 [int, str(提示词), str(图片列表), bool(场景续接) 可选]。\n第 4 项 = 本段要不要续下一段（缺省 False = 断开）；同场景跨分镜由 relay_plan 自动勾。\n占位符注入后 lines_data 已是 list，故同时接受 str/list。'
+    'lines_data 必须是合法 JSON 字符串，或解析后为非空 list，每行 [int, str(提示词), str(图片列表), bool(场景续接) 可选]。\n第 4 项 = 本段是否要续下一段（缺省 False = 断开）；同场景跨分镜由 relay_plan 自动勾。\n占位符注入后 lines_data 已是 list，故同时接受 str/list。'
 
     if isinstance(ld, str):
         try:
@@ -1402,7 +1408,7 @@ def _check_multiref_lines(ld):
             raise ValueError("lines_data 第 %d 行第1列应为非空提示词，实际 %r" % (i, r[1]))
         if not isinstance(r[2], str) or not r[2].strip():
             raise ValueError("lines_data 第 %d 行第2列应为非空图片列表，实际 %r" % (i, r[2]))
-        # 第 4 项可选：本段要不要续下一段（场景续接）。老数据只有 3 项 = 断开。
+        # 第 4 项可选：本段是否要续下一段（场景续接）。老数据只有 3 项 = 断开。
         if len(r) >= 4 and not isinstance(r[3], bool):
             raise ValueError("lines_data 第 %d 行第3列应为 bool(场景续接)，实际 %r" % (i, r[3]))
     return True
@@ -1804,6 +1810,10 @@ def run_workflow(wf, timeout=1800, poll=6, tag="run", kind=None, url=None,
             print("  [%s] 广播监听连接失败，改用轮询: %r" % (tag, e), flush=True)
             lis = None
     body = {"prompt": wf}
+    # ★ 带上任务类型：服务端守卫据此判断「是否在提交前清显存」——生图类不清、
+    #   视频类才清（用户口径 2026-12-12）。不带标记时服务端退化为按节点类型猜。
+    if kind:
+        body["extra_data"] = {"fxai_kind": str(kind)}
     if lis is not None:
         body["client_id"] = lis.cid
     payload = json.dumps(body).encode("utf-8")
@@ -1993,7 +2003,7 @@ def _role_ref(role):
     一律指【服务端相对路径】（fxai/image/ 下的 rel，如 avatar/000.png），不是本机路径。
 
     解析：
-      None / 空 / 假值            → ""  （空场景：不含任何人物参考；MV 多参考 multiref 用）
+      None / 空 / 假值            → ""  （无主角场景：不注入角色参考；群演 / NPC / 其他角色属画面内容，MV 多参考 multiref 用）
       "woman"/"女"/"女性"         → REF_WOMAN  (avatar/000.png)
       "man"/"男"/"男性"           → REF_MAN    (avatar/001.png)
       "both"/"couple"/"双人"/"男女" → REF_MAN + "," + REF_WOMAN
@@ -2085,7 +2095,7 @@ def resume_task(pid, url=None, wait=False, timeout=7200, dry_run=False,
 # 规则**只针对「直接引用角色底图」这一种情况**（role=woman/man/both/自定义参考图 → ref 非空）：
 #   ①【穿搭/服装】词（缺 → 报错）；②【头型/发型】词（缺 → 报错）；③ 发饰/配饰（缺 → 告警建议）。
 # 免检情况：
-#   · 纯场景图 role=None（画面里没人）；
+#   · 无主角场景图 role=None（未注入自有角色参考；群演 / NPC / 其他角色放行）；
 #   · 二次生成 / 场景融合——输入本身就是「已经穿好衣服的角色图」，不必再描述穿搭；
 #     这种也走 role=None（或显式传 allow_no_outfit=True）。
 #
@@ -2117,7 +2127,7 @@ def check_outfit(prompt, role, allow_no_outfit=False):
     触发条件：role 指向自有角色（woman/man/both/自定义参考图相对路径 → `_role_ref(role)` 非空），
     即"直接拿我们那个裸肩头像底图出图"。此时参考图只管脸，衣服/发型必须靠提示词补——漏写会出
     「肩膀以上原始裸露」的图。
-    免检情况：role=None（纯场景），或二次生成/场景融合（输入已是穿好衣服的角色图）。
+    免检情况：role=None（无主角场景，未注入自有角色参考），或二次生成/场景融合（输入已是穿好衣服的角色图）。
     返回 True（通过）；缺穿搭或缺发型抛 ValueError；缺发饰/配饰仅打印告警。
     确需无衣着/无发型描述显式传 allow_no_outfit=True。
     """

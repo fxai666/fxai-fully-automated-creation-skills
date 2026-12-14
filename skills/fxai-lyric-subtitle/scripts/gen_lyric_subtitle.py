@@ -31,7 +31,7 @@ _SKILLS = os.path.dirname(os.path.dirname(_this))  # 技能包根目录
 _COMMON = os.path.join(_SKILLS, "fxai-common")
 if _COMMON not in sys.path:
     sys.path.insert(0, _COMMON)
-import subtitle_style as _sub_style   # ASS 字号/样式唯一真相源（横 38 / 竖屏短边<960→32、≥960→48）
+import subtitle_style as _sub_style   # ASS 字号/样式唯一真相源（横屏按宽区间 32/36、竖屏按宽区间 32/40）
 _GLOBAL_CFG_PATH = os.environ.get(
     "FXAI_GLOBAL_CONFIG",
     os.path.join(os.path.expanduser("~"), ".workbuddy", "fxai_global.json"))
@@ -194,9 +194,67 @@ def _norm_chars(t):
     return _cn_number_to_digits("".join(c for c in t if c not in _PUNCT))
 
 
-# 单条字幕的上限，**按字号档位分档**（横 38 / 竖屏短边<960→32、≥960→48，离散档不按比例）：
+def norm_for_match(text):
+    """跨 ASR 差异归一：去标点空白 + 数字归一 + **繁体转简体** + 小写。
+
+    whisper 会按训练偏置输出繁体（「雲端俯瞰塵緣」），歌词是简体；不转就整体
+    匹配率虚低、逐字映射大面积落空。Windows 用 LCMapStringW，其它平台用 opencc。
+    """
+    if os.name == "nt":
+        import ctypes
+        buf = ctypes.create_unicode_buffer(len(text) * 2 + 2)
+        size = ctypes.windll.kernel32.LCMapStringW(
+            0x0804, 0x02000000, text, len(text), buf, len(buf))
+        if size:
+            text = buf[:size].rstrip("\x00")
+    else:
+        try:
+            from opencc import OpenCC
+            text = OpenCC("t2s").convert(text)
+        except ImportError:
+            pass
+    return _norm_chars(text).lower()
+
+
+def align_chars_monotonic(target, source):
+    """**全局单调逐字对齐**（唯一实现，MV 管线与字幕技能共用）。
+
+    target = 歌词归一化字串，source = 识别归一化字串（都已逐字展开、带时间）。
+    编辑距离一对一、按顺序匹配：错字/漏字只影响局部，不会像句级切窗那样整段漂移。
+    返回 (mapping, quality)：mapping[i] = target 第 i 个字命中的 source 下标，未命中为 None；
+    quality = 1 - 编辑距离 / 较长长度（0~1）。
+    """
+    n, m = len(target), len(source)
+    if not n or not m:
+        return [None] * n, 0.0
+    rows = [list(range(m + 1))]
+    for i in range(1, n + 1):
+        row = [i] + [0] * m
+        prev = rows[-1]
+        ti = target[i - 1]
+        for j in range(1, m + 1):
+            row[j] = min(prev[j - 1] + (ti != source[j - 1]),
+                         prev[j] + 1, row[j - 1] + 1)
+        rows.append(row)
+    quality = 1.0 - rows[n][m] / max(n, m)
+    mapping = [None] * n
+    i, j = n, m
+    while i or j:
+        if i and j and rows[i][j] == rows[i - 1][j - 1] + (target[i - 1] != source[j - 1]):
+            mapping[i - 1] = j - 1
+            i -= 1
+            j -= 1
+        elif j and rows[i][j] == rows[i][j - 1] + 1:
+            j -= 1
+        else:
+            i -= 1
+    return mapping, quality
+
+
+# 单条字幕的上限，**按画面方向分档**（字号按宽区间取 32/36、竖屏 32/40，上限只看方向）：
 #   竖屏 768x1280 / 字号 32 → 一行约 20 字 → 4.0 秒 / 16 字（16 字≈3.8 秒，与语速匹配）
-#   横屏 1280x768  / 字号 38 → 一行约 28 字 → 6.0 秒 / 24 字（24 字≈5.8 秒）
+#   竖屏 1080x1920 / 字号 40 → 一行约 31 字，仍按 4.0 秒 / 16 字执行（更保守，不顶边）
+#   横屏 1280x768  / 字号 32 → 一行约 34 字 → 6.0 秒 / 24 字（24 字≈5.8 秒）
 # 横屏档位比竖屏更宽（24 字 / 6.0 秒）。
 SUB_MAX_SEC = 4.0
 SUB_MAX_CHARS = 16
@@ -337,22 +395,10 @@ def align_chars_to_lines(lines, words):
     return [tuple(o) for o in out]
 
 
-def align_speech_captions(lines, words, max_chars=16, max_sec=4.0, min_sec=0.6):
+def align_speech_captions(lines, words, max_chars=16, max_sec=4.0, min_sec=0.6,
+                          min_match=0.70):
     """按正文标点分句，以全局单调编辑对齐映射实际语音时间戳。"""
-    def normalized(text):
-        if os.name == "nt":
-            import ctypes
-            buf = ctypes.create_unicode_buffer(len(text) * 2 + 2)
-            size = ctypes.windll.kernel32.LCMapStringW(0x0804, 0x02000000, text, len(text), buf, len(buf))
-            if size:
-                text = buf[:size].rstrip("\x00")
-        else:
-            try:
-                from opencc import OpenCC
-                text = OpenCC("t2s").convert(text)
-            except ImportError:
-                pass
-        return _norm_chars(text).lower()
+    normalized = norm_for_match
 
     def clean(text):
         return "".join(c for c in text if c not in _PUNCT and not c.isspace())
@@ -397,29 +443,10 @@ def align_speech_captions(lines, words, max_chars=16, max_sec=4.0, min_sec=0.6):
         raise ValueError("正文或语音时间戳为空，无法对齐")
 
     # 编辑距离约束一对一、按顺序匹配；错漏字只影响局部。
-    n, m = len(target), len(source)
-    rows = [list(range(m + 1))]
-    for i in range(1, n + 1):
-        row = [i] + [0] * m
-        prev = rows[-1]
-        for j in range(1, m + 1):
-            row[j] = min(prev[j - 1] + (target[i - 1] != source[j - 1]),
-                         prev[j] + 1, row[j - 1] + 1)
-        rows.append(row)
-    quality = 1.0 - rows[n][m] / max(n, m)
-    if quality < 0.70:
-        raise ValueError("语音与正文匹配率不足：%.1f%%；检查素材版本" % (quality * 100))
-    mapping = [None] * n
-    i, j = n, m
-    while i or j:
-        if i and j and rows[i][j] == rows[i - 1][j - 1] + (target[i - 1] != source[j - 1]):
-            mapping[i - 1] = j - 1
-            i -= 1
-            j -= 1
-        elif j and rows[i][j] == rows[i][j - 1] + 1:
-            j -= 1
-        else:
-            i -= 1
+    mapping, quality = align_chars_monotonic(target, source)
+    if quality < min_match:
+        raise ValueError("语音与正文匹配率不足：%.1f%%（门槛 %.0f%%）；检查素材版本或降低 --min-match"
+                         % (quality * 100, min_match * 100))
 
     captions, pos = [], 0
     for text, norm in zip(chunks, wanted):
@@ -629,7 +656,43 @@ def _even_split(source, lyrics):
 
 # 唱歌时 whisper 常见幻觉：前奏被误识为「作曲 李宗盛」、尾段变成「好/我河上床」语气词，
 # 这些段与任何歌词极不相似，必须丢弃，否则会把真歌词挤到错误的时间轴。
-_HALLU_RE = re.compile(r"作曲|作词|编曲|李宗盛|河上床|好$")
+_HALLU_RE = re.compile(
+    r"作曲|作词|編曲|编曲|導演|导演|字幕|志愿者|独播|剧场|优优|影视|"
+    r"television|series|exclusive|subscribe|点赞|订阅|转发|全集|下集|"
+    r"李宗盛|河上床|好$",
+    re.I)
+
+
+def _drop_halluc_words(words, lyrics=None, gap=0.6, min_sim=0.0):
+    """逐字时间戳按时间间隙重建短语，剔除影视水印/署名段。
+
+    whisper 在伴奏、间奏、前奏等无人声段会稳定幻觉出「优优独播剧场 YoYo Television
+    Series Exclusive」「作词作曲 XX」这类影视署名——它们混进逐字序列后会把编辑距离
+    对齐整段拉偏（实测把 36 句歌词的匹配率从 ~75% 压到 52%），必须先整段剔除。
+    只按关键词剔除：按相似度剔会连「错字但确实是歌词」的句子一起删掉，反而让保留字符
+    少于歌词字数，匹配率更低（实测 199 字 vs 歌词 288 字）。
+    """
+    if not words:
+        return words
+    groups, cur = [], [words[0]]
+    for w in words[1:]:
+        if float(w[0]) - float(cur[-1][1]) > gap:
+            groups.append(cur)
+            cur = [w]
+        else:
+            cur.append(w)
+    groups.append(cur)
+    out, dropped = [], 0
+    for g in groups:
+        txt = "".join(str(x[2]) for x in g)
+        if _HALLU_RE.search(txt):
+            dropped += 1
+            continue
+        out.extend(g)
+    if dropped:
+        print("[align] 剔除水印/署名杂音 %d 段（保留 %d 字）" % (dropped, len(out)), flush=True)
+    return out
+
 
 
 def _filter_hallucination(segments, lyrics):
@@ -700,7 +763,7 @@ def ass_header(w, h):
     """ASS 表头统一从 fxai-common/subtitle_style.py 生成（全技能同标准）。
 
     薄荷青默认款：微软雅黑加粗 + 描边 2.5 + 投影 1.2 + 字距 0.8；
-    字号取离散档横 38 / 竖屏短边<960→32、≥960→48，PlayResX/Y 写视频真实分辨率。
+    字号取离散档横屏按宽区间 32/36、竖屏按宽区间 32/40，PlayResX/Y 写视频真实分辨率。
     """
     return _sub_style.ass_header(w, h, style=_sub_style.DEFAULT_STYLE)
 
@@ -746,6 +809,8 @@ def main():
     ap.add_argument("--out-name", default="subtitled")
     ap.add_argument("--karaoke", action="store_true", help="生成卡拉OK逐字变色（平均分配，不跟随实际演唱）")
     ap.add_argument("--no-burn", action="store_true", help="只生成字幕文件，不烧录")
+    ap.add_argument("--min-match", type=float, default=0.70,
+                    help="逐字对齐的最低语音/正文匹配率（默认 0.70 口播档；唱歌错字属常态，可降到 0.5）")
     ap.add_argument("--ffmpeg", default=FFMPEG)
     a = ap.parse_args()
 
@@ -780,7 +845,9 @@ def main():
         if asr_mode == "char" and os.path.isfile(words_file):
             _vw, _vh = _video_size(a.video) if a.video else (1280, 768)
             _ms, _mc = sub_limits(_vw, _vh, a.sub_max_sec, a.sub_max_chars)
-            segs = align_speech_captions(lyrics, parse_words(words_file), _mc, _ms)
+            segs = align_speech_captions(lyrics, _drop_halluc_words(parse_words(words_file),
+                                                                   lyrics=lyrics),
+                                        _mc, _ms, min_match=a.min_match)
             if segs:
                 print("[align] 逐字时间戳对齐（%d 字级时间戳）" % len(parse_words(words_file)),
                       flush=True)

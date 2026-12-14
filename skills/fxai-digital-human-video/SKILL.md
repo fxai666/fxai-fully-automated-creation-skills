@@ -6,6 +6,8 @@ agent_created: true
 
 # fxai-digital-human-video · 数字人口播视频
 
+🔴 **从头创作先走首步「理解需求」**：调 `fxai-understand-needs`（`NeedsFlow`）落盘 `需求.md`、对话澄清、用户确认后才创作，见其 SKILL.md。
+
 ## 文件清单
 
 | 文件 | 什么时候读 |
@@ -23,6 +25,8 @@ agent_created: true
 
 🔴 **只读对应的那一册，其余一律不读**（整管线任务读齐 `01~07` + 模板册）。
 写稿见 `fxai-voiceover-script` 03/04/05。
+🔴 **出镜表演**：S0 设计分镜前过 `fxai-acting-design`（读 01、04、03）取表演设计卡——口播强度默认 1–2 级，以视线落点、停顿、微表情为主，写进 `storyboard.json` 的动作栏；它只供料，不写 H3 提示词。
+🔴 **分镜节奏与续接**：S0 排分段表时读 `fxai-storyboard-previz` 03/04 册（镜头配额、运镜动机）防全片中景站桩；`--mode multiref` 的分段表另按它 07 册 1.1 的两道门排续接（同场景 + 连续次数 < 4），换机位 / 景别跨档的段标 `relay: false`；`single` / `multi` 走 FL2VA 整类不接续接。
 字体只用 `fxai-standard` 06 册白名单（得意黑 / Noto Sans SC）。
 
 ## 执行标准

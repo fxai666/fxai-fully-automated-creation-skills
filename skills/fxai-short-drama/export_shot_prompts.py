@@ -110,7 +110,7 @@ def _dedent(body):
 
 # 结构性行首：这些行永远另起一行，不参与软换行合并
 # `At MM:SS.mmm,` 是官方切点制的时间轴行；`X.XX 秒` 是旧区间制，一并保住
-_STRUCT = re.compile(r"^(\[Shot\s*\d|At\s+\d{1,3}:\d{1,2}(?:\.\d{1,3})?\s*[,，]|\d+\.\d\d\s*秒|- |#{1,3}\s|negative_constraints|world_setting)")
+_STRUCT = re.compile(r"^(\[Shot\s*\d|At\s+\d{1,3}:\d{1,2}(?:\.\d{1,3})?\s*[,，]|\d+\.\d\d\s*秒|- |#{1,3}\s|world_setting)")
 
 
 def _unwrap(body):
@@ -158,7 +158,7 @@ def _with_triggers(shot):
     """按 drama_pipeline 的同一规则补出触发词行 + 摘要末尾禁字幕句——交付文档要与提交 H3 的提示词一致。
 
     `build_workflow` 提交时会自动注入触发词、并在「摘要」段末尾接上禁字幕句
-    （不需要生成和叠加字幕/字幕条/对白字幕 + 不出现乱码字形，竖屏防 H3 自绘字幕的硬规则），
+    （不需要叠加和生成字幕/字幕条 + 不出现乱码字形，竖屏防 H3 自绘字幕的硬规则），
     run 脚本里的 shots 看不到这两处；
     本文件是「提示词真值」交付物，必须把同一规则补出来，否则人复核时会以为没挂。
     取不到 drama_pipeline 时退回原始提示词（不报错，只是这些行不出现）。
@@ -207,16 +207,13 @@ def build_doc(shots, ep_dir, w1="", board=None, width=1280, height=768, audio_mo
               "",
               "```text", nosub, "```",
               "",
-              "🔴 2026-12-04 起 `negative_constraints` 段**已从技能彻底删除**：H3 不认这个字段，"
-              "那段只是普通文字、压不住字幕；负向要求统一并进摘要末句。",
-              "",
               "**范围只到「字幕 + 乱码文字」为止**，扩写成「任何文字 / 文本 / 标题」会把"
               "片尾 slogan、招牌、卷宗封面这些有意要生成的可见文字一起误杀。",
               "", "---", ""]
 
     L += ["# 触发词行（打斗镜自动挂载，不属于六段）", "",
           "`build_workflow` 提交时按镜型自动在**详细描述第一行**挂触发词："
-          "打斗镜 `camera motion, prfight1`（终结镜再加 `prfin1`，慢镜终结再加 `prslow1`）；"
+          "打斗镜 `camera motion, prfight2`（终结镜再加 `prfin1`，慢镜终结再加 `prfin1`）；"
           "纯文戏镜整行不挂。**本文件已按同一规则补出**，与提交 H3 的提示词一致，"
           "run 脚本里看不到这一行是正常的。",
           "",

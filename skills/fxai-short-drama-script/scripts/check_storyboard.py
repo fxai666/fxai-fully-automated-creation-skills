@@ -5,9 +5,9 @@
     python check_storyboard.py --root "<分镜目录>"
     python check_storyboard.py --root <项目根> --min-seconds 60 --pattern "*完整分镜脚本.md"
 
-检查: 每集文件存在 / 镜头数 / 序号连续 / 总时长 >= 阈值 / 资产清单与技术注意小节 /
+检查: 每集文件存在 / 镜头数 / 序号连续 / 总时长在 [min, max] 区间 / 资产清单与技术注意小节 /
       第1镜时长>0(3秒钩子在位) / 中英混排 / 头部规格行 / 因果链四段 /
-      同场景续接链长度(连续>=4镜给 WARN，提醒切镜)。
+      同场景续接链长度(连续>=4镜给 WARN，提醒切镜) / 多因果链=多件事挤一集给 WARN。
 退出码: 0=全绿或仅 WARN; 1=有 ERROR(先修完再进渲染)。
 """
 import argparse
@@ -104,7 +104,7 @@ def parse_scene_runs(src, relay_run_limit=4):
     return runs
 
 
-def check_file(path, min_seconds):
+def check_file(path, min_seconds, max_seconds):
     src = load(path)
     issues, warns = [], []
     pairs, legacy = parse_shots(src)
@@ -122,15 +122,19 @@ def check_file(path, min_seconds):
     if not loose:
         if total < min_seconds:
             issues.append(f"总时长 {total}s < {min_seconds}s")
+        if max_seconds and total > max_seconds:
+            issues.append(f"总时长 {total}s > {max_seconds}s（超单集上限，按事件边界拆成两集，每集讲完一件事）")
         if pairs[0][1] <= 0:
             issues.append("第1镜时长为0（3秒钩子不在位）")
     if not HEAD_RE.search(src):
         warns.append("缺头部信息块（主场景/阵容/核心剧情/规格）")
-    causal = CAUSAL_RE.search(src)
-    if not causal:
+    causal_hits = CAUSAL_RE.findall(src)
+    if not causal_hits:
         issues.append("缺因果链行（因/承/转/收）")
-    elif any(not g.strip() for g in causal.groups()):
+    elif any(not g.strip() for c in causal_hits for g in c):
         issues.append("因果链四段有空段")
+    elif len(causal_hits) > 1:
+        warns.append(f"头部有 {len(causal_hits)} 条因果链：一集多行因果链说明塞了多件事，按事件边界拆集，每集只留一条因果链")
     for rx, name in ((ASSET_RE, "「资产清单」"), (NOTE_RE, "「技术注意」")):
         if not rx.search(src):
             (warns if loose else issues).append(f"缺{name}小节")
@@ -161,6 +165,8 @@ def main():
     ap.add_argument("--root", required=True, help="项目根目录（向下找分镜脚本）")
     ap.add_argument("--pattern", default="*完整分镜脚本.md", help="分镜文件名通配")
     ap.add_argument("--min-seconds", type=int, default=60, help="单集时长下限，默认 60")
+    ap.add_argument("--max-seconds", type=int, default=180,
+                    help="单集时长上限，默认 180（3分钟）；超限 ERROR，按事件边界拆集")
     args = ap.parse_args()
 
     files = sorted(glob.glob(os.path.join(args.root, "**", args.pattern), recursive=True))
@@ -171,7 +177,7 @@ def main():
     n_err = 0
     for p in files:
         ep = os.path.basename(os.path.dirname(p))
-        n, total, issues, warns = check_file(p, args.min_seconds)
+        n, total, issues, warns = check_file(p, args.min_seconds, args.max_seconds)
         flag = "OK  " if not issues else "ERR "
         n_err += len(issues)
         total_txt = " --s(老格式)" if total is None else f"{total:>3}s"

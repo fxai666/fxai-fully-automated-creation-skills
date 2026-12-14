@@ -5,8 +5,8 @@
 # from scene_gen import gen_scene_image
 # 依赖共享客户端：fxai-workflow/comfy_client.py。
 # 两种模式（抽象出来，供各项目复用）：
-# · 空场景（role=None）：只画环境，不含任何人物 —— MV 多参考(multiref)模式用；
-# · 含人物（role="woman"/"man"）：把人物直接放进场景 —— single/multi MV、短剧用。
+# · 无主角场景（role=None）：不注入角色参考图，主角由多参考阶段注入，群演 / NPC / 其他角色允许 —— MV multiref 用；
+# · 含主角（role="woman"/"man"）：把主角直接放进场景 —— single/multi MV、短剧用。
 # =====================================================================
 import os
 import sys
@@ -37,9 +37,9 @@ def gen_scene_image(prompt, role="woman", w=1080, h=1920, tag=None, subdir=None,
  """生成场景图（可把人物直接放进场景）。
 
  模式（抽象出来，供各项目复用）：
- · 空场景 → role=None：只画环境，不含任何人物（MV 多参考 multiref 用，人物由
- 多参考参考图在视频生成阶段注入，场景图只留环境）。
- · 含人物 → role="woman"/"man"（或自有参考图相对路径）：把人物直接画进场景
+ · 无主角场景 → role=None：不注入角色参考图，主角由多参考参考图在视频生成阶段注入；
+ 场景图只承载环境与群演 / NPC / 其他角色（路人/顾客/宾客等生活气息元素允许）。
+ · 含主角 → role="woman"/"man"（或自有参考图相对路径）：把主角直接画进场景
  （single/multi MV、短剧用）。
 
  - num：写入服务端的固定文件序号（配合「启用文件名覆盖」实现同名覆盖）。
@@ -47,7 +47,7 @@ def gen_scene_image(prompt, role="woman", w=1080, h=1920, tag=None, subdir=None,
  - prompt 直接写入「正向提示词」，完全按传入内容生成，**不追加任何后缀**。
  - 内容怎么描述看需要：场景图比视图更需要「完整描述」——场景、氛围、光线、
  人物在做什么与穿搭等；但「是否全身入画」等技术性构图不必每次都写，除非本次确实需要。
- - role 控制角色参考图（woman→000 / man→001 / 自定义相对路径 / None→纯场景不带人物参考）。
+ - role 控制角色参考图（woman→000 / man→001 / 自定义相对路径 / None→无主角场景，不注入角色参考；群演属画面内容，不走角色参考）。
  - w/h 为规范尺寸（竖屏 1080×1920 / 1440×1920，横屏宽高交换）；缩放/对齐/裁剪由工作流内部完成。
  - timeout 默认 3600：ComfyUI 队列拥堵时（同一台机还有别人的任务）一张图可能要等十几分钟，
  600s 会误判超时。force=True 才重画已有同名图。
@@ -57,7 +57,7 @@ def gen_scene_image(prompt, role="woman", w=1080, h=1920, tag=None, subdir=None,
  """
  subdir = C.resolve_asset_subdir(subdir)
  require_comfyui()
- check_outfit(prompt, role, allow_no_outfit)  # 含人物(role非空)必写穿搭+发型；role=None 纯场景自动免检
+ check_outfit(prompt, role, allow_no_outfit)  # 含主角(role非空)必写穿搭+发型；role=None 无主角场景自动免检
  tag = tag or ("scene_%d" % int(time.time()))
  cached = os.path.join(OUT_DIR, tag + ".png")
  if not force and os.path.isfile(cached) and os.path.getsize(cached) > 1024:
@@ -88,4 +88,4 @@ def _rel_of(dst, subdir, num):
 
 if __name__ == "__main__":
  sys.stdout.reconfigure(encoding="utf-8", errors="replace")
- print("fxai-scene-gen 已加载；gen_scene_image 可用（role=None=空场景，role='woman'/'man'=含人物）。")
+ print("fxai-scene-gen 已加载；gen_scene_image 可用（role=None=无主角场景，role='woman'/'man'=含主角）。")

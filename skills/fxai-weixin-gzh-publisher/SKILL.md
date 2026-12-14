@@ -6,6 +6,8 @@ description: 微信公众号（服务号）内容创作、发布与维护：定�
 
 # 微信公众号发布与维护（图文 · 贴图 · 全周期运营）
 
+🔴 **从头写稿先走首步「理解需求」**：调 `fxai-understand-needs`（`NeedsFlow`）落盘 `需求.md`、对话澄清选题/定位/受众、用户确认后才写稿，见其 SKILL.md。
+
 脚本 `scripts/wx_api.py`（纯标准库），接口走凤希AI伴侣中转；册子在 `references/`，
 **先判断形态与环节，只读对应那一册，其余一律不读。**
 
@@ -35,11 +37,9 @@ description: 微信公众号（服务号）内容创作、发布与维护：定�
 ## 直接开跑
 
 ```bash
-# 🔴 呈现前唯一入口（程序写死的关卡）：起服务 + 资源校验 + 真探活 + 出地址，一步到位、自愈
-python ../fxai-local-server/scripts/preview.py "<项目目录>" 8765  # → PREVIEW_URL=...（落盘 .preview_url）
-#   present_files 只认这个输出的 URL；禁止手工拼地址、禁止直接 present doc/正文.md
-# 🔴 固定收尾（每篇必做）：停服务 + 删预览页 + 释放端口
-python ../fxai-local-server/scripts/local_server.py finish
+# 成稿呈现唯一入口
+python scripts/deliver.py "<项目目录>" 8765          # → PREVIEW_URL=...（落盘 .preview_url），present_files 只认它
+python scripts/deliver.py --finish                   # 收尾：停服务 + 删预览页 + 释放端口
 
 python scripts/wx_api.py precheck                    # 自检：配置、公众号清单、登录身份来源
 python scripts/wx_api.py check-html --content article/正文.html   # 正文排版自检（不提交）
@@ -59,7 +59,7 @@ python scripts/wx_api.py publish-status --publish-id <id>
 3. **建完草稿先核对图与作者**：`images_uploaded`（贴图 `image_count`）为 0 不发布；`author` 必为「凤希AI」，空着会被后台按账号默认名静默兜底，回读不符就重建。
 4. **判成败只看 `errcode` / `errmsg`**（回包 `hint` 是托底文案）；发布后 2~5 分钟跑 `publish-status`，再核 `image_count` 与正文字数（05 册）。
 5. **尺寸色值只在脚本常量里出现一次**：封面 / 正文图 / JPEG 参数见 01 册 1.3，跑 `make_cover.py` / `export_figures.py`；配色走彩色线路（01 册 1.3b），深色底弃用。
-6. **🔴 呈现前只走 `preview.py`**：起服务 → 资源校验 → HTTP 真探活 → 给地址，`present_files` 只认它输出的 `PREVIEW_URL`；禁止手工拼地址、禁止直接 present 正文 md（不探活会点开落空），收尾走 `finish`（18 册）。
+6. **预览走 `scripts/deliver.py`**（18 册）：资源齐、HTTP 200、输出 `PREVIEW_URL` 才算过；`present_files` 只认该 URL。预览常驻、发布成功后程序自动收尾。
 7. **文本一律 `.md`**（正文 HTML 除外）；产物一律接口下载，ComfyUI 输出目录只当服务端看。
 7. **首尾空白交给脚本**：所有参数过 `relay_call()`，签名与发送同源（05 册）。
 8. **客户端前置**：读本机目录 / 登录身份前按 `fxai-standard` 08 册四步判定；缺配置或未登录就停在该步提示。

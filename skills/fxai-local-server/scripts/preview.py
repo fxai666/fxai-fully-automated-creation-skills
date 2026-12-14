@@ -4,7 +4,7 @@
 写稿链路里凡是「要看预览 / 要把稿子交给用户看」，只跑这一条命令。
 它保证：服务必定活着、root 必定指向当前项目、资源必定齐全，才输出可呈现的地址。
 
-做四件事（一步都不能少，全部在程序里）：
+做四件事（一步都不可少，全部在程序里）：
   1. ensure  本地预览服务：没起就后台拉起，已起就热切到本项目（幂等）
   2. check   资源体检：正文引用的图 / 音 / 视频缺一个就 exit 2，不算交付
   3. probe   HTTP 真探活：GET /__ping__，校验 mark 与 root 都指向当前项目；
@@ -18,7 +18,7 @@
 退出码：0=可呈现；2=资源缺失；3=服务起不来或探活失败；4=参数错
 
 🔴 硬性约定：present_files 只准传本脚本输出的 PREVIEW_URL，
-   禁止手工拼 URL，禁止直接 present doc/正文.md —— 那正是预览"掉了"的根因。
+   不得手工拼 URL，不得直接 present doc/正文.md —— 那正是预览"掉了"的根因。
 """
 import json
 import os
@@ -78,7 +78,7 @@ def main():
         print("[preview] 项目目录不存在：" + root, file=sys.stderr)
         return 4
 
-    # 1. ensure：幂等起服务 / 切 root（拉起时用较长 idle，避免看稿看到一半服务自己退）
+    # 1. ensure：幂等起服务 / 切 root（拉起时用较长 idle，防看稿看到一半服务自己退）
     try:
         LS.cmd_ensure(root, port, PREVIEW_IDLE_MIN)
     except SystemExit as e:
@@ -116,8 +116,8 @@ def main():
     print("探活通过：HTTP 200 · mark=%s · root=%s" % (LS.MARK, info.get("root")))
     print("PREVIEW_URL=" + url)
     # 🔴 呈现指令（程序写死）：present_files 只准传下面这一个 URL，
-    #    禁止同时传本地 md / 图片 / 封面 —— 混传会让面板焦点落到本地文件而非服务器预览页。
-    print("呈现方式：present_files(files=['%s'])，files 里只放这一条 URL，不要带本地文件" % url)
+    #    不得同时传本地 md / 图片 / 封面 —— 混传会让面板焦点落到本地文件而非服务器预览页。
+    print("呈现方式：present_files(files=['%s'])，files 里只放这一条 URL，勿带本地文件" % url)
     return 0
 
 

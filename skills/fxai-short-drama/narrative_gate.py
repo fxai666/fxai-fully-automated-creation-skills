@@ -15,6 +15,16 @@
     - 剧情因果与人物行为前后一致 = **叙事连贯性（narrative continuity）/ 因果链（causal chain）**。
     破坏它的后果行话叫"**跳轴 / 不连贯 / 穿帮**"。本模块把这三样都变成提交前硬门禁。
 
+死规矩两条（2026-12-09 用户定，程序固化、不靠描述）：
+    甲. 台词点名的人物必须在画内：台词 <d> 里点了谁的名字、且剧情上这人需要参与这段
+        对话，谁就必须在本镜 subjects 里，缺席即拦（audit_named_present）。
+        纯背后提及（剧情上他本来就不需要在这个场景）可豁免，但豁免必须
+        named_exempt={"角色名": "理由"}——没理由的豁免不算数。
+    乙. 相邻同场景、人物绑定序列不变的两镜，续接必须打开：relay=False 且未写断因即拦
+        （audit_relay_open）。返修提交时接点由 drama_pipeline.ensure_relay_for_rework
+        自动从上一段成片末帧补齐，程序侧不靠人记得。
+    这两条在 audit_episode 里自动跑，run 脚本无需单独调用。
+
 三道检查（audit_episode 一次跑完，返回违规列表，空=通过）：
     1. 场景物理连续性 audit_physical():
        同场景相邻镜的「人物位置/家具/关键道具」必须在表述上接得上：
@@ -35,6 +45,12 @@
     if bad:
         print('[叙事连贯性] 不通过 %d 项:' % len(bad)); [print('  -', x) for x in bad]
         ...
+
+返修门禁（2026-12-11 用户定，硬）：单镜/不连续镜返修时 build_workflow 跳过 audit_episode，
+但返修镜必须与前后镜衔接连贯——只看本镜会漏掉「该在场的人没了」。改调：
+    bad = narrative_gate.audit_rework_continuity(SHOTS, [返修镜号...], cast_map=...)
+    复用上述全部判据、只保留涉及返修镜的项，另加「同场景前后镜在场人物一致性」。
+    SHOTS 传全集（含未返修镜），门禁才有前后镜上下文。
 
 设计原则：
     - 只报"机器能确证"的；拿不准的一律不报（宁可漏一个，不可误伤正常剪辑）。
@@ -76,6 +92,7 @@ _SCENE_NUM_RE = re.compile(r"(\d{3})\.png")
 VALID_RELAY_REASONS = (
     "正反打", "换机位", "景别跨档", "时间跳", "切镜", "另起一场", "转场",
     "反打", "特写", "插入镜头", "空镜", "切出", "倒叙", "闪回",
+    "人物进出", "换人", "人物组合", "走位变化",
 )
 
 # 关键道具状态词：拿了→放了→又拿，中间若无"取/拿"动作就是凭空出现
@@ -84,7 +101,7 @@ _PROP_DROP_RE = re.compile(r"(?:放下|搁下|递给|放进口袋|交出|收起)
 
 
 def _scene_key(shot):
-    """取场景编号字符串；取不到返回 None（场景不明时不判断续接，避免误报）。"""
+    """取场景编号字符串；取不到返回 None（场景不明时不判断续接，防误报）。"""
     raw = shot.get("scene") or ""
     if raw:
         m = _SCENE_NUM_RE.search(str(raw))
@@ -98,13 +115,19 @@ def _scene_key(shot):
 
 
 def _cast(shot):
-    """本镜画内人物参考图集合（去掉场景图）——用于判断人物序列变没变。"""
+    """本镜画内人物参考图（约定人物图在前、场景图在最后一张，所以去掉末张）。"""
     imgs = list(shot.get("images") or [])
-    return tuple(x for x in imgs if not _SCENE_NUM_RE.search(str(x)))
+    return tuple(imgs[:-1]) if len(imgs) > 1 else ()
 
 
 def _prompt_text(shot):
     return shot.get("prompt") or "" or (shot.get("detail") or "")
+
+
+_MOTION_BREAKS = (
+    "换机位", "景别跨档", "时间跳", "正反打", "反打", "特写",
+    "插入镜头", "空镜", "切出", "闪回", "倒叙", "另起一场", "转场",
+)
 
 
 def _has_relay_reason(shot):
@@ -127,13 +150,97 @@ def audit_relay(shots):
             continue
         # 人物序列变了（有人进/出），自动断是合理的，但仍要有理由
         cast_changed = set(_cast(prev)) != set(_cast(cur))
-        if cur.get("relay") is False and not _has_relay_reason(cur):
+        if prev.get("relay") is False and not _has_relay_reason(prev):
             tail = "（画内人物有进出）" if cast_changed else "（画内人物未变）"
             out.append(
                 "镜%d→镜%d 同一场景(%s)%s，断开续接（relay=False）却未写断开理由——"
                 "请确认是否动作连续需要续接；若确实要切，在 shot 写 relay_reason"
                 "（正反打/换机位/景别跨档/时间跳/人物进出）"
                 % (i, i + 1, k0, tail))
+    return out
+
+
+def audit_relay_open(shots):
+    """死规矩乙（2026-12-09 用户定）：相邻同场景、人物绑定序列不变 → 续接必须打开。
+
+    判据：
+    - 前镜没有显式 relay=False（relay=None/True 都表示「本该续」）；
+    - 前后两镜同场景（_scene_key 相同）；
+    - 前后两镜人物绑定**有序序列**相同（_cast：没人进/出、Subject 位没换）——
+      此时 H3 续接不会串位，断开纯属浪费连续性，必须打开；
+    - 序列变了仍允许断（人物进出/换机位），但那是 audit_relay 管的「断得有据」，不重复报。
+    """
+    out = []
+    for i in range(1, len(shots)):
+        prev, cur = shots[i - 1], shots[i]
+        k0, k1 = _scene_key(prev), _scene_key(cur)
+        if not k0 or k0 != k1:
+            continue
+        _ca, _cb = _cast(prev), _cast(cur)
+        _a, _b = set(_ca), set(_cb)
+        if not (_a <= _b or _b <= _a):
+            continue                      # 整批换人，断开合理
+        if prev.get("relay") is True:
+            continue                      # 已续
+        _why = str(prev.get("relay_reason") or prev.get("continuity_note") or "")
+        # 人物绑定有序序列完全相同＝同组人同场景接着演，续接必开，泛化断因不算数。
+        # 断因须写明具体机位变化（如「换机位：正打转反打、机位切到人物右后方」）。
+        if _ca == _cb:
+            _GENERIC = ("换机位：对话正反打切镜", "换机位：对话收尾切镜", "换机位：对话切镜")
+            if any(r in _why for r in _MOTION_BREAKS) and _why not in _GENERIC and _why:
+                continue
+            out.append(
+                "镜%d→镜%d 同场景(%s)且人物绑定序列完全相同（%s），续接必须打开——"
+                "同一组人接着演，断开会丢场景家具与连续性；泛化断因「%s」无效，"
+                "确要切镜须写明具体机位/景别变化"
+                % (i, i + 1, k0, "/".join(_ca), _why or "无断因"))
+            continue
+        if prev.get("relay") is False and any(r in _why for r in _MOTION_BREAKS):
+            continue                      # 真有镜头语言上的断因（换机位/景别跨档/时间跳）
+        out.append(
+            "镜%d→镜%d 同场景(%s)且人物只进不出或只出不进，续接必须打开——"
+            "人物进出不算断因：进场的写走进画面、退场的写走出画面，末帧钉住正好接上；"
+            "确要切镜只能写换机位/景别跨档/时间跳这类断因"
+            % (i, i + 1, k0))
+    return out
+
+
+# 🔴 入场动作门禁（2026-12-13 用户定，程序即规则）：新人物进场必须写走进来的动作。
+# 规范 01 册 0.5 节：本镜新出现的人，按剧情从画面外走进来（从画面左侧/右侧走过来…）；
+# 上一镜没有、本镜直接站着＝凭空冒出来，出戏。相邻同场景镜靠程序比对人物图差集硬判。
+_ENTRANCE_RE = re.compile(
+    r"从画面(?:左|右)?侧?(?:过道)?走(?:进|过)?来"
+    r"|从画面(?:左|右)边走(?:进|过)?来"
+    r"|从画面外走(?:进|过)?来"
+    r"|沿(?:左|右)侧过道走(?:进|过)来"
+    r"|从(?:左|右)侧(?:过道)?走(?:进|过)来"
+    r"|走进画面"
+    r"|推门(?:而入)?"
+    r"|(?:登场|入场|进场)"
+    r"|(?:enter|walk in|come in)", re.I)
+
+
+def audit_entrance(shots):
+    """新人物入场必有走进来动作（2026-12-13 用户定）。
+
+    判据：相邻两镜同场景（_scene_key 相同）、本镜 cast 比上一镜多出人物图（新角色），
+    则本镜提示词须含该人物的入场动作（_ENTRANCE_RE）。跨场景 / 首镜 / 人物已在场不判。
+    """
+    out = []
+    for i in range(1, len(shots)):
+        prev, cur = shots[i - 1], shots[i]
+        k0, k1 = _scene_key(prev), _scene_key(cur)
+        if not k0 or k0 != k1:
+            continue                              # 换场景：新镜头由场景切换交代，不算凭空冒出
+        added = [p for p in _cast(cur) if p not in set(_cast(prev))]
+        if not added:
+            continue                              # 没有新人物
+        if _ENTRANCE_RE.search(_prompt_text(cur)):
+            continue                              # 写了入场动作
+        out.append(
+            "镜%d→镜%d 同场景(%s)新出现人物 %s，本镜「详细描述」必须写ta从画面外走进来的动作——"
+            "上一镜没有、本镜直接站着就是凭空冒出来；按规范 0.5 节写「从画面右侧走过来、停在…身侧」"
+            % (i, i + 1, k0, "/".join(added)))
     return out
 
 
@@ -155,6 +262,191 @@ def audit_physical(shots):
     return out
 
 
+# ---- 死规矩一（2026-12-09 用户定，同日收紧）：台词点名的人物必须在场，豁免必须带理由。
+# 判据按剧情需要分两种：
+#   ① 对话需要（点名者要参与这段对话）→ 必须在场景里（subjects 里有参考图），缺席硬拦；
+#   ② 纯背后提及（剧情上这个人本来就不需要出现在这个场景）→ 可豁免，
+#      但豁免必须写成 named_exempt={"角色名": "理由"}（dict，理由非空才算数）。
+# 程序固化、不靠描述：run 脚本只要把 ref_identity（参考图→角色名）挂在 shot 上即自动生效。
+# 豁免写 [] / ["名字"] / {} 这类没理由的，一律仍按缺席拦——堵「随手豁免」的口子。
+_VOC_RE = re.compile(r"(?:叫|喊|骂|问|对.{0,4}说|看向|望着|盯着|冲着|朝着)")
+
+def audit_named_present(shots):
+    """台词点名的人物必须在画内；豁免必须带理由。返回违规列表（空=通过）。
+
+    判据（只报机器能确证的）：
+    - 台词行（<d>…</d>）里出现 ref_identity 里登记的角色名；
+    - 该角色名的参考图不在本镜 images 里 → 报，除非 shot 写了
+      named_exempt={"角色名": "理由"}（dict 且理由非空）。
+    - named_exempt 写成列表 []/["名字"]、或 dict 但理由为空串 → 不算豁免，照报。
+    - 本镜没有 ref_identity → 跳过（老集不追溯）。
+    """
+    out = []
+    for idx, sh in enumerate(shots, 1):
+        ident = sh.get("ref_identity") or {}
+        if not ident:
+            continue
+        imgs = [str(x) for x in (sh.get("images") or [])]
+        txt = _prompt_text(sh)
+        # ref_identity 兼容两种写法：{图路径: 角色名}（本项目）或 {角色名: 图路径}。
+        # 统一解析成 [(参考图路径, 角色名)]。
+        pairs = []
+        for k, v in ident.items():
+            ks, vs = str(k), str(v)
+            if ".png" in ks.lower() or ".jpg" in ks.lower():
+                pairs.append((ks, vs))          # 图 -> 名
+            else:
+                pairs.append((vs, ks))          # 名 -> 图
+        raw = sh.get("named_exempt")
+        exempt = {}
+        if isinstance(raw, dict):
+            for k, v in raw.items():
+                if str(v).strip():
+                    exempt[str(k)] = str(v)
+        elif isinstance(raw, (list, tuple, set)):
+            for v in raw:                        # 老写法：只有名字没理由 → 不算豁免
+                exempt.setdefault(str(v), "")
+        for pic, name in pairs:
+            on_screen = any(pic in im or im in pic for im in imgs)
+            if on_screen:
+                continue
+            # 扫台词：角色名出现在 <d> 里才算点名（描述句/摘要不算）
+            named = False
+            for m in re.finditer(r"<d>\[[^\]]+\](.*?)</d>", txt):
+                if name and name in m.group(1):
+                    named = True
+                    break
+            if not named:
+                continue
+            if exempt.get(name, "").strip():
+                continue                          # 带理由的背后提及豁免
+            if name in exempt:                    # 在豁免名单里但理由为空
+                out.append(
+                    "镜%d 台词点名「%s」但人不在画内，豁免没写理由——"
+                    "named_exempt 必须写成 {\"%s\": \"为什么这人不需要在场\"}（dict、理由非空）；"
+                    "对话需要他的人必须加进 subjects"
+                    % (idx, name, name))
+            else:
+                out.append(
+                    "镜%d 台词里点名了「%s」，但这个人不在本镜画内（subjects/images 里没有他的参考图 %s）——"
+                    "对话里点到谁、且他需要参与对话，谁就得在场景里；把他加进 subjects。"
+                    "纯背后提及（剧情上他本来就不需要在这个场景）才豁免，"
+                    "写 named_exempt={\"%s\": \"理由\"}"
+                    % (idx, name, pic, name))
+    return out
+
+
+# ---- 死规矩三（2026-12-09 EP09 镜13 定）：同镜多人不许挤在同一方位锚点。
+# 镜13 原写法「<Subject 1>（陆）站在画面正中大班台前 + <Subject 2>（林母）站在画面正中大班台后」
+# → 正面平视时陆正好把林母挡住。修法：多人分列画面左/中/右，错开成三角形、彼此不遮挡。
+def audit_staging_overlap(shots):
+    """同镜多个出镜主体若都锚在「画面正中」**同一侧**（同在台前或同在台后）→ 重叠遮挡。
+
+    判据（只报机器能确证的，宁漏勿误）：
+    - 扫建场句里逐个 <Subject N> 的「画面Z + 家具 + 前/后」站位；
+    - 两个及以上不同的人，**Z=正中且前后侧相同**（都台前 / 都台后）→ 报；
+    - 「台前一 + 台后一」是标准对话构图（EP09 镜10），合法，不报；
+    - 显式声明「不遮挡 / 错开 / 三角形站位」→ 放行。
+    """
+    out = []
+    for idx, sh in enumerate(shots, 1):
+        txt = _prompt_text(sh)
+        detail = re.search(r"详细描述([\s\S]*?)(?=整体音效|非叙事音乐|$)", txt)
+        body = detail.group(1) if detail else txt
+        m = re.search(r"\[Shot 1\]([^\n]*)", body)
+        if not m:
+            continue
+        scene_line = m.group(1)
+        if any(w in scene_line for w in ("不遮挡", "错开", "三角形站位", "彼此不遮挡")):
+            continue
+        anchors = {}   # (zone, side) -> [subject numbers]
+        for sm in re.finditer(
+                r"<Subject (\d+)>\s*站在\s*<Subject \d+>\s*的\s*画面(正中|左侧|右侧|左侧偏中|右侧偏中)"
+                r"(大班台|置物架|监控屏墙)(前|后)?", scene_line):
+            n, zone, furn, side = sm.group(1), sm.group(2), sm.group(3), sm.group(4) or ""
+            anchors.setdefault((zone, side), set()).add(n)
+        for (zone, side), ns in anchors.items():
+            if zone == "正中" and len(ns) >= 2:
+                out.append(
+                    "镜%d 建场句里 %s 都站在「画面正中大班台%s」——正面平视机位会重叠、互相遮挡"
+                    "（EP09 镜13 陆挡住林母根因）；把两人分列画面左/右侧、错开成三角形，"
+                    "并写明「彼此不遮挡」（台前一+台后一是合法对话构图，不在此限）"
+                    % (idx, "、".join("<Subject %s>" % n for n in sorted(ns, key=int)), side))
+    return out
+
+
+# ---- 死规矩四（2026-12-09 EP09 镜13 定）：对谁说话就看向谁，视线落点须对准台词称呼的人。
+# 镜13 陆说「书禾，别跟阿姨犟」却看着林母（Subject2），书禾在 Subject3——H3 把话头看给了错的人。
+# h3_format_gate 只查「有没有视线落点」，不查「落点是不是被点名的人」，这里补上语义层。
+_GAZE_RE = re.compile(r"<Subject (\d+)>\s*(?:转头)?看着\s*<Subject (\d+)>")
+_VOCATIVE_RE = re.compile(r"^([^\s，。！？]{2,4})[，,]")
+
+def audit_gaze_addressee(shots):
+    """台词以称呼开头（「书禾，…」「阿姨，…」）时，视线落点须对准那个被称呼的人。
+
+    判据：
+    - 台词行 `<Subject S> (Sx)说：<d>称呼，…</d>`，称呼取句首 2-4 字；
+    - 该称呼命中 ref_identity 里的角色名 → 找到该角色本镜的 Subject 编号；
+    - 台词前的动作拍里说话人 <Subject S> 的视线落点不是那个人 → 报。
+    - 拿不准（称呼不在角色表、无 ref_identity、无视线拍）一律不报，交给上层门禁。
+    """
+    out = []
+    for idx, sh in enumerate(shots, 1):
+        ident = sh.get("ref_identity") or {}
+        if not ident:
+            continue
+        imgs = [str(x) for x in (sh.get("images") or [])]
+        # 建 Subject 号 -> 图 -> 角色名
+        subj_name = {}
+        for j, im in enumerate(imgs, 1):
+            for k, v in ident.items():
+                ks, vs = str(k), str(v)
+                pic, name = (ks, vs) if ".png" in ks.lower() or ".jpg" in ks.lower() else (vs, ks)
+                if pic in im or im in pic:
+                    subj_name.setdefault(j, set()).add(name)
+        txt = _prompt_text(sh)
+        lines = [ln.strip() for ln in txt.splitlines() if ln.strip()]
+        # 只认台词行**之前**的视线拍；台词之后为下一句准备的转头不算本句落点
+        # （EP09 镜12：林母喊小刘后 5.7s 转头看书禾，是为书禾台词准备，不是本句落点）。
+        for pos, ln in enumerate(lines):
+            lm = re.search(r"<Subject (\d+)>\s*\(S\d+\)\s*说：<d>\[[^\]]+\](.*?)</d>", ln)
+            if not lm:
+                continue
+            speaker = int(lm.group(1))
+            line = lm.group(2)
+            voc = _VOCATIVE_RE.match(line)
+            if not voc:
+                continue
+            name = voc.group(1)
+            # 称呼命中哪个 Subject
+            targets = {n for n, names in subj_name.items() if name in names}
+            if not targets:
+                continue
+            # 本句之前最近的该说话人视线拍（只看 pos 之前，台词之后的转头不算）
+            seen = set()
+            for ln0 in lines[:pos]:
+                for m in _GAZE_RE.finditer(ln0):
+                    if int(m.group(1)) == speaker:
+                        seen = {int(m.group(2))}      # 后拍覆盖前拍，取最近一次
+            if not seen:
+                # 建场句里若写了「<Subject S> …看着 <Subject T>」也算落点
+                for ln0 in lines[:pos]:
+                    ms = re.search(r"\[Shot 1\].*?<Subject %d>[^；]*?看着\s*<Subject (\d+)>" % speaker, ln0)
+                    if ms:
+                        seen = {int(ms.group(1))}
+            if not seen:
+                continue                      # 无视线拍，交给 h3 门禁查有无落点
+            if not (seen & targets):
+                out.append(
+                    "镜%d 台词以称呼「%s」开头（点名 %s），但说话人 <Subject %d> 的视线落点是 %s——"
+                    "对谁说话就看向谁，把台词前的动作拍改成「<Subject %d> 转头看着 <Subject %s> 的脸」"
+                    "（EP09 镜13 陆喊书禾却看林母根因）"
+                    % (idx, name, "/".join("<Subject %d>" % t for t in sorted(targets)),
+                       speaker, "/".join("<Subject %d>" % g for g in sorted(seen)),
+                       speaker, "/".join(str(t) for t in sorted(targets))))
+    return out
+
+
 def audit_causal(shots, role_functions=None, cast_map=None):
     """台词里对「谁做的」的指认，与角色功能表比对；角色名须在 cast_map 里可对上。"""
     out = []
@@ -163,7 +455,7 @@ def audit_causal(shots, role_functions=None, cast_map=None):
     names = set((cast_map or {}).values()) | set(roles.values())
     for idx, sh in enumerate(shots, 1):
         txt = _prompt_text(sh)
-        # 只查台词真值行 <d>...</d>，避免把描述句里的词当指认
+        # 只查台词真值行 <d>...</d>，防把描述句里的词当指认
         for m in re.finditer(r"<d>\[[^\]]+\](.*?)</d>", txt):
             line = m.group(1)
             for cue, func_keys in _FUNC_CUES:
@@ -190,9 +482,130 @@ def audit_episode(shots, series_root=None, storyboard_path=None, role_functions=
         return []
     out = []
     out += audit_relay(shots)
+    out += audit_relay_open(shots)
+    out += audit_entrance(shots)
     out += audit_physical(shots)
+    out += audit_named_present(shots)
+    out += audit_staging_overlap(shots)
+    out += audit_gaze_addressee(shots)
     if not skip_causal:
         out += audit_causal(shots, role_functions=role_functions, cast_map=cast_map)
+    return out
+
+
+# ===== 返修前后镜衔接门禁（2026-12-11 用户定，硬）=====
+# 用户根因：EP10 镜8 三轮返修都只看本镜，没比对镜7/镜9，律师/书禾「一会儿有一会儿没有」。
+# 单镜/点名多镜返修时 build_workflow 跳过整集 audit_episode（历史欠账不挡返修），
+# 但返修镜必须与它前、后两镜接得上。本模块把这条变成流程 + 门禁：
+#   1) rework_context_report：强制导出每个返修镜的「前镜→本镜→后镜」人物/场景/续接对照，
+#      提交时必打印——逼着执行者按用户要求「结合前后两个镜头」核对，杜绝只看本镜。
+#   2) audit_rework_continuity：复用全部成熟判据、只留返修镜及其接缝的项——之前返修整段跳过，
+#      现在能确证的衔接违规（无据断接/道具突变/点名缺席/站位重叠/视线错人/因果串位）一律硬拦。
+#
+# 判据边界（fxai-standard「机器能确证才拦」）：人物该不该在某镜到场是语义判断，
+# 镜头切换中人物进出属正常剪辑，程序不硬拦（会误伤）；交由上面 1) 的对照强制人工核对。
+
+
+def _role_seq(shot):
+    """本镜画内角色的有序序列（按 images 顺序、ref_identity 映射成角色名）。"""
+    ident = shot.get("ref_identity") or {}
+    pairs = []
+    for k, v in ident.items():
+        ks, vs = str(k), str(v)
+        pairs.append((ks, vs) if (".png" in ks.lower() or ".jpg" in ks.lower()) else (vs, ks))
+    seq = []
+    for im in (shot.get("images") or []):
+        for pic, name in pairs:
+            if (pic in str(im) or str(im) in pic) and name:
+                seq.append(name)
+                break
+    return seq
+
+
+def _msg_shot_nums(msg):
+    """抽出一条违规消息里出现的所有镜号（「镜3→镜4」「镜5」等的数字）。"""
+    return {int(x) for x in re.findall(r"镜(\d+)", msg)}
+
+
+def rework_context_report(shots, rework_nums):
+    """返修前后镜衔接对照（提交时强制打印）。返回多行字符串，空=无返修镜。
+
+    每个返修镜列 前镜→本镜→后镜 的 场景号 / relay / 画内角色序列，
+    让人按用户要求核对：人物该到没到、站位/道具是否接得上。
+    relay=False 表示有意切镜（人物进出合法），对照仅供核对、不硬判。
+    """
+    lines = []
+    total = len(shots)
+    for n in sorted({int(x) for x in rework_nums}):
+        if n < 1 or n > total:
+            continue
+        lines.append("返修镜%d 前后衔接对照（必须逐项核对人物/站位/道具）:" % n)
+        for k in (n - 1, n, n + 1):
+            if k < 1 or k > total:
+                continue
+            sh = shots[k - 1]
+            mark = "本镜" if k == n else ("前镜" if k < n else "后镜")
+            lines.append("  %s 镜%d scene=%s relay=%s roles=[%s]" % (
+                mark, k, _scene_key(sh) or "?",
+                sh.get("relay", "默认续"), "、".join(_role_seq(sh)) or "无登记角色"))
+    return "\n".join(lines)
+
+
+def audit_rework_continuity(shots, rework_nums, series_root=None, storyboard_path=None,
+                            role_functions=None, cast_map=None, skip_causal=False):
+    """返修前后镜衔接硬门禁。shots 传全集，rework_nums 传本次返修镜号（1 基）。
+
+    返回违规字符串列表，空=通过。判据：
+    - 逐项复用 audit_relay/relay_open/physical/named_present/staging_overlap/gaze_addressee/causal，
+      只保留消息里点到返修镜号的项（接缝违规报「镜N-1→镜N」或「镜N→镜N+1」）；
+    - 额外一条可确证的「续接镜人物序列突变」：返修镜与前镜同场景、relay 明确打开（不是切镜）、
+      人物有序序列却变了——续接会把上镜末帧的人带过来，换人必穿帮，硬拦。
+    relay=False（有意切镜）的人物进出不拦——那是正常剪辑，另由 rework_context_report 强制核对。
+    整集历史欠账（不涉及返修镜的项）一律不报——返修只被自己及接缝挡住。
+    """
+    if not shots or not rework_nums:
+        return []
+    changed = {int(x) for x in rework_nums}
+    out = []
+    checks = [
+        audit_relay(shots),
+        audit_relay_open(shots),
+        audit_physical(shots),
+        audit_named_present(shots),
+        audit_staging_overlap(shots),
+        audit_gaze_addressee(shots),
+    ]
+    if not skip_causal:
+        checks.append(audit_causal(shots, role_functions=role_functions, cast_map=cast_map))
+    for batch in checks:
+        out.extend(m for m in batch if _msg_shot_nums(m) & changed)
+    # 可确证的续接人物突变：relay 明确打开（作者声明续接）才有；relay=False 是切镜，不拦。
+    total = len(shots)
+    for n in sorted(changed):
+        if n < 1 or n > total:
+            continue
+        cur = shots[n - 1]
+        if cur.get("relay") is False:
+            continue
+        seq = _role_seq(cur)
+        for nb, side in ((n - 1, "前"), (n + 1, "后")):
+            if nb < 1 or nb > total:
+                continue
+            near = shots[nb - 1]
+            if _scene_key(near) != _scene_key(cur) or not _scene_key(cur):
+                continue
+            if near.get("relay") is False:
+                continue
+            near_seq = _role_seq(near)
+            _a, _b = set(near_seq), set(seq)
+            if not (_a <= _b or _b <= _a):
+                out.append(
+                    "返修镜%d 与%s镜%d 同场景(%s)且续接打开(relay 非 False)，但画内人物"
+                    "[%s] → [%s] 换人了——续接会把上镜末帧的人钉到新面孔上；"
+                    "人物只进不出或只出不进的接缝可以续（进出写成画面外的走位即可），"
+                    "整批换人才写 relay=False + relay_reason"
+                    % (n, side, nb, _scene_key(cur),
+                       "、".join(near_seq) or "无", "、".join(seq) or "无"))
     return out
 
 
