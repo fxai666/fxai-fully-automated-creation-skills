@@ -1,0 +1,243 @@
+{
+  "2": {
+    "inputs": {
+      "seed": "fxai_seed",
+      "steps": 6,
+      "cfg": 1.0,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "denoise": 1.0,
+      "model": [
+        "24",
+        0
+      ],
+      "positive": [
+        "152",
+        0
+      ],
+      "negative": [
+        "152",
+        1
+      ],
+      "latent_image": [
+        "152",
+        2
+      ]
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "K采样器"
+    }
+  },
+  "5": {
+    "inputs": {
+      "samples": [
+        "2",
+        0
+      ],
+      "vae": [
+        "75",
+        0
+      ]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "VAE解码"
+    }
+  },
+  "18": {
+    "inputs": {
+      "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "type": "minimax",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "CLIP加载器"
+    }
+  },
+  "24": {
+    "inputs": {
+      "unet_name": "minimax_h3_image_pruned_int8_convrot.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "UNet加载器"
+    }
+  },
+  "75": {
+    "inputs": {
+      "vae_name": "minimax_h3_image_vae_fp16.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "VAE加载器"
+    }
+  },
+  "117": {
+    "inputs": {
+      "图片": [
+        "5",
+        0
+      ],
+      "图片序号": [
+        "160",
+        0
+      ],
+      "目录": "fxai_outputdir"
+    },
+    "class_type": "FxAiImageSaveV1",
+    "_meta": {
+      "title": "凤希AI - 图片保存V1（循环保存）"
+    }
+  },
+  "141": {
+    "inputs": {
+      "图片列表": "fxai_imageinput",
+      "preview_wrapper": ""
+    },
+    "class_type": "FxAiCharacterImageSelector",
+    "_meta": {
+      "title": "凤希AI - 角色资源图片选择器"
+    }
+  },
+  "149": {
+    "inputs": {
+      "value": "fxai_prompt"
+    },
+    "class_type": "PrimitiveStringMultiline",
+    "_meta": {
+      "title": "通用提示词"
+    }
+  },
+  "152": {
+    "inputs": {
+      "宽度": "fxai_width",
+      "高度": "fxai_height",
+      "clip": [
+        "18",
+        0
+      ],
+      "vae": [
+        "75",
+        0
+      ],
+      "正向提示词": [
+        "157",
+        0
+      ],
+      "图片列表": [
+        "141",
+        0
+      ]
+    },
+    "class_type": "FxAiMiniMaxH3ImageEdit",
+    "_meta": {
+      "title": "凤希AI - MiniMax H3图片编辑"
+    }
+  },
+  "79": {
+    "inputs": {
+      "anything": [
+        "155",
+        0
+      ]
+    },
+    "class_type": "FxAiCleanGpu",
+    "_meta": {
+      "title": "凤希AI - 清理显存"
+    }
+  },
+  "154": {
+    "inputs": {
+      "lines_data": "fxai_prompt_list"
+    },
+    "class_type": "FxAiPromptList",
+    "_meta": {
+      "title": "提示词列表"
+    }
+  },
+  "157": {
+    "inputs": {
+      "提示词列表": [
+        "154",
+        0
+      ],
+      "当前索引": [
+        "156",
+        1
+      ],
+      "通用提示词": [
+        "149",
+        0
+      ],
+      "尾部通用提示词": "",
+      "提示词用法": "替换"
+    },
+    "class_type": "FxAiPromptListLoader",
+    "_meta": {
+      "title": "提示词加载器"
+    }
+  },
+  "158": {
+    "inputs": {
+      "开始索引": "fxai_start_index",
+      "结束索引": "fxai_end_index",
+      "总循环数": [
+        "154",
+        1
+      ]
+    },
+    "class_type": "FxAiStartEndIndex",
+    "_meta": {
+      "title": "起止索引"
+    }
+  },
+  "156": {
+    "inputs": {
+      "total": [
+        "158",
+        2
+      ],
+      "start_index": [
+        "158",
+        0
+      ]
+    },
+    "class_type": "FxAiForLoopStart",
+    "_meta": {
+      "title": "循环开始"
+    }
+  },
+  "155": {
+    "inputs": {
+      "flow": [
+        "156",
+        0
+      ],
+      "initial_value1": [
+        "117",
+        0
+      ]
+    },
+    "class_type": "FxAiForLoopEnd",
+    "_meta": {
+      "title": "循环结束"
+    }
+  },
+  "160": {
+    "inputs": {
+      "a": "fxai_filename_index",
+      "b": [
+        "156",
+        1
+      ],
+      "operation": "add"
+    },
+    "class_type": "FxAiMathInt",
+    "_meta": {
+      "title": "随机基数+循环序号"
+    }
+  }
+}

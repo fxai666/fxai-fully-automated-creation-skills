@@ -36,8 +36,38 @@ fi = _fi_load()
 import sys
 import json
 
+_SKILL = os.path.dirname(os.path.abspath(__file__))
+for _d in range(6):
+    _p = os.path.join(_SKILL, "fxai-common")
+    if os.path.isdir(_p):
+        sys.path.insert(0, _p)
+        break
+    _SKILL = os.path.dirname(_SKILL)
+from cast_reuse import cast_reuse_refs
+import global_config as gc
+
 MIN_W = 800   # 四视图最小宽度：低于此视为缩略图/占位图，不予放行
 MIN_H = 400
+
+
+def _local_ref_path(ref):
+    """现成套系 ref（如 views/000.png）→ 本机角色库图的绝对路径。"""
+    ref = str(ref or "").replace("\\", "/").lstrip("./")
+    cfg = gc.load()
+    pairs = cfg.get("role_pairs") or {}
+    for pair in pairs.values():
+        for m in (pair.get("members") or []):
+            for k in ("ref_server", "ref_single_view"):
+                if str(m.get(k) or "").replace("\\", "/").lstrip("./") == ref:
+                    loc = m.get("ref_local")
+                    if loc and os.path.isfile(loc):
+                        return loc
+    root = gc.get("comfyui.root", "", cfg) or gc.get("workflows.comfy_root", "", cfg)
+    if root:
+        cand = os.path.join(root, "fxai", "image", ref.replace("/", os.sep))
+        if os.path.isfile(cand):
+            return cand
+    return ""
 
 
 def _size_of(path):
@@ -66,38 +96,69 @@ def main():
         return 2
     try:
         with open(making, encoding="utf-8") as f:
-            chars = json.load(f).get("characters") or []
+            making_data = json.load(f)
     except Exception as e:
         print("读取 制作.json 失败：%s" % e, file=sys.stderr)
         return 2
+    chars = making_data.get("characters") or []
     if not chars:
         print("制作.json characters 为空，无人物可验收", file=sys.stderr)
         return 2
 
+    tl = making_data.get("timeline") or {}
+    timeline_errs = []
+    if isinstance(tl, dict) and tl.get("enabled"):
+        person = str(tl.get("person") or "").strip()
+        stages = [str(x).strip() for x in (tl.get("stages") or []) if str(x).strip()]
+        if len(stages) < 2:
+            timeline_errs.append("时间线叙事 timeline.stages 不足 2 个年龄阶段")
+        if len(stages) != len(chars):
+            timeline_errs.append("时间线阶段数 %d ≠ characters 角色数 %d——每个年龄阶段须登记为独立角色并各出一张图"
+                                 % (len(stages), len(chars)))
+        if person:
+            for stage in stages:
+                if not any(person in str(c) and stage in str(c) for c in chars):
+                    timeline_errs.append("年龄阶段「%s」无对应角色（须含同一人标识「%s」与阶段名）" % (stage, person))
+
     errs = []
     ok = []
-    for i, name in enumerate(chars, 1):
-        rel = "图片/人物%d.png" % i
-        p = os.path.join(project, rel)
-        if not os.path.isfile(p):
-            errs.append("角色「%s」缺最终人物图 %s" % (name, rel))
-            continue
-        if os.path.getsize(p) < 20 * 1024:
-            errs.append("%s 文件过小（<20KB），疑似占位/损坏" % rel)
-            continue
-        w, h = _size_of(p)
-        if w < MIN_W or h < MIN_H:
-            errs.append("%s 尺寸 %dx%d 低于四视图下限 %dx%d" % (rel, w, h, MIN_W, MIN_H))
-            continue
-        ok.append("%s(%s %dx%d)" % (name, rel, w, h))
+    reuse = cast_reuse_refs(project)
+    if reuse is not None:
+        for name, ref in reuse:
+            p = _local_ref_path(ref)
+            if not p:
+                errs.append("角色「%s」现成套系引用 %s 本机取不到（角色库缺失）" % (name, ref))
+                continue
+            w, h = _size_of(p)
+            if w < MIN_W or h < MIN_H:
+                errs.append("%s 引用图 %s 尺寸 %dx%d 低于下限 %dx%d" % (name, ref, w, h, MIN_W, MIN_H))
+                continue
+            ok.append("%s(复用 %s %dx%d)" % (name, ref, w, h))
+    else:
+        for i, name in enumerate(chars, 1):
+            rel = "图片/人物%d.png" % i
+            p = os.path.join(project, rel)
+            if not os.path.isfile(p):
+                errs.append("角色「%s」缺最终人物图 %s" % (name, rel))
+                continue
+            if os.path.getsize(p) < 20 * 1024:
+                errs.append("%s 文件过小（<20KB），疑似占位/损坏" % rel)
+                continue
+            w, h = _size_of(p)
+            if w < MIN_W or h < MIN_H:
+                errs.append("%s 尺寸 %dx%d 低于四视图下限 %dx%d" % (rel, w, h, MIN_W, MIN_H))
+                continue
+            ok.append("%s(%s %dx%d)" % (name, rel, w, h))
 
+    errs = timeline_errs + errs
     if errs:
         print("[人物图质检] 未通过：")
         for e in errs:
             print("  - " + e)
         return 1
-    print("[人物图质检] 通过：%d 张最终人物图齐备且非退化（%s）"
-          % (len(ok), "；".join(ok)))
+    mode = "现成套系纯引用" if reuse is not None else "生成本地图"
+    print("[人物图质检] 通过（%s）：%d 张人物参考图齐备且非退化（%s）"
+          % (mode, len(ok), "；".join(ok)))
     return 0
 
 

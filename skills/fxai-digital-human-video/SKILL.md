@@ -1,6 +1,6 @@
 ---
 name: fxai-digital-human-video
-description: 数字人口播视频生成（口播音频 → 数字人出镜讲话的视频）。当用户要求「口播视频 / 数字人视频 / 数字人出镜 / 单场景·多场景·多段口播」时使用。音频来自 fxai-voiceover 或用户提供；单音频出一条，多音频逐段各一条再拼接。生成复用 fxai-audio-video（与 MV 同一套 H3 实现）。不做：MV（→fxai-mv-pipeline）、纯配音（→fxai-voiceover）、短剧（→fxai-short-drama）。
+description: 数字人口播视频生成（口播音频 → 数字人出镜讲话的视频）。当用户要求「口播视频 / 数字人视频 / 数字人出镜 / 单场景·多场景·多段口播」时使用。音频来自 fxai-voiceover 或用户提供；单音频出一条，多音频逐段各一条再拼接。生成复用 fxai-audio-video（与 MV 同一套 H3 实现）。不做：MV（→fxai-singing-mv）、纯配音（→fxai-voiceover）、短剧（→fxai-short-drama）。
 agent_created: true
 ---
 
@@ -76,7 +76,7 @@ python scripts/refix.py --project <项目> --shots 3,7,9   # 多镜串行；单�
 5. 场景图按段语义焦点配景，相邻段换景；道具写出来，无依据不加。
 6. 等待期只查健康；问第几镜用 `shot_query.py <pid>`；见 `✅ 合并成功，已保存：` 再烧字幕。
 7. 产物落 `<工作区>/<项目名>/`，目录扁平；已有段视频与场景图默认复用，`--force` 重烧。
-8. 🔴 字幕调 `fxai-lyric-subtitle`，只喂时间轴（07 册）。
+8. 🔴 字幕调 `fxai-lyric-subtitle`，只喂时间轴（07 册）；烧录只经统一入口 `subtitle_adapter.render_subtitle()`，`制作.json.huazi` 传模板/色系/字号，色系取 `fxai-common/subtitle_style_set.py`，缺省走 ASS 薄荷青固定档。
 9. 🔴 封面按 05 册三条验收；做口播先读 06 册选模板。
 10. 🔴 写稿经历段用「我」；固定程序放 `scripts/`，项目只放数据与产物。
 11. 程序自动、人只读结果：场景图取回、时间码、叠卡、封面、字幕校验。

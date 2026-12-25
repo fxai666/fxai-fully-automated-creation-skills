@@ -16,6 +16,12 @@
 历史遗留清理（幂等，每次跑都做）：`workflows/默认/` 软链目录、
 `.index.json` 里 `workflows/默认/` 的收藏、index.html 里的 FXAI_DF 注入。
 
+前置条件门（bundle_healthy，2026-12-21 加）：开机自愈每次都跑本脚本，但不是每次都
+重写 bundle。只有三类情况才动手——①前端包升级/重装把 bundle 换回官方原版（标记丢失）；
+②工作流内容变了（标记 digest 与当前不一致）；③补丁叠加/损坏（标记数≠1、备份缺失、
+注释不配平、图段定位不到）。ComfyUI 本体 git 更新或只更新自定义节点时前端包没变、
+bundle 完好，直接跳过不写。叠加（标记>1）明确报错拒绝操作，交 force-reinstall 处置。
+
 用法（云端）：
     /root/miniconda3/envs/comfyui/bin/python /root/xgyscripts/fxai_default_workflow.py
     --check   只检查不写
@@ -46,28 +52,70 @@ ORIG_RE = re.compile(r"/\*FXAI_ORIG_K:([A-Za-z0-9+/=]+)\*/")
 MARK_HTML_START = "<!--FXAI_DF_START-->"
 MARK_HTML_END = "<!--FXAI_DF_END-->"
 
-# 序列化那一句是 `,_e=JSON.stringify(G)`；变量名随前端打包重排变化（1.60 是 K，1.61 是 G），
-# 所以不写死变量名，从这一句反查图对象。
-SERIALIZE_RE = re.compile(r",_e=JSON\.stringify\(([A-Za-z_$][\w$]*)\)")
+# 序列化那一句随前端打包变化：
+#   1.60/1.61: `,_e=JSON.stringify(G)`            —— G 直接就是图对象字面量
+#   1.62.3   : `,Xe=JSON.stringify(Ye),Ye=Je,Je={...}` —— 中间多了别名链 Ye=Je
+# 所以不写死变量名，从 `defaultGraphJSON=<out>` / `JSON.stringify(<arg>)` 反查，
+# 再沿别名链追到真正的 `=<var>={last_node_id:...}` 字面量。
+IDENT = r"[A-Za-z_$][\w$]*"
+DEFAULT_JSON_RE = re.compile(r"defaultGraphJSON=(" + IDENT + r")")
+SERIALIZE_RE = re.compile(r",_e=JSON\.stringify\((" + IDENT + r")\)")
 
 
 def locate_graph(t, start=0):
-    """定位内置默认图：返回 (定义起点, 序列化逗号位置, 变量名)，找不到给 None。"""
+    """定位内置默认图：返回 (定义起点, 序列化逗号位置, 变量名)，找不到给 None。
+
+    兼容两代前端：
+    - 老版：`_e=JSON.stringify(G)` 且 `G={last_node_id:...}`（G 直接是字面量）。
+    - 1.62.3：`defaultGraphJSON=Xe` → `Xe=JSON.stringify(Ye)` → `Ye=Je` →
+      `Je={last_node_id:...}`（序列化的是别名，要追链才能到字面量）。
+    官方 bundle 是裸键 `X={last_node_id:...}`，我们打进去的是 json.dumps 产物
+    `X={"last_node_id":"..."}`（带引号键），两种都要认。
+    """
+    # 先试老版锚点：,_e=JSON.stringify(var)
     m = SERIALIZE_RE.search(t, start)
-    if not m:
-        return None
-    var = m.group(1)
-    # 官方 bundle 里是对象字面量 `G={last_node_id:...}`（裸键），但我们打进去的
-    # 是 json.dumps 产物 `G={"last_node_id":"..."}`（带引号键）。两种都要认，
-    # 否则「已打过补丁、但图变了要更新/还原」这一路会一律 FAIL 定位不到。
-    pat = re.compile(r"(?<![\w$.])" + re.escape(var)
-                     + r"=\{\s*[\"']?last_node_id[\"']?\s*:")
-    last = None
-    for mm in pat.finditer(t, start, m.start()):
-        last = mm
-    if not last:
-        return None
-    return last.start(), m.start(), var
+    anchor = m.start() if m else None
+    if m:
+        var = m.group(1)
+    else:
+        # 新版锚点：defaultGraphJSON=<out> → <out>=JSON.stringify(<arg>)
+        dg = DEFAULT_JSON_RE.search(t, start)
+        if not dg:
+            return None
+        out = dg.group(1)
+        ms = re.search(r"(?<![\w$])" + re.escape(out) + r"=JSON\.stringify\((" + IDENT + r")\)", t)
+        if not ms:
+            return None
+        var = ms.group(1)
+        anchor = ms.start()
+
+    # 沿别名链追到对象字面量：var=ALIAS -> ALIAS={...}。最多 6 层防环。
+    # 🔴 不能要求首键是 last_node_id（2026-12-21 事故）：官方图首键是 last_node_id，
+    # 但我们打进去的 json.dumps 图首键随工作流导出变化（实测见过 "id"/"revision"
+    # 打头），写死 last_node_id 会导致「工作流变了要更新」时定位不到、补丁不更新。
+    # 改为：找 var 在锚点前最后一次 `var={` 定义，再用 object_span 括号配平，
+    # 并校验对象体含 nodes 数组（工作流必有），避免误匹配同名的其它小对象。
+    for _ in range(6):
+        seg = t[:anchor]
+        defs = re.compile(r"(?<![\w$.])" + re.escape(var) + r"=\{")
+        cands = list(defs.finditer(seg, start))
+        if cands:
+            d = cands[-1]                      # 锚点前最后一次定义
+            eq = d.end() - 1                   # '=' 位置
+            span = object_span(t, eq)
+            if span:
+                sa, sb = span
+                body = t[sa:sb]
+                if "nodes" in body and ("last_node_id" in body or '"id"' in body):
+                    return d.start(), anchor, var
+        # 没命中字面量，看 var 是否是别名 var=ALIAS（取锚点前最后一次定义）
+        alias = re.compile(r"(?<![\w$.])" + re.escape(var) + r"=(" + IDENT + r")")
+        ads = list(alias.finditer(seg, start))
+        if not ads:
+            return None
+        var = ads[-1].group(1)
+        anchor = ads[-1].start()
+    return None
 
 
 def object_span(t, eq):
@@ -138,11 +186,73 @@ def write_checked(path, text):
     if a != b:
         raise SystemExit("拒绝写入 %s：注释开闭不配平（%d 个 /* vs %d 个 */），"
                          "写下去前端会直接 SyntaxError" % (path, a, b))
+    # 前端 bundle 是 ESM，node --check 对 .js 走 CommonJS 会漏掉「顶层 return」
+    # 这类错误（CommonJS 允许、ESM 不允许），必须复制成 .mjs 再查。
+    # 线上多数机器没有 node，此时跳过（有 node 才做这道硬校验）。
+    node = shutil.which("node")
+    if node:
+        import subprocess, tempfile
+        fd, mjs = tempfile.mkstemp(suffix=".mjs")
+        os.close(fd)
+        try:
+            open(mjs, "w", encoding="utf-8").write(text)
+            r = subprocess.run([node, "--check", mjs],
+                               capture_output=True, text=True)
+            if r.returncode != 0:
+                raise SystemExit("拒绝写入 %s：ESM 语法校验失败（%s）；"
+                                 "保留原文件不动" % (path, (r.stderr or "").strip()[:200]))
+        finally:
+            try:
+                os.remove(mjs)
+            except OSError:
+                pass
     open(path, "w", encoding="utf-8").write(text)
+
+
+def bundle_healthy(t, digest):
+    """前置条件门：判断 bundle 是否已是「健康的自定义默认图」，健康则完全不写。
+
+    🔴 只有下列任一情况才需要动手（返回 False）：
+      1. 前端包升级/重装 → bundle 被换成官方原版 → 无 FXAI 标记
+      2. 工作流内容变更 → 标记 digest ≠ 当前工作流 digest
+      3. 补丁叠加/损坏 → 标记数≠1、原始段备份≠1、注释不配平、图段定位不到
+    反之全部满足才返回 True（本次一个字节都不写）：
+      - FXAI_DEFAULT_GRAPH_V1 标记恰好 1 个且 digest == 当前
+      - FXAI_ORIG_K 备份标记恰好 1 个（能还原）
+      - 注释 /* 与 */ 配平
+      - locate_graph 能定位到已打补丁的默认图段
+    意义：ComfyUI 本体 git 更新 / 只更新自定义节点时前端包没变、bundle 没动，
+    开机会自愈跑本脚本，此时应干净跳过，不重写 bundle（避免无谓写入引入风险）。
+    """
+    if len(MARK_RE.findall(t)) != 1:
+        return False
+    m = MARK_RE.search(t)
+    if not m or m.group(1) != digest:
+        return False
+    if len(ORIG_RE.findall(t)) != 1:
+        return False
+    if t.count("/*") != t.count("*/"):
+        return False
+    if not locate_graph(t, 0):
+        return False
+    return True
 
 
 def patch_bundle(path, graph, digest, check=False, revert=False):
     t = open(path, encoding="utf-8", errors="replace").read()
+
+    # 🔴 叠加保护：补丁叠加（标记数>1）是浏览器 Unexpected token 'return' 白屏的元凶。
+    # 叠加文件语法仍合法，绝不能被前置门误判为「健康跳过」，也不能在坏文件上再改。
+    # 规范处置：force-reinstall 前端包还原官方 bundle → 再跑本脚本重打（见 04 册）。
+    n_mark = len(MARK_RE.findall(t))
+    if n_mark > 1 and not revert:
+        return "FAIL：检测到补丁叠加（%d 个标记）——需 force-reinstall 前端包还原后重打，本脚本拒绝在坏文件上操作" % n_mark
+
+    # 🔴 前置条件门：健康且一致的 bundle 直接跳过，不写盘、不重打。
+    # revert 例外——还原模式本就要拆掉补丁，不受健康门保护。
+    if not revert and bundle_healthy(t, digest):
+        return "OK：bundle 已是健康的自定义默认图（标记/备份/注释/图段全正常，且哈希一致），跳过不写"
+
     mark = MARK_RE.search(t)
     body = mark.end() if mark else 0
 
@@ -153,13 +263,21 @@ def patch_bundle(path, graph, digest, check=False, revert=False):
         if not m:
             return "FAIL：没有原始段备份，无法还原"
         orig = base64.b64decode(m.group(1)).decode("utf-8")
-        eq = assign_eq(t, body)
+        # 🔴 不能用 assign_eq(t, body)：标记在文件头，从 body 往后找 '='
+        # 命中的是前面无关代码里的等号，切错位置会把 bundle 写成坏 JS
+        # （2026-12-21 真事故：开机脚本更新补丁时触发 Unexpected token 'return'）。
+        # 统一改用 locate_graph 从序列化锚点反查图变量，干净/已补丁都支持。
+        hit = locate_graph(t, 0)
+        if not hit:
+            return "FAIL：定位不到自定义默认图段"
+        a, b, var = hit
+        eq = t.find("=", a)
         span = object_span(t, eq)
         if not span:
-            return "FAIL：定位不到自定义默认图段"
-        _a, b = span
+            return "FAIL：默认图对象括号不配平"
+        _a, bb = span
         oeq = orig.find("=")
-        t2 = t[:eq + 1] + orig[oeq + 1:] + t[b:]
+        t2 = t[:eq + 1] + orig[oeq + 1:] + t[bb:]
         t2 = MARK_RE.sub("", t2)
         t2 = ORIG_RE.sub("", t2)
         if not check:
@@ -170,13 +288,19 @@ def patch_bundle(path, graph, digest, check=False, revert=False):
         return "OK：已是自定义默认图（哈希一致，无需重打）"
 
     if mark:
-        eq = assign_eq(t, body)
+        # 已打补丁但工作流变了：只替换图对象的值，mark/ORIG 段原位保留。
+        # 同样用 locate_graph 定位（不从 mark 位置找 '='），避免切错位置。
+        hit = locate_graph(t, 0)
+        if not hit:
+            return "FAIL：找不到已打补丁的默认图段"
+        a, b, var = hit
+        eq = t.find("=", a)
         span = object_span(t, eq)
         if not span:
-            return "FAIL：找不到已打补丁的默认图段"
-        _a, b = span
-        t2 = (t[:mark.start()] + "/*FXAI_DEFAULT_GRAPH_V1:%s*/" % digest
-              + t[mark.end():eq + 1] + graph + t[b:])
+            return "FAIL：默认图对象括号不配平"
+        _a, bb = span
+        t2 = t[:eq + 1] + graph + t[bb:]
+        t2 = MARK_RE.sub("/*FXAI_DEFAULT_GRAPH_V1:%s*/" % digest, t2, count=1)
         if not check:
             write_checked(path, t2)
         return "OK：已更新自定义默认图（工作流有改动）"

@@ -1,6 +1,6 @@
 ---
 name: fxai-comfyui-watcher
-description: ComfyUI 任务进度广播监听与「等任务完成」通知（全局共享，零依赖）。当需要「等渲染跑完再继续」「看任务跑到第几镜/百分之几」「一次看到服务器上所有在跑的任务」「拿到产物文件名」时使用；提交任何 ComfyUI 任务（短剧成片、生图、MV、四视图、超分）后都应改用它等待，取代反复 sleep 轮询 /history。主通道是 fxai-toolkit 自己广播的 fxai:progress / fxai:task_saved 事件，按 prompt_id 路由，任何项目共用同一份台账。
+description: ComfyUI 任务进度广播监听与「等任务完成」通知（全局共享，零依赖）。当需要「续跑 / 断点续跑 / 从第几镜接着跑」「等渲染跑完再继续」「看任务跑到第几镜/百分之几」「一次看到服务器上所有在跑的任务」「拿到产物文件名」时使用；提交任何 ComfyUI 任务（短剧成片、生图、MV、四视图、超分）后都应改用它等待，取代反复 sleep 轮询 /history。主通道是 fxai-toolkit 自己广播的 fxai:progress / fxai:task_saved 事件，按 prompt_id 路由，任何项目共用同一份台账。
 ---
 
 # ComfyUI 进度广播监听（fxai-comfyui-watcher）
@@ -32,7 +32,7 @@ description: ComfyUI 任务进度广播监听与「等任务完成」通知（�
 
 | 需求 | 命令 |
 |------|------|
-| **等某个任务跑完（首选）** | `$WATCH wait <prompt_id>`（**默认无限等终态**，勿传 `--timeout`） |
+| **等某个任务跑完（首选）** | `$WATCH wait <prompt_id>`（**默认无限等终态**，勿传 `--timeout`） | <!-- std:allow -->
 | 看进度/产物/最近日志 | `$WATCH status <prompt_id>`（前缀即可，如 `status 1c8d942e`） |
 | 在跑的任务 | `$WATCH top` |
 | **查已生成到第几镜** | `$WATCH shots <prompt_id> [--dir 保存目录] [--total 总镜数] [--files]` |
@@ -45,7 +45,7 @@ description: ComfyUI 任务进度广播监听与「等任务完成」通知（�
 
 ## 标准流程：提交 → 提交 wait → 等通知
 
-提交渲染拿到 `prompt_id`（写进 `epNN_pid.txt`）后立刻起一个 wait 放后台，它出终态时本会话会收到通知，收到后跑 `acceptance_burn` 烧字幕：`python ".../comfy_watch.py" wait <prompt_id>`。**勿传 `--timeout`**——长任务没有超时，没出终态就一直等。
+提交渲染拿到 `prompt_id`（写进 `epNN_pid.txt`）后立刻起一个 wait 放后台，它出终态时本会话会收到通知，收到后跑 `acceptance_burn` 烧字幕：`python ".../comfy_watch.py" wait <prompt_id>`。**勿传 `--timeout`**——长任务没有超时，没出终态就一直等。 <!-- std:allow -->
 
 ## 台账文件（运行时目录 `~/.workbuddy/runtime/comfy_ws`，可用 `COMFY_WATCH_HOME` 改）
 

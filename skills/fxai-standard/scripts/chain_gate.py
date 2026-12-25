@@ -8,6 +8,7 @@
   chain_gate.py <项目> lyrics <歌曲.md>          # 含段落标签与足够歌词行
   chain_gate.py <项目> subtitle <字幕.ass>       # ASS 结构合法、有对话行
   chain_gate.py <项目> video <母版.mp4> <成片.mp4>  # 存在、非空、体积合理
+  chain_gate.py <项目> files <路径...> --upstream <上游id>  # 失败时向上游上报
 退出码 0=通过，1=未过，2=参数错误。
 """
 import os
@@ -72,10 +73,19 @@ def _check_video(project, rels):
 
 
 def main():
-    if len(sys.argv) < 4:
+    argv = list(sys.argv[1:])
+    upstream = ""
+    if "--upstream" in argv:
+        i = argv.index("--upstream")
+        if i + 1 >= len(argv):
+            print("--upstream 需要任务 id", file=sys.stderr)
+            return 2
+        upstream = argv.pop(i + 1)
+        argv.pop(i)
+    if len(argv) < 3:
         print(__doc__, file=sys.stderr)
         return 2
-    project, kind, rest = sys.argv[1], sys.argv[2], sys.argv[3:]
+    project, kind, rest = argv[0], argv[1], argv[2:]
     if kind == "files":
         errs = _check_files(project, rest)
     elif kind == "lyrics" and rest:
@@ -88,6 +98,8 @@ def main():
         print("未知检查类型或缺少路径：%s" % kind, file=sys.stderr)
         return 2
     if errs:
+        if upstream:
+            print("↗ 上游错误：%s：%s" % (upstream, errs[0]))
         print("[通用门禁] 未通过：")
         for e in errs:
             print("  - " + e)

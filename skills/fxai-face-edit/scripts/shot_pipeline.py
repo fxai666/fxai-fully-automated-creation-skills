@@ -51,13 +51,12 @@ def build_plan(a):
 
 
 def swap_cmd(a, idx, seed, attempt):
-    """单镜替换命令；重跑用新 subdir 隔离旧缓存。"""
-    suffix = "" if attempt == 0 else "_r%d" % (attempt + 1)
+    """单镜替换命令；服务端 subdir 一律固定同名（白名单用途名），缓存隔离靠 seed。"""
     return [sys.executable, tool("char_swap.py"), a.seg_files[idx],
             "--ref", a.ref, "--prompt", a.prompt, "--seed", str(seed),
             "--max-side", str(a.max_side), "--duration", "4",
             "--start-index", "0", "--end-index", "-1",
-            "--subdir", "%s%02d%s" % (a.subdir, idx, suffix),
+            "--subdir", a.subdir,
             "--out-dir", a.seg_dir, "--name", "镜%02d.mp4" % idx,
             "--timeout", "3600"]
 

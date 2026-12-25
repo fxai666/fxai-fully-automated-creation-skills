@@ -218,7 +218,7 @@ def ensure(out_dir, duration=60, style=None, model="sa3", **kw):
     except Exception as e:
         raise SystemExit(
             "配乐自动生成失败：%s\n"
-            "  ① ComfyUI 是否在跑（%s）；② 模型 minimax3 是否已装（见 fxai-mv-pipeline 09 册）；\n"
+            "  ① ComfyUI 是否在跑（%s）；② 模型 minimax3 是否已装（见 fxai-singing-mv 09 册）；\n"
             "  ③ 实在不行先手动放一首到 配乐/，改用 --bgm 配乐/xxx.wav。" % (e, _WF)
         )
 

@@ -7,7 +7,7 @@
    PlayResX/Y = 视频真实分辨率；Fontsize 是 em 方框像素，汉字字面约占 75%（32→24px、36→27px、40→30px）。
    2026-12-01 曾定竖屏 1080×1920 用 48（当时认为 32 显小），2026-12-12 上午并回单档 32、下午按宽 >960 补 40 档；改档只改本模块。
 
-🔴 全技能共用本模块：MV（fxai-mv-pipeline）、内嵌字幕（fxai-lyric-subtitle，
+🔴 全技能共用本模块：MV（fxai-singing-mv）、内嵌字幕（fxai-lyric-subtitle，
    含 SRT→ASS 的 srt2ass.py）、短剧（fxai-short-drama）、幻灯片视频
    （fxai-slide-video）都从这里取字号与 ASS 表头，不得再各写一套。
 

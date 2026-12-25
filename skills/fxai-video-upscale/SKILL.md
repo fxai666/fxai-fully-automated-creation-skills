@@ -1,6 +1,6 @@
 ---
 name: fxai-video-upscale
-description: 视频超分（本机 ComfyUI 分段工作流）：把整条视频**固定 2 倍**放大（RelayVSR x2 原生节点），分段跑完自动合并成片。当用户要求「视频超分」「把这条片子放大到 2K / 4K」「糊片修清楚点」「提升清晰度」时使用。链上不带人脸精修 / 换脸（要修脸换脸另走 fxai-face-edit）。不做：人脸精修与换脸（→fxai-face-edit）、视频生成与剪辑（→fxai-mv-pipeline / fxai-video-editing）、起停 ComfyUI 服务。
+description: 视频超分（本机 ComfyUI 分段工作流）：把整条视频**固定 2 倍**放大（RelayVSR x2 原生节点），分段跑完自动合并成片。当用户要求「视频超分」「把这条片子放大到 2K / 4K」「糊片修清楚点」「提升清晰度」时使用。链上不带人脸精修 / 换脸（要修脸换脸另走 fxai-face-edit）。不做：人脸精修与换脸（→fxai-face-edit）、视频生成与剪辑（→fxai-singing-mv / fxai-video-editing）、起停 ComfyUI 服务。
 agent_created: true
 ---
 

@@ -80,7 +80,7 @@ def check(run_lines, story_lines, story_durations=None):
     for (role, line), ns in zip(story_lines, story_norm):
         if ns not in run_norm:
             problems.append("分镜台词缺失或被改：%s：%s" % (role, line))
-    # 2) run 里不应有分镜没有的对白（多写）
+    # 2) run 里的对白逐条对应分镜（多写即拦）
     for r, rn in zip(run_lines, run_norm):
         if rn not in story_norm:
             problems.append("run 多写台词（分镜无此句）：%s" % r)
@@ -98,7 +98,7 @@ def parse_shots_lines(shots):
 
 def check_shots_against_storyboard(shots, story_path):
     """提交前置硬门禁：run 的 shots <d> 台词 与 分镜脚本台词逐字一致（一字不删）。
-    返回 (通过, 问题列表, run台词条数, 分镜对白条数)。装不下应拆镜，禁用精简。"""
+    返回 (通过, 问题列表, run台词条数, 分镜对白条数)。装不下就拆镜，台词原文保留。"""
     run_lines = parse_shots_lines(shots)
     story_lines = parse_story_lines(story_path)
     ok, problems = check(run_lines, story_lines)
@@ -117,7 +117,7 @@ if __name__ == "__main__":
     if ok:
         print("✓ 台词真值对齐：run 与分镜逐字一致，无砍词、无多写。可提交渲染。")
         sys.exit(0)
-    print("✗ 台词真值对齐失败（须拆分镜，禁用精简）—— 问题 %d 条：" % len(problems))
+    print("✗ 台词真值对齐失败（须拆分镜，台词原文保留）—— 问题 %d 条：" % len(problems))
     for p in problems:
         print("  -", p)
     sys.exit(1)

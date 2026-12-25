@@ -2,7 +2,7 @@
 
 本目录集中存放「凤希 AI 全家桶」所有 ComfyUI 工作流 JSON，**跨技能共享**：各技能一律读这一份，重复、版本漂移、命名冲突都不会发生。
 
-> **命名约定**：**只有技能文件夹**加 `fxai-` 前缀（与他人技能命名区分开），**工作流文件本身不加 `fxai-` 前缀**。目录名 `fxai-workflow` 保留前缀，作为这套工作流的整体隔离边界；工作流文件名用 `<类别>-<模型>-<用途>[_api].json` 命名（如 `mv-minimax-single.json` / `img-qwen21-process.json` / `music-yue2-api.json`），**显式带模型 token**（kling / sdxl / yue3…），换模型不撞名、可区分。工作流**内部占位符仍统一用 `fxai_xxx`**（如 `fxai_prompt`/`fxai_seed`/`fxai_outputdir`），这是节点机制，保持原样。
+> **命名约定**：**只有技能文件夹**加 `fxai-` 前缀（与他人技能命名区分开），**工作流文件本身不加 `fxai-` 前缀**。目录名 `fxai-workflow` 保留前缀，作为这套工作流的整体隔离边界；工作流文件名用 `<类别>-<模型>-<用途>[_api].json` 命名（如 `mv-minimax-single.json` / `img-h3-process.json` / `music-yue2-api.json`），**显式带模型 token**（kling / sdxl / yue3…），换模型不撞名、可区分。工作流**内部占位符仍统一用 `fxai_xxx`**（如 `fxai_prompt`/`fxai_seed`/`fxai_outputdir`），这是节点机制，保持原样。
 
 ## 命名规范（硬性）
 
@@ -27,29 +27,29 @@
  - （未来可扩展：`kling` / `sdxl` / `yue3` …）
 - **用途（purpose）**：`single` / `multi` / `multiref` / `process` / `threeview` / `fourview` / `yue2` / `filmdrama` …
 - **`_api` 后缀（可选）**：表示「自包含 API 模板」——内部已写死参数、运行时由代码直接改节点，不依赖 `fxai_xxx` 占位符替换。
- - **不带 `_api`** 的是「占位符版」：提交前由 `comfy_client.submit_workflow` 做 `fxai_xxx` 占位符注入（见 fxai-mv-pipeline SKILL.md「占位符工作流」）。
+ - **不带 `_api`** 的是「占位符版」：提交前由 `comfy_client.submit_workflow` 做 `fxai_xxx` 占位符注入（见 fxai-singing-mv SKILL.md「占位符工作流」）。
 
-> ⚠️ 工作流文件名**不加 `fxai-` 前缀**，且**必须带模型 token**（`<类别>-<模型>-<用途>`）。目录名 `fxai-workflow` 本身保留前缀。新增工作流务必用连字符命名，勿使用纯数字或无前缀中文名。
+> ⚠️ 工作流文件名**不加 `fxai-` 前缀**，且**必须带模型 token**（`<类别>-<模型>-<用途>`）。目录名 `fxai-workflow` 本身保留前缀。新增工作流务必用连字符命名，勿使用纯数字或无前缀中文名。 <!-- std:allow -->
 
 ## 文件清单
 
 | 现文件名 | 原文件名/编号 | 类别 | 用途 | 类型 | 被谁使用 |
 |---|---|---|---|---|---|
-| `mv-minimax-single.json` | `9.json` | mv | 单场景 | 占位符版 | fxai-mv-pipeline（`WF_MV_SINGLE`） |
-| `mv-minimax-multi.json` | `11.json` | mv | 多场景 | 占位符版 | fxai-mv-pipeline（`WF_MV_MULTI`） |
-| `mv-minimax-multiref.json` | `12.json` | mv | 多参考(Ref2VA) | 占位符版 | fxai-mv-pipeline（`WF_MV_MULTIREF`） |
+| `mv-minimax-single.json` | `9.json` | mv | 单场景 | 占位符版 | fxai-singing-mv（`WF_MV_SINGLE`） |
+| `mv-minimax-multi.json` | `11.json` | mv | 多场景 | 占位符版 | fxai-singing-mv（`WF_MV_MULTI`） |
+| `mv-minimax-multiref.json` | `12.json` | mv | 多参考(Ref2VA) | 占位符版 | fxai-singing-mv（`WF_MV_MULTIREF`） |
 | `mv-minimax-multiref.json.bak` | `12.json.bak` | mv | 多参考(旧版备份) | 占位符版 | 历史备份，不参与运行 |
 | `img-qwen21-process.json` | `16.json` | img | 图片处理(场景图) | 占位符版 | fxai-scene-gen（`WF_IMG`） |
 | `img-qwen21-threeview.json` | `17.json` | img | 三视图 | 占位符版 | fxai-fourview-gen（`WF_THREEVIEW`） |
 | `img-qwen21-fourview.json` | `18.json` | img | 四视图 | 占位符版 | fxai-fourview-gen（`WF_FOURVIEW`） |
-| `music-yue2-api.json` | `19.json`（占位符版） | music | Yue2 音乐生成 | 占位符版（seed/风格/歌词三个占位符，可传参） | fxai-mv-pipeline（`WF_MUSIC`）、fxai-yue2、fxai-slide-video |
+| `music-yue2-api.json` | `19.json`（占位符版） | music | Yue2 音乐生成 | 占位符版（seed/风格/歌词三个占位符，可传参） | fxai-singing-mv（`WF_MUSIC`）、fxai-yue2、fxai-slide-video |
 | `music-sa3-api.json` | `音乐配乐SA3.json`（本机 ComfyUI 用户工作流） | music | **专用配乐 BGM** | 占位符版（`fxai_prompt`/`fxai_seed`/`fxai_music_duration`） | fxai-slide-video（`sv_bgm.py`，**配乐默认档**） |
 | `music-minimax3-api.json` | `MiniMax Music 3` 导出 | music | 出歌 / 男女对唱 | 自包含 API 版 | fxai-slide-video（带唱档） |
 | `music-yue2-cover-api.json` | `Yue2音乐翻唱.json`（UI 版导出 API，去掉 FxAiBrandNotice 信息节点） | songcover | Yue2 音乐翻唱（参考音频抽 ABC 旋律，换风格/歌词重唱） | 占位符版（`fxai_audioinput`/`fxai_prompt`/`fxai_lyrics`/`fxai_seed`/`fxai_outputdir`） | fxai-yue2-cover（`resolve_wf("songcover","yue2")`）、极简画布 `songcover.json` |
 | `mv-minimax-single-api.json` | `MiniMax无限时长数字人MV单场景双采版V1API.json` | mv | 单场景 | 自包含 API 版 | 备份/对照 |
 | `mv-minimax-multi-api.json` | `MiniMax无限时长数字人MV多场景双采版V1API.json` | mv | 多场景 | 自包含 API 版 | 备份/对照 |
 | `mv-minimax-multiref-api.json` | `MiniMax无限时长数字人MV多参考V2(双采版)API.json` | mv | 多参考 | 自包含 API 版 | 备份/对照 |
-| `img-qwen21-process-api.json` | `千问2.1图片处理API.json` | img | 图片处理 | 自包含 API 版 | 备份/对照 |
+| `img-h3-process.json` | （新建，对齐 `img-qwen21-process.json` 占位符规范） | img | 图片处理(MiniMax H3) | 占位符版（`fxai_prompt`/`fxai_seed`/`fxai_imageinput`/`fxai_outputdir`/`fxai_width`/`fxai_height`） | fxai-comfyui-image-gen / fxai-scene-gen（`resolve_wf("scene","h3")`，规范见 `IMAGE_MODEL_SPEC`） |
 | `img-qwen21-threeview-api.json` | `千问2.1三视图V1API.json` | img | 三视图 | 自包含 API 版 | 备份/对照 |
 | `img-qwen21-fourview-api.json` | `千问2.1四视图V1API.json` | img | 四视图 | 自包含 API 版 | 备份/对照 |
 | `shortdrama-minimax-filmdrama-api.json` | `MiniMax影视剧场双采版V1API.json`（原 fxai-short-drama/assets） | shortdrama | 影视剧场(批量+合并) | 自包含 API 版 | fxai-short-drama（`drama_pipeline.DEFAULT_WORKFLOW`） |
@@ -62,8 +62,8 @@
 
 ## 代码如何加载
 
-- **fxai-mv-pipeline**：`mv_pipeline.py` 顶部的客户端逻辑已抽到 `comfy_client.py`，`DL = _cfg("workflow_dir", fxai-workflow 目录)`，各 `WF_*` 别名经 `resolve_wf(任务, 模型)` 解析（默认模型见 `WORKFLOWS` 注册表，如 `img-qwen21-fourview.json`）。包外自定义工作流可用 `fxai_global.json` 的 `workflow_dir` / `workflow_models` / `wf_mv_single` 覆盖。
-- **fxai-short-drama**：`drama_pipeline.py` 的 `DEFAULT_WORKFLOW` 直接指向上表共享路径 `../fxai-workflow/shortdrama-minimax-filmdrama-api.json`（与 fxai-mv-pipeline 同级的公共目录，依赖 fxai-workflow 同装）。
+- **fxai-singing-mv**：`mv_pipeline.py` 顶部的客户端逻辑已抽到 `comfy_client.py`，`DL = _cfg("workflow_dir", fxai-workflow 目录)`，各 `WF_*` 别名经 `resolve_wf(任务, 模型)` 解析（默认模型见 `WORKFLOWS` 注册表，如 `img-qwen21-fourview.json`）。包外自定义工作流可用 `fxai_global.json` 的 `workflow_dir` / `workflow_models` / `wf_mv_single` 覆盖。
+- **fxai-short-drama**：`drama_pipeline.py` 的 `DEFAULT_WORKFLOW` 直接指向上表共享路径 `../fxai-workflow/shortdrama-minimax-filmdrama-api.json`（与 fxai-singing-mv 同级的公共目录，依赖 fxai-workflow 同装）。
 
 ## 查已生成分镜（断点续跑 · 生成视频通用）
 
@@ -178,7 +178,7 @@ python shot_query.py resume <pid> --wait           # 提交后就地等到终态
 
 ### 收工关机两档
 
-⚠️ 技能侧只管开关机，没有销毁能力：「关机并销毁 / 销毁实例 / 储存镜像并销毁 / 销毁镜像」这些接口不可调用，也别自己拼 HTTP 去调——真要销毁，人去仙宫云控制台点。
+⚠️ 技能侧只管开关机，没有销毁能力：「关机并销毁 / 销毁实例 / 储存镜像并销毁 / 销毁镜像」这些接口不可调用，也别自己拼 HTTP 去调——真要销毁，人去仙宫云控制台点。 <!-- std:allow -->
 
 `comfy_client.finish()` / `xgy_guard.py hint` 只在「所有任务全部做完、准备交付」那一步调；单个子任务跑完时跳过。关机前必须用提问工具问用户，就两档给（跟仙宫云管理台的「取消 / 普通关机 / 释放 GPU」确认框同一套逻辑）；用户没说停就别停，也别替他默认选。
 
@@ -240,7 +240,7 @@ V2.1 起 MV 底座是 **MiniMax H3 Singularity ref2va v1.3 int8** + 8 步加速 
 | 同上，但地址是本机 | 本机整合包模型没补齐 | 按 `fxai-xiangongyun-deploy/assets/models.json` 补模型 |
 
 🔴 **建实例会实时扣费**：技能只提示并给出 `deploy-image 9463d4ca-2f86-45cf-b0a3-a81ba6f3b27c --yes` 入口（镜像 ID 固定不变，覆盖更新），
-**绝不自动创建**；使用者看过请求体并明确同意后才加 `--yes`（见 `fxai-xiangongyun-deploy` 铁律 2 / 13）。
+**绝不自动创建**；使用者看过请求体并明确同意后才加 `--yes`（见 `fxai-xiangongyun-deploy` 铁律 2 / 13）。 <!-- std:allow -->
 新实例建好后 `xgy_guard.py use <新实例ID>` 写进全局配置，再把 `comfy_url` 指向新实例的 8188 地址。
 
 ## 本机优先细则
@@ -259,6 +259,6 @@ V2.1 起 MV 底座是 **MiniMax H3 Singularity ref2va v1.3 int8** + 8 步加速 
 1. 文件名遵循 `<类别>-<模型>-<用途>[_api].json`（**不带 `fxai-` 前缀**，但**必须带模型 token**；目录名 `fxai-workflow` 本身保留前缀作为隔离边界），占位符仍用 `fxai_xxx`。
 2. 放本目录；占位符版需在 `fxai-workflow/nodeconfig.json` 登记占位符，并在 `comfy_client.WF_SPECS` 登记必填节点（multiref 还需 `submit_workflow` 自动注入「保存目录」）。
    - **本目录的 `nodeconfig.json` 是 API 侧唯一生效的占位符表**：`comfy_client` 只读它的 `placeholders.type/default` 与 `non_string_placeholders`（做提交前类型校验与缺参回退），`used_in` 字段代码不消费。
-   - 插件/UI 侧另有一份同名文件（如 `<数据目录>/comfyui/nodeconfig.json`）属**参考补全**：更新工作流时可拿它对照补齐新占位符，但**不得整份覆盖**本目录这份——它缺 `fxai_filename_index`（四视图/场景图靠它 + 「启用文件名覆盖」精确落 `<server_index>.png`）与三个 boolean（`fxai_skip_initial`/`fxai_include_tail`/`fxai_average_segment`），覆盖后序号会被当字符串插进节点、布尔会被包成 `"True"`。合并时以本目录这份为基底。
+   - 插件/UI 侧另有一份同名文件（如 `<数据目录>/comfyui/nodeconfig.json`）属**参考补全**：更新工作流时可拿它对照补齐新占位符，但**不得整份覆盖**本目录这份——它缺 `fxai_filename_index`（四视图/场景图靠它 + 「启用文件名覆盖」精确落 `<server_index>.png`）与三个 boolean（`fxai_skip_initial`/`fxai_include_tail`/`fxai_average_segment`），覆盖后序号会被当字符串插进节点、布尔会被包成 `"True"`。合并时以本目录这份为基底。 <!-- std:allow -->
 3. 在 `comfy_client.py` 的 `WORKFLOWS` 注册表增加 `任务 → {模型slug: 文件名}` 一项（并视需在 `fxai_global.json` 的 `workflow_models` 设默认）；`WF_*` 别名会自动指向默认模型。
 4. 在本表补充一行。

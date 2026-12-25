@@ -30,6 +30,8 @@ REAL = '_fxai_memory.md'
 SPACE = os.path.join('.workbuddy', 'memory')
 MEMORY_MD = 'MEMORY.md'
 LOG_RE = re.compile(r'^\d{4}-\d{2}-\d{2}\.md$')
+KEEP_LOGS = 2
+LOG_SPACES = (os.path.join('.workbuddy', 'memory'), os.path.join('.workbuddy-ai', 'memory'))
 
 
 def _abs(root, *parts):
@@ -138,7 +140,7 @@ PROJ_REF_RE = re.compile(r'(?:K|I|J|H|G|F|E|D|C):[\\/].+|[\u4e00-\u9fa5\w\-]+/[\
 
 
 def audit(workspace):
-    """工作区记忆不得装项目专有口径：出现 <工作区>/<子目录>/ 形式的项目路径即判错层。"""
+    """工作区记忆只装跨项目通用口径：出现 <工作区>/<子目录>/ 形式的项目路径即判错层。"""
     ws = os.path.abspath(workspace)
     space = _abs(ws, SPACE)
     hits = []
@@ -169,6 +171,21 @@ def audit(workspace):
     return 0, '干净：工作区只留跨项目判据', {'workspace': ws, 'hits': []}
 
 
+def prune(root, keep=KEEP_LOGS):
+    """日文件只保留最新 keep 份，更早的永久删除。返回删掉的文件名列表。"""
+    removed = []
+    for sp in LOG_SPACES:
+        d = _abs(root, sp)
+        if not os.path.isdir(d):
+            continue
+        logs = sorted(f for f in os.listdir(d) if LOG_RE.match(f))
+        old = logs[:-keep] if keep > 0 else logs
+        for f in old:
+            os.remove(os.path.join(d, f))
+            removed.append(os.path.join(d, f))
+    return removed
+
+
 def append_log(root, text):
     import datetime
     root = os.path.abspath(root)
@@ -180,6 +197,7 @@ def append_log(root, text):
         if new:
             fp.write(u'# %s 项目日志\n\n' % day)
         fp.write(u'- %s\n' % text.strip())
+    prune(root)
     return path
 
 
@@ -193,10 +211,19 @@ def main(argv):
     p = sub.add_parser('log')
     p.add_argument('root')
     p.add_argument('--text', required=True)
+    p = sub.add_parser('prune')
+    p.add_argument('root')
+    p.add_argument('--keep', type=int, default=KEEP_LOGS)
     a = ap.parse_args(argv[1:])
     if not a.cmd:
         print(__doc__)
         return 2
+    if a.cmd == 'prune':
+        rm = prune(a.root, a.keep)
+        print('已清理 %d 份旧日志' % len(rm))
+        for x in rm:
+            print('  - %s' % x)
+        return 0
     if a.cmd == 'audit':
         rc, msg, detail = audit(a.root)
     elif a.cmd == 'check':

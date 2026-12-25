@@ -25,7 +25,7 @@ segments.json:
   - ffmpeg 必须带 libass（subtitles 滤镜）。conda 自带 ffmpeg 7.0.1 没有，请用 gyan 全量版。
   - ASS 文件 UTF-8 无 BOM，字幕中文用 Microsoft YaHei。
 """
-# >>> 交付码率统一出口（fxai-standard/references/12-交付视频编码规格.md）>>>
+# >>> 交付码率统一出口（fxai-standard/scripts/load_std_spec.py 12）>>>
 import os as _os
 import sys as _sys
 _VC_ROOT = _os.path.normpath(_os.path.join(

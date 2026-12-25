@@ -91,11 +91,22 @@ def default_prompt():
 
 
 def record_runtime(out_dir, url, backend=""):
-    """提交前把实际服务地址写进项目清单；未建档或缺地址即拒收（规范强制）。"""
+    """提交前把实际服务地址写进项目清单；未建档或缺地址即拒收（规范强制）。
+    out_dir 可能是分段子目录（如 临时文件/镜头/seg），先用 context 向上定位项目根。"""
     script = os.path.normpath(os.path.join(
         _HERE, "..", "..", "fxai-standard", "scripts", "fxai_project.py"))
     py = sys.executable
-    cmd = [py, "-B", script, "runtime", out_dir,
+    root = out_dir
+    ctx = subprocess.run([py, "-B", script, "context", out_dir, "--json"],
+                         capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if ctx.returncode == 0:
+        try:
+            obj = json.loads(ctx.stdout)
+            if obj.get("found") and obj.get("manifest_ok"):
+                root = obj["root"]
+        except (ValueError, TypeError):
+            pass
+    cmd = [py, "-B", script, "runtime", root,
            "--url", url, "--backend", backend]
     r = subprocess.run(cmd, capture_output=True, text=True,
                        encoding="utf-8", errors="replace")
@@ -108,14 +119,23 @@ def record_runtime(out_dir, url, backend=""):
 def record_prompt(out_dir, text, shots=None, params=None):
     """提交前把本次实际用的提示词真值落盘成标准人读版 `提示词.md`。
 
-    完整版式（见 07 册）：# 标题 → > 说明 → ## 镜头 N · 简述（起止秒）
+    完整版式（见 07 册）：# 标题 → > 说明 → ## 场景一 · 简述（起止秒）
     → 每段 ### 段名 + 独立代码块 → ## 本片参数。
     - 文件不存在 → 用公共渲染器生成；
     - 已存在且真值与本次一致 → 保留人读版原样（不破坏手工写的说明与参数表）；
     - 已存在但真值不同 → 以本次提交为准重写，保证文档与出片依据一致。
     段名、顺序与版式唯一事实源 = 公共门禁 render_six_segment_md()。
     """
-    path = os.path.join(out_dir, "提示词.md")
+    # 逻辑名 → 带链序号物理名（NN_任务名_NN_提示词.md），与 文件索引.json 一致；
+    # 未建索引的项目 fi.path 回退到逻辑名，行为不变。
+    try:
+        _std = os.path.normpath(os.path.join(_HERE, "..", "..", "fxai-standard", "scripts"))
+        if _std not in sys.path:
+            sys.path.insert(0, _std)
+        import file_index as _fi
+        path = _fi.path(out_dir, "提示词.md", writing=True)
+    except Exception:
+        path = os.path.join(out_dir, "提示词.md")
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as f:
             old = extract_prompt(f.read().strip())
@@ -171,7 +191,7 @@ def validate_prompt(text, source=""):
 
 
 # 人读版提示词用 Markdown 排版（标题 / 说明 / 独立代码块 / 参数表），
-# 与短剧「镜头六段式提示词.md」同款：六段各有三级标题 + 一个 ```text 代码块。
+# 与短剧「六段式提示词.md」同款：六段各有三级标题 + 一个 ```text 代码块。
 # 原因：<Subject N> / <Picture N> / <d>[Chinese]…</d> 是模型指令标签，
 # 写在普通段落里会被 Markdown 当 HTML 吞掉；代码块里原样保留换行与标签。
 # 提交时把「段名标题 + 块内正文」拼回裸六段，与 MV「人读 md + 机器读 lines_data」同口径。
@@ -210,6 +230,17 @@ def read_prompt(prompt=""):
         validate_prompt(text, PROMPT_FILE)
         return text
     path = prompt[1:] if prompt.startswith("@") else prompt
+    # 逻辑名 → 带链序号物理名：项目根有 文件索引.json 时按逻辑名解析（与 MV 同一套命名规范）。
+    # file_index.path 自带回退：物理名不存在就用逻辑名，故老项目 / 绝对路径 / 其它调用零影响。
+    if not os.path.isabs(path) and os.path.isfile(os.path.join(os.getcwd(), "文件索引.json")):
+        try:
+            _std = os.path.normpath(os.path.join(_HERE, "..", "..", "fxai-standard", "scripts"))
+            if _std not in sys.path:
+                sys.path.insert(0, _std)
+            import file_index as _fi
+            path = _fi.path(os.getcwd(), path)
+        except Exception:
+            pass
     if os.path.isfile(path):
         if not path.lower().endswith(".md"):
             raise ValueError("提示词文件须为 .md：%s" % path)

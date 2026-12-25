@@ -76,12 +76,18 @@ def self_check(skill_root):
                  "shot_seam_check.py"):
         checks.append(("脚本落点 " + name, os.path.isfile(os.path.join(scripts, name))))
 
-    ref = os.path.join(skill_root, "references", "06-角色替换ComfyUI链.md")
+    # 规范全文走程序内嵌数据（load_swap_spec 键 06），不再翻 MD 手册。
     skill = os.path.join(skill_root, "SKILL.md")
     ref_text = ""
-    if os.path.isfile(ref):
-        with open(ref, encoding="utf-8") as f:
-            ref_text = f.read()
+    try:
+        import importlib.util as _u
+        _loader = os.path.join(skill_root, "scripts", "load_swap_spec.py")
+        _s = _u.spec_from_file_location("load_swap_spec_selfcheck", _loader)
+        _m = _u.module_from_spec(_s)
+        _s.loader.exec_module(_m)
+        ref_text = _m.get("06")
+    except Exception:
+        pass
     skill_text = ""
     if os.path.isfile(skill):
         with open(skill, encoding="utf-8") as f:

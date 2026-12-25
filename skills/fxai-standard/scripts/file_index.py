@@ -8,10 +8,11 @@
 
 其它脚本 import 本模块后，一律用逻辑名访问产物，改名只改索引、不碰业务代码：
   resolve(project, logical)          逻辑名 -> 物理相对路径（未登记原样返回）
-  path(project, logical)             逻辑名 -> 绝对路径
+  path(project, logical, writing=False) 逻辑名 -> 绝对路径；读可回退逻辑名，写只锁物理名
   read_text(project, logical)        按逻辑名读文本
-  write_text(project, logical, text) 按逻辑名写文本（自动建父目录）
+  write_text(project, logical, text) 按逻辑名写文本（只落物理名，自动建父目录）
   physical_name(project, logical)    逻辑名 -> 物理文件名
+  legal_physical_names(project)      任务链承认的物理文件名集合（逻辑名已映射时只认物理名）
   build(project)                     扫描任务链 + 项目，生成 文件索引.json
   rename(project, apply=False)       按索引物理改名（apply=True 才真改）
   revert(project, apply=False)       按索引还原原名
@@ -46,20 +47,44 @@ EXCLUDE_SUFFIX = (
 MANIFEST_RE = re.compile(r"^\d+_.*_(交付验收|交付清单)\.md$|^\d+_交付清单_.*\.md$")
 
 # outputs 未登记的文本创作文档，按归属表落到对应环节（兜底）。
+# 文件名唯一真相源在 fxai-common/file_names.py；此处只保留本表专有的「歌词.md」。
+def _load_fnames():
+    import importlib.util as _u
+    d = os.path.dirname(os.path.abspath(__file__))
+    for _ in range(7):
+        c = os.path.join(d, "fxai-common", "file_names.py")
+        if os.path.isfile(c):
+            s = _u.spec_from_file_location("fnames_fi", c)
+            m = _u.module_from_spec(s)
+            s.loader.exec_module(m)
+            return m
+        d = os.path.dirname(d)
+    return None
+
+
+_fn = _load_fnames()
+
+def _fn_name(attr, fallback):
+    return getattr(_fn, attr, fallback) if _fn else fallback
+
+
 KNOWN_OWNER = {
-    "歌曲.md": "init",
+    _fn_name("SONG", "歌曲.md"): "init",
     "歌词.md": "music",
-    "故事线.md": "scene",
-    "场景素材.md": "scene",
-    "场景编排表.md": "scene",
-    "分镜剧本.md": "scene",
-    "表演设计卡.md": "storyboard",
-    "镜号表.md": "storyboard",
-    "场景清单.md": "scene_image",
-    "道具清单.md": "scene_image",
-    "场景提示词.md": "scene_image",
-    "场景验收表.md": "scene_image",
-    "镜头六段式提示词.md": "render",
+    _fn_name("STORYLINE", "故事线.md"): "scene",
+    _fn_name("SCENE_MATERIAL", "场景素材.md"): "scene",
+    _fn_name("SCENE_PLAN", "场景编排表.md"): "scene",
+    _fn_name("STORYBOARD", "分镜剧本.md"): "scene",
+    "分镜骨架.md": "scene",
+    _fn_name("PERF_CARD", "表演设计卡.md"): "storyboard",
+    _fn_name("SHOT_LIST", "镜号表.md"): "storyboard",
+    _fn_name("SCENE_LIST", "场景清单.md"): "scene_image",
+    _fn_name("PROP_LIST", "道具清单.md"): "prop_image",
+    _fn_name("SCENE_PROMPT", "场景提示词.md"): "scene_image",
+    _fn_name("SCENE_QC", "场景验收表.md"): "scene_image",
+    _fn_name("SCENE_FIX", "场景修复记录.md"): "scene_image",
+    _fn_name("SIX_PANEL_PROMPT", "六段式提示词.md"): "h3_prompt",
+    _fn_name("CAMERA_PROMPT", "运镜提示词.md"): "render",
 }
 
 
@@ -88,6 +113,8 @@ def _is_indexable(rel):
     base = os.path.basename(rel)
     if "/" in rel:            # 子目录产物（图片等）不进索引
         return False
+    if base.startswith("_"):  # 中间产物（供料/缓存/核对记录）不进交付改名体系
+        return False
     if base in EXCLUDE_EXACT or MANIFEST_RE.match(base):
         return False
     if base.lower().endswith(EXCLUDE_SUFFIX):
@@ -106,6 +133,20 @@ def build(project):
 
     owner = {}   # logical -> (step, task_name)
     seq = {}     # step -> 已占用序号
+    prev = load(project)
+    disk = {}
+    for fn in os.listdir(project):
+        m = re.match(r"^\d{2}_.+_\d{2}_(.+\.md)$", fn)
+        if m:
+            disk.setdefault(m.group(1), fn)
+
+    def _exists(fn):
+        if os.path.isfile(os.path.join(project, fn)):
+            return True
+        for ph in (prev.get(fn), disk.get(fn)):
+            if ph and os.path.isfile(os.path.join(project, ph)):
+                return True
+        return False
 
     def put(logical, step, label):
         if not _is_indexable(logical) or logical in owner:
@@ -120,10 +161,10 @@ def build(project):
         for o in t.get("outputs") or []:
             put(os.path.basename(str(o)), step, label)
 
-    # 2) 归属表登记的文本创作文档（如 场景编排表/表演设计卡/镜头六段式提示词），
+    # 2) 归属表登记的文本创作文档（如 场景编排表/表演设计卡/六段式提示词），
     #    这些是创作产物但不在 outputs 里声明；不在表里的文件一律不纳入（不猜测缓存）。
     for fn, oid in KNOWN_OWNER.items():
-        if not os.path.isfile(os.path.join(project, fn)):
+        if not _exists(fn):
             continue
         if oid in id_to_step:
             step, label = id_to_step[oid]
@@ -133,9 +174,15 @@ def build(project):
 
     idx = {}
     for logical, (step, label, n) in owner.items():
-        physical = "%02d_%s_%02d_%s" % (step, _safe(label), n, logical)
+        # 物理名一旦落盘就保持稳定：后续新增 outputs 只追加映射，不重排既有文件名。
+        # 否则任务链跑一步重刷一次索引，下游按旧物理名找文件就会 缺文件。
+        physical = (prev.get(logical) or disk.get(logical)
+                    or "%02d_%s_%02d_%s" % (step, _safe(label), n, logical))
         idx[logical] = physical
+    return _save_index(project, idx)
 
+
+def _save_index(project, idx):
     p = _index_path(project)
     with open(p, "w", encoding="utf-8", newline="\n") as f:
         json.dump(idx, f, ensure_ascii=False, indent=2)
@@ -152,20 +199,28 @@ def physical_name(project, logical):
     return os.path.basename(resolve(project, logical))
 
 
-def path(project, logical, writing=False):
-    """定位实际文件：物理名存在用物理名，否则回退逻辑名。
+def legal_physical_names(project):
+    """任务链承认的物理文件名集合；逻辑名一旦映射，只认物理名。"""
+    return set(load(project).values())
 
-    这样「接线」和「物理改名」可分两步：改名前的中间态（如渲染仍在跑）按逻辑名读到
-    原文件，改名后自动切到物理名。全新文件写入时直接落物理名。
+
+def path(project, logical, writing=False):
+    """定位实际文件：读可回退逻辑名，写只锁物理名。
+
+    读取时「接线」和「物理改名」可分两步：改名前的中间态按逻辑名读到原文件，
+    改名后自动切到物理名。写入时一律返回索引映射的物理路径，不回退逻辑名，
+    从适配器层面杜绝裸落盘游离文件。
     """
     rel = resolve(project, logical)
     physical = rel if os.path.isabs(rel) else os.path.join(project, rel)
+    if writing:
+        return physical
     fallback = os.path.join(project, str(logical))
     if os.path.isfile(physical):
         return physical
     if os.path.isfile(fallback):
         return fallback
-    return physical if writing else fallback
+    return physical
 
 
 def read_text(project, logical, encoding="utf-8"):
@@ -204,6 +259,13 @@ def rename(project, apply=False, skip=None):
             os.replace(src, dst)
             done.append((logical, physical))
     return done if apply else plan
+
+
+def sync(project):
+    """刷新索引并执行物理改名：build + rename(apply=True)。返回 (索引, 改名对列表)。"""
+    idx = build(project)
+    done = rename(project, apply=True)
+    return idx, done
 
 
 def revert(project, apply=False):
@@ -247,6 +309,13 @@ def main():
         for a, b in pairs:
             print("[%s] %s -> %s" % (tag, a, b))
         print("[%s] 共 %d 项" % (tag, len(pairs)))
+        return 0
+    if action == "sync":
+        idx, done = sync(project)
+        print("[索引] 已刷新 %s（%d 条映射）" % (_index_path(project), len(idx)))
+        for a, b in done:
+            print("[已改名] %s -> %s" % (a, b))
+        print("[同步] 改名 %d 项" % len(done))
         return 0
     if action == "revert":
         pairs = revert(project, apply=True)

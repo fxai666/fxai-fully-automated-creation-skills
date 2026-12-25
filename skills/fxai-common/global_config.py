@@ -126,6 +126,162 @@ def font_dir(cfg=None):
     return os.path.join(windir, "Fonts") if windir else ""
 
 
+def avatars(cfg=None):
+    """头像配置节：『头像』概念的唯一真相源（avatars）。
+
+    有就取、没有就初始化：全局配置是本机私有、不随技能包分发，别人新装技能包时
+    avatars 节点可能不存在。此处读到缺失即按模板补全并落盘（自愈），再返回，
+    保证任何调用方都能拿到可用的头像配置，不猜路径、不套 role_pairs 的 views。
+    """
+    c = cfg if cfg is not None else load()
+    av = c.get("avatars")
+    if not isinstance(av, dict) or not av:
+        c, _ = ensure_default_sections(c, write=True)
+        av = c.get("avatars") or {}
+    return av
+
+
+def avatar_pair(cfg=None, key=""):
+    """取头像组合：key 为空时用 avatars.default_pair；返回组合 dict（含 members/avatar 相对路径）。"""
+    c = cfg if cfg is not None else load()
+    av = avatars(c)
+    pairs = av.get("pairs") or {}
+    k = (key or av.get("default_pair") or "").strip()
+    if k and k in pairs:
+        return pairs[k]
+    # 兼容 alias：按别名找到组合
+    if k:
+        for name, pair in pairs.items():
+            if k in (pair.get("alias") or []):
+                return pair
+    return {}
+
+
+def avatar_keyword(cfg=None):
+    """触发『头像』取数的关键词（默认『头像』）。"""
+    c = cfg if cfg is not None else load()
+    return get("avatars.avatar_keyword", "头像", c) or "头像"
+
+
+def default_avatars(cfg=None):
+    """头像节默认模板：供初始化时补全缺失的 avatars 节点。
+    相对路径 avatar/000.png / avatar/001.png 由 ComfyUI 服务端解析；
+    avatar_local 由本机 comfyui.root 推导，换机重新 --init 即可刷新。
+    """
+    c = cfg if cfg is not None else load()
+    root = comfy_root(c) or ""
+    def loc(name):
+        return (os.path.join(root, "fxai", "image", name).replace("\\", "/")
+                if root else "")
+    return {
+        "note": "『头像』概念唯一真相源：提到头像时从本节取参考图；avatar/000=女主、avatar/001=男主；"
+                "头像重生＝据真人头像复刻五官生成新角色四视图，与 role_pairs 的 views 现成套系复用是两个概念。",
+        "default_pair": "男女主头像",
+        "avatar_keyword": "头像",
+        "pairs": {
+            "男女主头像": {
+                "alias": ["男女主头像", "主角头像", "我们的头像", "头像男女主", "男女主"],
+                "usage": "用男女主头像重生角色时取本节：avatar/*.png 当面部参考生成四视图，不套 views 现成套系。",
+                "mode": "regenerate",
+                "members": [
+                    {"key": "女主", "gender": "女", "picture_index": 1,
+                     "avatar": "avatar/000.png", "avatar_local": loc("avatar/000.png"),
+                     "anchor": "真人头像：黑色齐肩短发、珍珠耳坠、年轻东亚女性；五官由此头像复刻，古装造型由当歌穿搭段生成"},
+                    {"key": "男主", "gender": "男", "picture_index": 2,
+                     "avatar": "avatar/001.png", "avatar_local": loc("avatar/001.png"),
+                     "anchor": "真人头像：黑框眼镜、短发、东亚中年男性；五官由此头像复刻，古装造型由当歌穿搭段生成"},
+                ]
+            }
+        }
+    }
+
+
+# 程序依赖的关键节点缺省模板：全局配置本机私有、不随技能包分发，
+# 新用户安装后这些节点可能整体缺失。読み取り口『有就取、没有就初始化』，
+# 按本模板补齐；已有非空值一律不覆盖。
+DEPENDENT_NODES = ("avatars", "role_pairs", "default_role_pair")
+
+
+def _empty_node_defaults(cfg=None):
+    """avatars 之外的程序依赖节点缺省值：结构正确即可，具体数据留给本机配置。
+    role_pairs 缺省为空字典（＝无现成套系，人物图走生成逻辑），不臆造具体角色。
+    """
+    return {
+        "role_pairs": {},
+        "default_role_pair": "",
+        "workflow_readiness": {
+            "enabled": True,
+            "fail_open": True,
+            "overrides": {},
+            "note": "附加模块就绪门。enabled=是否启用(关则全放行)；fail_open=探不到服务端时放行(绝不挡正常出图)；overrides=按模型/节点名强制就绪(true)或强制缺(false)。探测实现在 fxai-workflow/workflow_readiness.py。",
+        },
+    }
+
+
+def ensure_default_sections(cfg=None, write=True):
+    """初始化补全：全局配置里程序依赖的节点（avatars/role_pairs/default_role_pair…）
+    缺失或结构残缺时按模板补齐，已有非空值不覆盖。
+
+    返回 (配置dict, 本次补写的键路径列表)。新用户 --init 后即具备全部关键节点；
+    读取口读到缺失也会自愈补全，保证程序不会因『全局配置私有、未随包分发』而崩溃。
+    """
+    c = cfg if cfg is not None else load()
+    added = []
+
+    # 1) 顶层节点：缺的按模板补（avatars 用完整模板；其余用结构缺省）
+    top_tpl = dict(_empty_node_defaults(c))
+    top_tpl["avatars"] = default_avatars(c)
+    for node, tpl_val in top_tpl.items():
+        cur = c.get(node)
+        if cur in ("", None) or (isinstance(tpl_val, dict) and (not isinstance(cur, dict) or not cur)):
+            c[node] = tpl_val
+            added.append(node)
+
+    # 2) avatars 内部键残缺也补（顶层已整体补过时这里自然齐全）
+    tpl = default_avatars(c)
+    av = c.get("avatars") or {}
+    for k in ("note", "default_pair", "avatar_keyword"):
+        if not av.get(k):
+            av[k] = tpl[k]
+            added.append("avatars." + k)
+    pairs = av.get("pairs")
+    if not isinstance(pairs, dict) or not pairs:
+        av["pairs"] = tpl["pairs"]
+        added.append("avatars.pairs")
+    else:
+        tpl_pair = tpl["pairs"][tpl["default_pair"]]
+        pair = pairs.get(av.get("default_pair") or tpl["default_pair"])
+        if not isinstance(pair, dict):
+            pairs[tpl["default_pair"]] = tpl_pair
+            added.append("avatars.pairs." + tpl["default_pair"])
+        else:
+            for k in ("alias", "usage", "mode", "members"):
+                if not pair.get(k):
+                    pair[k] = tpl_pair[k]
+                    added.append("avatars.pairs.%s.%s" % (av.get("default_pair"), k))
+            for m in (pair.get("members") or []):
+                if m.get("avatar") and not m.get("avatar_local"):
+                    root = comfy_root(c) or ""
+                    if root:
+                        m["avatar_local"] = os.path.join(
+                            root, "fxai", "image", m["avatar"]).replace("\\", "/")
+                        added.append("avatars.member.%s.avatar_local" % m.get("key"))
+
+    if added and write:
+        _save(c)
+    return c, added
+
+
+def role_pairs(cfg=None):
+    """现成套系配置节：有就取、没有就初始化（空结构，走生成逻辑）。"""
+    c = cfg if cfg is not None else load()
+    rp = c.get("role_pairs")
+    if not isinstance(rp, dict) or not rp:
+        c, _ = ensure_default_sections(c, write=True)
+        rp = c.get("role_pairs") or {}
+    return rp
+
+
 def _put(cfg, key, value):
     """按点路径写值；键已存在且非空时不覆盖。返回是否写入。"""
     parts = key.split(".")
@@ -177,9 +333,13 @@ def set_version(version):
 
 
 def init_config():
-    """安装环节调用：合并采集结果，打印待补键，返回 (路径, 写入键列表)。"""
+    """安装环节调用：补齐程序依赖节点（avatars/role_pairs/…）+ 合并采集结果。
+    别人新装技能包、全局配置私有未随包分发时，这些节点靠这里初始化出来。
+    打印待补键，返回 (路径, 写入键列表)。
+    """
     cfg = load()
-    wrote = []
+    cfg, added = ensure_default_sections(cfg, write=False)
+    wrote = list(added)
     for key, val in collect().items():
         if _put(cfg, key, val):
             wrote.append(key)

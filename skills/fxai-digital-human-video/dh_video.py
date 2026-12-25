@@ -18,7 +18,7 @@
 #     提示词存档与视频清单落 doc/，并回填 doc/delivery.json 的 video 段。
 #   不带 --project 时退回到 --out-dir，同样写 doc 清单。
 # =====================================================================
-# >>> 交付码率统一出口（fxai-standard/references/12-交付视频编码规格.md）>>>
+# >>> 交付码率统一出口（fxai-standard/scripts/load_std_spec.py 12）>>>
 import os as _os
 import sys as _sys
 _VC_ROOT = _os.path.normpath(_os.path.join(
@@ -627,8 +627,33 @@ def _burn_subtitles(video, video_dir, size, lyrics=None):
         if fxc.MARK in body or "endofprompt" in body or "的语气说" in body:
             raise SystemExit("[dh] 字幕里出现情感标签（%s），字幕必须只用正文；"
                              "请检查 --lyrics 传入的是无标签正文" % fp)
-    ass = os.path.join(video_dir, sub + ".ass")
+    # 字幕生成只经统一入口：模板、色系、字号等参数由 制作.json.huazi 传入，
+    # 缺省走 ASS 薄荷青固定档（与原有烧录行为一致）。
+    sub_dir = os.path.join(_SKILLS, "fxai-lyric-subtitle", "scripts")
+    if sub_dir not in sys.path:
+        sys.path.insert(0, sub_dir)
+    from subtitle_adapter import render_subtitle
+    sub_cfg = {}
+    for base in (video_dir, os.path.dirname(video_dir)):
+        cfg_file = os.path.join(base, "制作.json")
+        if os.path.isfile(cfg_file):
+            try:
+                sub_cfg = (json.load(open(cfg_file, encoding="utf-8")) or {}).get("huazi") or {}
+            except (OSError, ValueError):
+                sub_cfg = {}
+            if sub_cfg:
+                break
+    srt = os.path.join(video_dir, sub + ".srt")
+    res = render_subtitle(srt, video, video_dir, config=sub_cfg, name=sub)
     out = os.path.join(video_dir, "成片_%dx%d.mp4" % (size[0], size[1]))
+    if res["mode"] == "overlay":
+        cmd = [av.ffmpeg_libass(), "-y", "-i", video, "-i", res["path"],
+               "-filter_complex", "[0:v][1:v]overlay=shortest=1:format=auto[v]",
+               "-map", "[v]", "-map", "0:a?"]
+        cmd += _venc.delivery_venc(audio_copy=True) + [os.path.basename(out)]
+        subprocess.run(cmd, cwd=video_dir, check=True)
+        return out, res["path"]
+    ass = res["path"]
     subprocess.run([av.ffmpeg_libass(), "-y", "-i", video,
                     "-vf", "subtitles=filename=%s" % os.path.basename(ass)]
                    + _venc.delivery_venc(audio_copy=True)
@@ -847,13 +872,30 @@ _AUDIT_BAD = ("点头", "抬头", "低头", "转头", "回头", "歪头", "仰�
 
 
 def _audit_prompts(prompts):
-    """渲染前审计：提示词里若还留着头部动作 / 面部节拍，**烧 GPU 之前**就报出来。
+    """渲染前审计：公共 H3 六段式门禁 + 头部动作/面部节拍哨兵，烧 GPU 之前 fail-closed。
 
-    词表以 `scripts/preflight.py` 为权威（那边可扩展、还有白名单项），
-    这里是最后一道哨：分镜写回旧写法、公共模板被改回去，都能在渲染前发现。
-    2026-10-21 的「人物呆板」事故就是提示词里带着「表情灵动随内容变化 /
-    肩颈随呼吸起伏」跑完整片，跑了 70 分钟才发现。
+    🔴 2026-12-24 用户定：H3 提示词规范与门禁唯一事实源在 `fxai-h3-video-prompt`，
+    所有产线提交端只调用、不另写规则。此处对 multiref 六段式直接调
+    `h3_format_gate.enforce_h3_conversion(profile="audio_driven")`，违规即抛错；
+    FL2VA 单段正文无 Subject 结构，不套六段式，只过头部动作哨兵。
+    词表以 `scripts/preflight.py` 为权威（那边可扩展、还有白名单项）。
     """
+    import sys as _sys
+    _h3 = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                       "fxai-h3-video-prompt")
+    if _h3 not in _sys.path:
+        _sys.path.insert(0, _h3)
+    from h3_format_gate import enforce_h3_conversion
+
+    six = [p for p in prompts if "主体定义:" in p or "subject_definitions:" in p]
+    if six:
+        bad = enforce_h3_conversion(six, profile="audio_driven", summary_action="talking",
+                        require_review=False)
+        if bad:
+            raise ValueError("数字人口播 H3 公共门禁未过（%d 项）：\n  - %s"
+                             % (len(bad), "\n  - ".join(str(x) for x in bad[:20])))
+        print("[prompt] ✓ 公共 H3 六段式门禁通过（%d 段）" % len(six), flush=True)
+
     hits = []
     for i, p in enumerate(prompts, 1):
         w = [x for x in _AUDIT_BAD if x in p]

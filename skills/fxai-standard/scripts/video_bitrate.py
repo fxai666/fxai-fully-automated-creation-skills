@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """交付视频码率验收：ffprobe 实测总比特率，不超过上限才放行。
 
-规格见 references/12-交付视频编码规格.md。
+规格见 scripts/load_std_spec.py 12。
 用户口径 2026-11-15：1800 kbps 是上限（编码目标 1600），低于上限一律合规，没有下界。
 用法：python -B video_bitrate.py <成片.mp4>
 退出码：0 通过 / 1 未过 / 2 参数或文件错误。

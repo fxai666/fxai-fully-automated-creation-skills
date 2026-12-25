@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""任务链验收打分：按 references/15-任务链构建与验收手册.md 的评分表给一条任务链打分。
+"""任务链验收打分：按 scripts/load_std_spec.py 15 的评分表给一条任务链打分。
 
 对 <项目>/<链文件> 逐维度评分（满分100，>=90 合格），命中一票否决直接不合格。
 用法：chain_audit.py <项目> [--chain <链文件名>]
@@ -12,6 +12,8 @@ import os
 import re
 import shlex
 import sys
+
+import chain_stray
 
 PASS = 90
 VALID_SOURCE = {"generate", "reuse", "mixed"}
@@ -118,35 +120,49 @@ def audit(project, d):
         score["E"] = (score["E"][0] + 8, 30, score["E"][2])
     else:
         score["E"][2].append("门禁脚本不存在：%s" % "、".join(missing_script))
-    # 出图节点的门禁即质检：gate 必须指向质检脚本验最终图，不单设 *_qc 节点
+    # 出图节点的门禁即质检：gate 必须指向质检脚本验最终图，不单设 *_qc 节点。
+    # 短剧的质检并入出图节点第二段 gate（drama_gate.py . char_qc / scene_qc），与
+    # story_char_qc.py / scene_audit.py 等价：来源无关、验最终图、同一判据。
     QUALITY_GATES = ("story_char_qc.py", "scene_audit.py")
     img_tasks = [t for t in tasks if str(t.get("id") or "").endswith("_image")]
     stray_qc = [t.get("id") for t in tasks
-                if str(t.get("id") or "").endswith("_qc")]  # 不应再有独立质检节点
+                if str(t.get("id") or "").endswith("_qc")]  # 质检只并入出图节点门禁
     bad_img = [t.get("id") for t in img_tasks
-               if not any(q in (t.get("gate") or "") for q in QUALITY_GATES)]
+               if not any(q in str(t.get("gate") or "")
+                          for q in QUALITY_GATES + ("char_qc", "scene_qc"))]
     if stray_qc:
         score["E"][2].append("质检单设成独立节点：%s" % "、".join(stray_qc))
-        veto.append("一票否决：质检不得单设节点，须并入出图节点门禁 → %s" % "、".join(stray_qc))
+        veto.append("一票否决：质检须并入出图节点门禁 → %s" % "、".join(stray_qc))
     elif bad_img:
         score["E"][2].append("出图节点门禁未跑质检脚本：%s" % "、".join(bad_img))
         veto.append("一票否决：出图节点门禁须验最终图（跑质检脚本）→ %s" % "、".join(bad_img))
     else:
         score["E"] = (score["E"][0] + 10, 30, score["E"][2])
 
-    # F 状态程序化：四字段齐全(2) + 有执行痕迹(3)
+    # F 状态程序化：四字段齐全(1) + 执行痕迹(1) + 上报目标(2) + 角色(1)
     need = {"status", "started_at", "finished_at", "gate_result"}
     if all(need.issubset(set(t.keys())) for t in tasks):
-        score["F"] = (score["F"][0] + 2, 5, score["F"][2])
+        score["F"] = (score["F"][0] + 1, 5, score["F"][2])
     else:
         score["F"][2].append("节点缺状态字段（status/started_at/finished_at/gate_result）")
     traced = [t.get("id") for t in tasks if t.get("status") == "done"
               and t.get("gate_result") and t.get("finished_at")]
     if traced:
-        score["F"] = (score["F"][0] + 3, 5, score["F"][2])
+        score["F"] = (score["F"][0] + 1, 5, score["F"][2])
     else:
         score["F"][2].append("无 chain_run.py 执行痕迹（gate_result/时间戳全空）")
         veto.append("一票否决：状态无程序写入证据（疑似手工/推算）")
+    missing_report = [t.get("id") for i, t in enumerate(tasks)
+                      if i and not str(t.get("上报目标") or "").strip()]
+    if not missing_report:
+        score["F"] = (score["F"][0] + 2, 5, score["F"][2])
+    else:
+        score["F"][2].append("节点缺上报目标：%s" % "、".join(missing_report))
+        veto.append("一票否决：节点缺上报目标 → %s" % "、".join(missing_report))
+    if any(str(t.get("role") or "").strip() for t in tasks):
+        score["F"] = (score["F"][0] + 1, 5, score["F"][2])
+    else:
+        score["F"][2].append("无节点声明 role（角色署名上报无法定位）")
 
     # G 交付验收：每节点写 done 的都要有 <步骤序号>_<任务名称>_交付验收.md(3) + 含四要素(2)
     # 序号与 chain_run._manifest_name 同源：任务链位置补零两位，任务名只用链上正式名
@@ -177,6 +193,11 @@ def audit(project, d):
         veto.append("一票否决：节点已 done 但交付验收缺失/不合格")
 
     total = sum(v[0] for v in score.values())
+    strays, stray_problems = chain_stray.scan(project)
+    if strays or stray_problems:
+        veto.append("一票否决：越权落盘 → %s%s" % (
+            "、".join(stray_problems),
+            ("；根目录裸文件：" + "、".join(strays)) if strays else ""))
     return total, score, veto
 
 

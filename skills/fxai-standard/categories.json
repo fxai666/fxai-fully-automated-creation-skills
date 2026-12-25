@@ -25,7 +25,7 @@
       "color": "#ec4899",
       "words": ["mv", "音乐视频"],
       "stages": ["script", "image", "audio", "video", "publish"],
-      "skill": "fxai-mv-pipeline"
+      "skill": "fxai-singing-mv"
     },
     "music": {
       "name": "音乐",

@@ -1,6 +1,6 @@
 ---
 name: fxai-workflow
-description: ComfyUI 客户端公共层（工作流 JSON + comfy_client.py），被 fxai-mv-pipeline / fxai-short-drama / fxai-scene-gen / fxai-fourview-gen / fxai-comfyui-image-gen / fxai-yue2 等技能依赖。本文件沉淀「ComfyUI 服务端模式」的通用铁律，调用方技能都必须遵守。本技能由其他技能内部引用，普通对话直接用自然对话即可。
+description: ComfyUI 客户端公共层（工作流 JSON + comfy_client.py），被 fxai-singing-mv / fxai-short-drama / fxai-scene-gen / fxai-fourview-gen / fxai-comfyui-image-gen / fxai-yue2 等技能依赖。本文件沉淀「ComfyUI 服务端模式」的通用铁律，调用方技能都必须遵守。本技能由其他技能内部引用，普通对话直接用自然对话即可。
 ---
 
 # fxai-workflow —— ComfyUI 客户端公共层
@@ -11,6 +11,7 @@ description: ComfyUI 客户端公共层（工作流 JSON + comfy_client.py），
 |------|-----------|
 | `SKILL.md` | 本文件：服务端铁律/地址传参/本机优先/占位符/接口/等任务/仙宫云 |
 | `comfy_client.py` | 统一客户端（submit/download/占位符注入/校验）；参考图 `ref` 路径语义真相源在 `fxai-common`。**改逻辑或排障才读** |
+| `workflow_readiness.py` · `build_readiness_models.py` · `readiness_models.json` | **私有能力「模型信息配置 + 就绪门」**：登记表把工作流别名↔落盘真名↔身份指纹↔魔搭地址串成一条（单一真相源）；提交前 `submit_workflow` 走服务端接口探依赖、fail-open、未就绪给安装引导；`--audit` 出包前检查全部工作流。`submit_workflow` 提交或改登记表才读 |
 | `xgy_guard.py` | 仙宫云看门狗（探活/开机/关机）——**配仙宫云或关机才读** |
 | `output_layout.py` | 产物目录命名 |
 | `*.json` | 工作流（`resolve_wf` 解析文件名；`_api` 版自包含模板，非 `_api` 版走占位符注入），改节点才看 |
@@ -24,6 +25,7 @@ description: ComfyUI 客户端公共层（工作流 JSON + comfy_client.py），
 **ComfyUI 跑在服务器端，服务器常在另一台机器；本机磁盘 ≠ 服务端。**
 
 - 🔴 **资源存在性只认服务端**：参考图 `avatar/*.png`、服务端 `output/`、`fxai/image/...` 的有无都由服务端回答，本机 `find`/`ls` 只代表本机。确认动作＝提交工作流看是否返回 `prompt_id` + `queued`，或调 `GET /fxai/down/file?url=<category/subdir|file>`、`POST /fxai/tasks/result`。
+- 🔴 **附加模型就绪门（fail-open）**：`submit_workflow` 提交前探工作流依赖的模型/节点在不在服务端，未就绪抛带魔搭安装引导的错。**探不到服务端一律放行，绝不挡正常出图**；只有明确拿到服务端模型列表且里面确实缺该模型才拦。开关在全局配置 `workflow_readiness`（enabled/fail_open/overrides），逐次调用可传 `readiness_gate=False` 跳过。登记表 `readiness_models.json` 是别名↔真名↔指纹↔魔搭地址的单一真相源，由 `build_readiness_models.py` 从两源表生成。出包前跑 `workflow_readiness.py --audit`。 <!-- std:allow -->
 - 🔴 **进程管理归「凤希本地AI控制台」**：状态判定只走接口（`GET /queue`、任务结果接口），杀进程硬断渲染。
 - 🔴🔴 **服务与技能解耦（API 模式）**：ComfyUI 由「凤希本地AI控制台」／启动器启停；本技能只按地址发 HTTP。
   - **要做的**：探活（`system_stats` / `/queue`）→ 提交任务 → 取结果；释放显存走 `/interrupt` + `/queue clear` + `/free`；收工只 `TaskStop` 自己提交的后台 shell。

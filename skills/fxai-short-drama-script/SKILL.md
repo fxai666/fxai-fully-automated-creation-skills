@@ -128,3 +128,9 @@ python scripts/check_storyboard.py --root <项目根> --min-seconds 60 --max-sec
 先改设定层（project_def / 角色库 / 剧集档案），再批量换台词（`苏清鸢`→`清鸢`），最后人工改需要"本名/新名"的句子（结尾定调句、关系图、后续季表格）。优先走**双名设定**（本名 X + 化名 Y，如"凤希 / 清鸢"）。改完重跑验收脚本。
 
 ---
+
+## 八、导演规范由程序加载（开工先跑）
+
+拆解/分镜开工先跑 `python <fxai-directing-design>/scripts/load_rules.py decompose [--genre <题材>]`，程序把跨段双表、场景叙事重心、画面密度闭环加载输出——直接消费输出，不翻手册。按输出的双表把道具/伤口/特效/地形落进分镜，再交 `fxai-h3-video-prompt`。
+
+---

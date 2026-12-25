@@ -72,11 +72,15 @@ def welfare_box(parts):
 
 def main():
     if len(sys.argv) < 2:
-        sys.exit("用法: python md2html.py <项目目录> [正文文件] [标题]")
+        sys.exit("用法: python md2html.py <项目目录> [正文文件] [标题] [输出名]")
     root = os.path.abspath(os.path.expanduser(sys.argv[1]))
     src = os.path.join(root, sys.argv[2] if len(sys.argv) > 2 else os.path.join("doc", "正文.md"))
     title = sys.argv[3] if len(sys.argv) > 3 else ""
-    out = os.path.join(root, "article", "news.html")
+    if len(sys.argv) > 4:
+        name = sys.argv[4]
+    else:
+        name = "平台版.html" if "平台版" in os.path.basename(src) else "公众号版.html"
+    out = os.path.join(root, "article", name)
 
     with open(src, encoding="utf-8") as f:
         raw = f.read().replace("\r\n", "\n")

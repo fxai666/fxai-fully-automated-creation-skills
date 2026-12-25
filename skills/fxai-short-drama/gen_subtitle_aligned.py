@@ -154,7 +154,7 @@ def char_weight(text):
 
 
 # ---------------------------------------------------------------- 字幕上屏去标点
-# 2026-11-26 用户定：**任何一条字幕里都不许出现标点符号**。
+# 2026-11-26 用户定：**每条字幕只留实义字，标点只作断句**。
 # 标点只参与断句与计时（char_weight），不上屏——上屏只留实义字。
 # 判据是字符类别（Unicode P* / S* 里会出现在中文台词中的那批），不是逐句特判。
 _SUB_STRIP = set(
@@ -171,12 +171,12 @@ def strip_subtitle_punct(text):
 
 
 def find_subtitle_punct(text):
-    """返回字幕文字里出现的标点字符列表（门禁用）。"""
+    """返回字幕文字里出现的标点字符列表，供门禁核对。"""
     return [c for c in text if c in _SUB_STRIP and not c.isspace()]
 
 
 def audit_subtitle_file(srt_path):
-    """门禁：SRT 里任何一条字幕都不许带标点（2026-11-26 用户定）。
+    """门禁：SRT 每条字幕只留实义字，标点即拦（2026-11-26 用户定）。
 
     返回违规描述列表，空列表 = 通过。烧录前必须过这一关——
     之前短剧链路没有这条校验，标点一路烧进了画面。
@@ -279,7 +279,7 @@ def align_subtitles(lyrics, transcript_path=None, audio_path=None, out_path=None
 
 
 def h3_actual_seconds(req_sec, fps=24):
-    '请求 req_sec 秒 → H3 视频流实际生成秒数（向上对齐 17k+5 @24fps）。\n仅用于：后期段定位 / 镜头锚定对齐；工作流侧仍按 req_sec 传。\n公式本体在公共件 fxai-audio-video（与 MV / 数字人口播共用同一份）。'
+    '请求 req_sec 秒 → H3 视频流实际生成秒数（四舍五入就近选档 17k+5 @24fps，装不下台词窗时升一档）。\n仅用于：后期段定位 / 镜头锚定对齐；工作流侧仍按 req_sec 传。\n公式本体在公共件 fxai-audio-video（与 MV / 数字人口播共用同一份）。'
 
     return _av.h3_actual_seconds(req_sec, fps)
 

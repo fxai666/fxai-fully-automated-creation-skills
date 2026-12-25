@@ -19,7 +19,7 @@ fxai-short-drama · 多平台发布交付套件生成器（可选增强 · 默�
 
 设计：
   - 封面底图一律走生图技能（fxai-comfyui-image-gen.generate_image），按短剧自己的角色形象图锚定
-    （server_subdir/00N.png，禁用 avatar 品牌头像库）。
+    （server_subdir/00N.png，只用短剧自己的角色形象图）。
   - 🔴 单版口径（用户 2026-10-12 定）：每张封面【只生一版】最大尺寸竖版主图（1080×1920），
     其余平台尺寸（1200×1600 / 770×1080 / 1920×1080 / 头像小图等）全部由本地 _center_crop_resize
     等比裁切产出，每个尺寸只做本地裁切（生图慢且同提示词随机性大）。
@@ -194,7 +194,7 @@ def _series_role_refs(pd):
     """从 project_def 派生「男女主同框」封面参考图（服务端相对路径，短剧角色图）。
 
     🔴 封面/海报必须用短剧【自己的角色形象图】（server_subdir/00N.png，即渲染管线用的
-    同一套四视图），不得用全局头像库 avatar/000、001——那是凤希AI 品牌头像（女主/用户
+    同一套四视图），只用短剧自己的角色形象图——那是凤希AI 品牌头像（女主/用户
     本人证件照），与剧中男主形象完全对不上，模型会直接忽略参考图（2026-10-12 封面事故）。
 
     顺序固定：男主在前（提示词里 = <image1>）、女主在后（= <image2>），
@@ -451,7 +451,7 @@ def gen_hero_poster(series_root, pd, out_dir, use_comfyui=True, regen=False,
                                             tag="cover_main_%dx%d" % (w, h), save_dir=out_dir,
                                             timeout=600, allow_no_outfit=True)
             if os.path.exists(dst) and _brightness(dst) >= 15:
-                # 门禁只拦近黑失败图：夜戏海报实测亮度 26~46 均属正常，勿用高阈值误杀
+                # 门禁只拦近黑失败图：夜戏海报实测亮度 26~46 均属正常，低阈值只拦近黑失败图
                 shutil.copyfile(dst, cache)
                 print("[海报] ComfyUI 生图成功（亮度达标）。")
                 return cache
@@ -517,7 +517,7 @@ def _rank_base_prompt(pd):
 
 
 def gen_rank_base(series_root, pd, cache_dir, use_comfyui=True, size=(2450, 800)):
-    """火龙漫剧榜单封面底图：平台规格明确『禁用带任何标题文字，只出底图』。
+    """火龙漫剧榜单封面底图：平台规格明确『只出带无标题文字的底图』。
     单独生一张【无文字】横版剧照（缓存 cover_rank_base_WxH.png，全系列共用）；
     ComfyUI 不可用或生图不合格时返回 None，由调用方退回 hero 裁切。"""
     w, h = size
@@ -1005,7 +1005,7 @@ def gen_publish_kit(project_root, platforms=None, cover_art=None,
             for img in pinfo["required_images"]:
                 w, h = img["w"], img["h"]
                 if img["role"] == "clean":
-                    # 榜单图平台禁用带任何标题文字：用无文字专用底图（退回 hero 裁切）
+                    # 榜单图平台只收无标题文字的底图：用无文字专用底图（退回 hero 裁切）
                     rank_src = gen_rank_base(series_root, pd, cache_dir, use_comfyui, (w, h)) or hero
                     im = _center_crop_resize(Image.open(rank_src).convert("RGB"), w, h)
                 elif img["role"] == "avatar":

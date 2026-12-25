@@ -16,7 +16,7 @@
     4. 都没有 → 返回 None，由调用方打印告警并跳过封面步骤（不阻断后期）。
 
 提示词口径、角色锚定、多参考图 <imageN> 标签、穿搭校验等判据仍在
-`fxai-short-drama/references/06-生成与交付.md`「封面提示词规范」一节；
+`fxai-short-drama/load_drama_spec.py 06`「封面提示词规范」一节；
 本模块只按那套判据执行，不另立规矩。
 """
 
@@ -29,8 +29,10 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _SKILLS = os.path.dirname(os.path.dirname(_HERE))          # ~/.workbuddy/skills
 _GEN_SKILL = os.path.join(_SKILLS, "fxai-comfyui-image-gen")
 
-COVER_SIZE = (1080, 1920)      # 单版口径：只生最大竖版，其余尺寸本地裁切
+COVER_SIZE = (1080, 1920)      # 兼容旧调用的默认尺寸；新逻辑一律走 resolve_dual 按视频尺寸
 COVER_FRAMES = 10              # 铺片头帧数（按帧定义，不按秒）
+# 另一方向平台封面尺寸（横屏视频配竖版平台封、竖屏视频配横版平台封）；尺寸真源 fxai-poster/cover_sizes.json
+PLATFORM_COVER = {"landscape": (1080, 1920), "portrait": (1920, 1080)}
 
 
 # ------------------------------------------------------------------ 提示词
@@ -98,7 +100,7 @@ def _gen_cover(prompt, role, out_png, size=COVER_SIZE, tag="cover_ep"):
           (w, h, role or "空镜", (prompt or "")[:40]), flush=True)
     dst = image_gen.generate_image(prompt, role=role or "woman", width=w, height=h,
                                    tag=tag, save_dir=os.path.dirname(out_png),
-                                   timeout=600, allow_no_outfit=True)
+                                   timeout=600, allow_no_outfit=True, outfit_in_ref=True)
     if not (dst and os.path.isfile(dst)):
         raise RuntimeError("生图未产出文件")
     if os.path.abspath(dst) != os.path.abspath(out_png):
@@ -106,7 +108,99 @@ def _gen_cover(prompt, role, out_png, size=COVER_SIZE, tag="cover_ep"):
     return out_png
 
 
-# ------------------------------------------------------------------ 入口
+# ------------------------------------------------------------------ 双版（封面方向跟随视频画幅）
+
+def probe_video_size(video):
+    """复用 MV 口径探测视频真实宽高：优先 ffprobe，返回 (w, h)。无视频抛错。"""
+    poster = os.path.join(_SKILLS, "fxai-poster")
+    if poster not in sys.path:
+        sys.path.insert(0, poster)
+    import video_size as VS
+    (w, h), _src = VS.resolve(video=video)
+    return int(w), int(h)
+
+
+def _adopt_orientation(prompt, w, h):
+    """排版样式沿用项目自带提示词，只把画幅措辞按目标画幅适配（不换风格/文案/字体）。
+
+    只改两类词：'竖版海报/横版海报' 与 '画幅方向' 的构图落位说法；其余一字不动。
+    提示词里没有这些词就原样返回——不臆造、不改写项目自带文案。
+    """
+    if not prompt:
+        return prompt
+    landscape = w >= h
+    out = prompt
+    if landscape:
+        out = out.replace("竖版海报", "横版海报")
+        out = out.replace("画面下方三分之一是人物主体、画面上方三分之二留出深色的云海朦胧负空间用于压标题",
+                          "画面左侧是人物主体、画面右侧留出深色的云海朦胧负空间用于压标题")
+    else:
+        out = out.replace("横版海报", "竖版海报")
+    return out
+
+
+def resolve_dual(cover=None, ep_dir=None, auto=True, video=None, size=None, reuse=True):
+    """定出横竖两张封面（MV 口径），返回 dict：
+       {"video": 与视频同尺寸那张(铺片头用), "platform": 另一方向平台封, "video_size": (w,h), "platform_size": (w,h)}
+
+       video     : 母版/成片路径——横版封面尺寸 = 此视频真实宽高（ffprobe 探测）
+       size      : 可选显式 (w,h)，优先于探测（dry-run 无视频时用）
+       cover     : 显式指定的图，直接作为视频方向封面（另一方向仍按提示词出）
+       reuse     : 集目录已有对应尺寸封面就复用，不重跑 ComfyUI
+    """
+    ep_dir = os.path.abspath(ep_dir or os.getcwd())
+    if size:
+        w, h = int(size[0]), int(size[1])
+    elif video and os.path.isfile(video):
+        w, h = probe_video_size(video)
+    else:
+        raise RuntimeError("双版封面需给 video（探尺寸）或 size=(w,h)")
+
+    landscape = w >= h
+    pw, ph = PLATFORM_COVER["landscape" if landscape else "portrait"]
+    video_png = os.path.join(ep_dir, "封面_%dx%d.png" % (w, h))
+    platform_png = os.path.join(ep_dir, "封面_%dx%d.png" % (pw, ph))
+
+    # 显式封面：直接作为视频方向封面
+    if cover:
+        p = os.path.abspath(cover)
+        if not os.path.isfile(p):
+            raise RuntimeError("指定的封面图不存在：%s" % p)
+        video_png = p
+
+    meta = load_ep_cover_meta(ep_dir)
+    prompt, role = meta.get("prompt"), meta.get("role")
+    result = {"video": None, "platform": None, "video_size": (w, h),
+              "platform_size": (pw, ph)}
+
+    # 视频方向封面（铺片头）
+    if os.path.isfile(video_png):
+        if reuse:
+            print("[后期/封面] 复用视频方向封面：%s（%dx%d）" % (video_png, w, h), flush=True)
+        result["video"] = video_png
+    elif prompt and auto:
+        try:
+            result["video"] = _gen_cover(
+                _adopt_orientation(prompt, w, h), role, video_png, size=(w, h),
+                tag="cover_video_%dx%d" % (w, h))
+        except Exception as e:
+            print("[后期/封面] ⚠ 视频方向封面生图失败：%s" % e, flush=True)
+
+    # 另一方向平台封面（独立生图，不缩放凑数）
+    if os.path.isfile(platform_png):
+        if reuse:
+            print("[后期/封面] 复用平台封面：%s（%dx%d）" % (platform_png, pw, ph), flush=True)
+        result["platform"] = platform_png
+    elif prompt and auto:
+        try:
+            result["platform"] = _gen_cover(
+                _adopt_orientation(prompt, pw, ph), role, platform_png, size=(pw, ph),
+                tag="cover_platform_%dx%d" % (pw, ph))
+        except Exception as e:
+            print("[后期/封面] ⚠ 平台封面生图失败：%s" % e, flush=True)
+
+    return result
+
 
 def describe(cover=None, ep_dir=None, frames=COVER_FRAMES):
     """dry-run 用：只说清楚本次封面会从哪来，不读图、不生图、不碰 ComfyUI。"""

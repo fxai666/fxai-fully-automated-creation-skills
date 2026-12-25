@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""\nfxai-short-drama 短剧自动化管线（唯一真相源）\n\n把「一集短剧的分镜+对白」变成「批量生成的多镜头视频并合并成片」。\n视频工作流复用共享 fxai-workflow/shortdrama-minimax-filmdrama-api.json（Ref2VA 多参考 + For 循环批量 + 视频合并；与 fxai-mv-pipeline 同一套 fxai_ 占位符工作流，统一放在 skills/fxai-workflow/ 公共目录）。\n\n规则：\n- 不写死任何本机绝对路径（如 <某ComfyUI本机路径>、<某数据目录>）。机器相关路径放 config.local.json；不再自带 config.local.json。\n- 地址/模板只认全局配置 comfy_url，不读环境变量（临时换服务器走 comfy_client 的 url 参数）。\n\n节点配置：\n- 993 FxAiGeneratorController.结束索引 必须 = -1（生成全部分段；模板默认 0 会截断）\n- 1155 FxAiMiniMaxImageToVideoV2.音频模式：宠物/卡通项目用 '系统生成'（无引用音频）\n\n产物查询：fxai-toolkit 节点不写 /history，用 POST /fxai/tasks/result 按 prompt_id 查。\n\n生成速度（16G 显存）：\n- 单卡 RTX 5060 Ti（16G）≈ 1 秒视频 / 1 分钟生成。即总时长 N 秒 ≈ 预计 N 分钟。\n  见 estimate_minutes() 与 GEN_SPEED_NOTE。\n"""
+"""\nfxai-short-drama 短剧自动化管线（唯一真相源）\n\n把「一集短剧的分镜+对白」变成「批量生成的多镜头视频并合并成片」。\n视频工作流复用共享 fxai-workflow/shortdrama-minimax-filmdrama-api.json（Ref2VA 多参考 + For 循环批量 + 视频合并；与 fxai-singing-mv 同一套 fxai_ 占位符工作流，统一放在 skills/fxai-workflow/ 公共目录）。\n\n规则：\n- 不写死任何本机绝对路径（如 <某ComfyUI本机路径>、<某数据目录>）。机器相关路径放 config.local.json；不再自带 config.local.json。\n- 地址/模板只认全局配置 comfy_url，不读环境变量（临时换服务器走 comfy_client 的 url 参数）。\n\n节点配置：\n- 993 FxAiGeneratorController.结束索引 必须 = -1（生成全部分段；模板默认 0 会截断）\n- 1155 FxAiMiniMaxImageToVideoV2.音频模式：宠物/卡通项目用 '系统生成'（无引用音频）\n\n产物查询：fxai-toolkit 节点不写 /history，用 POST /fxai/tasks/result 按 prompt_id 查。\n\n生成速度（16G 显存）：\n- 单卡 RTX 5060 Ti（16G）≈ 1 秒视频 / 1 分钟生成。即总时长 N 秒 ≈ 预计 N 分钟。\n  见 estimate_minutes() 与 GEN_SPEED_NOTE。\n"""
 
-# >>> 交付码率统一出口（fxai-standard/references/12-交付视频编码规格.md）>>>
+# >>> 交付码率统一出口（fxai-standard/scripts/load_std_spec.py 12）>>>
 import os as _os
 import sys as _sys
 _VC_ROOT = _os.path.normpath(_os.path.join(
@@ -11,6 +11,12 @@ if _VC_ROOT not in _sys.path:
 import video_encode as _venc
 import relay_plan as _relay      # 场景续接自动判定（fxai-common）
 import rework as _rework         # 指定场景序号校验 / 三种跑法判定（fxai-common）
+
+# 单镜时长上下限真源在 scene_segment_design（独立门禁环节），此处只导入、不写死。
+_SD = _os.path.dirname(_os.path.abspath(__file__))
+if _SD not in _sys.path:
+    _sys.path.insert(0, _SD)
+import scene_segment_design as _seg
 import subtitle_style as _sub_style   # ASS 字号/样式唯一真相源（横屏按宽区间 32/36、竖屏按宽区间 32/40）
 # <<< 交付码率统一出口 <<<
 import json
@@ -30,6 +36,8 @@ import comfy_client as C
 
 # H3 六段式格式门禁（与 fxai-h3-video-prompt 共用，唯一事实源，见 h3_format_gate.py）
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fxai-h3-video-prompt"))
+# 禁字幕标准句唯一事实源在 h3_format_gate._SUB_CLAUSE，此处只引用、不另抄字面量
+from h3_format_gate import _SUB_CLAUSE as SUMMARY_NO_SUBTITLE_LINE
 
 SKILL_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -106,8 +114,8 @@ def episode_seconds(shots):
 
 # ------------------------- 段内多镜：碎镜合并硬门禁 -------------------------
 # 2026-12-01 用户定：相邻两镜合计 ≤10s，且同场景 → 必须合并成一个生成段、用段内切镜
-# （`[Shot 2] At MM:SS.mmm, the camera cuts to …`）完成，不许拆成两个 3s/4s 的碎镜。
-# 规则原文见 fxai-h3-video-prompt/references/03-对白镜头.md §5.7.1。
+# （`[Shot 2] At MM:SS.mmm, the camera cuts to …`）完成，整段连续切镜，拆成两个 3s/4s 的碎镜即拦。
+# 规则原文见 fxai-h3-video-prompt/load_h3_spec.py 03 §5.7.1。
 SEGMENT_MAX_SECONDS = 10           # H3 单段上限
 FRAGMENT_SECONDS = 4               # ≤4s 视为碎镜（单独成段一律算违规）
 
@@ -176,13 +184,13 @@ def audit_segment_merge(shots, max_seconds=SEGMENT_MAX_SECONDS, fragment=FRAGMEN
             continue          # 换场景，本来就该分两段
         bad.append(
             "第%d、%d镜同场景（%s）且合计 %ds ≤%ds——必须合并成一个生成段、段内切镜，"
-            "不许拆成两个 %ds/%ds 的碎镜（规则见 03-对白镜头.md §5.7.1）"
+            "整段连续切镜，拆成两个 %ds/%ds 的碎镜即拦（规则见 load_h3_spec.py 03 §5.7.1）"
             % (i + 1, i + 2, ka.split("/")[-1], da + db, max_seconds, da, db))
     return bad
 
 
 def check_segment_merge(shots, max_seconds=SEGMENT_MAX_SECONDS, fragment=FRAGMENT_SECONDS):
-    """audit_segment_merge 的抛错版：不通过直接 raise，不得提交渲染。"""
+    """audit_segment_merge 的抛错版：不通过直接 raise，校验通过才提交渲染。"""
     bad = audit_segment_merge(shots, max_seconds=max_seconds, fragment=fragment)
     if bad:
         raise ValueError(
@@ -248,12 +256,12 @@ def check_segment_files(save_dir, expected_count):
     """audit_segment_files 的抛错版：合并前调用，片段不连续直接 raise。"""
     bad = audit_segment_files(save_dir, expected_count)
     if bad:
-        raise ValueError("分镜片段连续性校验不通过（不得合并）：\n  - " + "\n  - ".join(bad))
+        raise ValueError("分镜片段连续性校验不通过（校验通过才合并）：\n  - " + "\n  - ".join(bad))
     return True
 
 
 def check_shot_numbering(shots):
-    """audit_shot_numbering 的抛错版：不通过直接 raise，不得提交渲染。"""
+    """audit_shot_numbering 的抛错版：不通过直接 raise，校验通过才提交渲染。"""
     bad = audit_shot_numbering(shots)
     if bad:
         raise ValueError(
@@ -275,7 +283,7 @@ def check_episode_duration(shots, min_seconds=MIN_EPISODE_SECONDS, max_seconds=M
         raise ValueError(
             "单集时长 %ds < 下限 %ds，禁用提交渲染（成片后才发现要重跑整集）"  # std:allow
             "：还差 %d 秒 —— 按台词需用秒数补 %d 镜（镜长随台词定，单镜头上限 10 秒）；"
-            "台词不得删减，时间轴按 speech_seconds() 逐句累加。" % (total, min_seconds, gap, need_more))
+            "台词原文保留，时间轴按 speech_seconds() 逐句累加。" % (total, min_seconds, gap, need_more))
     if max_seconds is not None and total > max_seconds:
         raise ValueError(
             "单集时长 %ds > 上限 %ds，禁用提交渲染"  # std:allow
@@ -284,9 +292,82 @@ def check_episode_duration(shots, min_seconds=MIN_EPISODE_SECONDS, max_seconds=M
     return total
 
 
+def model_actual_seconds(req_sec, engine=None):
+    """请求时长 → 所选视频模型**实际生成**时长（前期规划/上限校验用，唯一出口）。
+
+    规则（2026-12-22 用户定）：前期算镜头时长时，先按「对白秒+串行动作拍秒」算出请求时长
+    （并行镜只有对白秒），再按所选模型把它换算成实际生成时长——单镜上限必须用这个**实际值**卡，不能用请求值，
+    否则「请求 9.9s 看似 <10s、实际 H3 对齐后 10.13s 超 10s」这类漏检。
+
+    按 engine 判断，复用公共封装，不重写各模型的帧网格算法：
+    - MiniMax H3：复用 `fxai-audio-video.audio_video.h3_actual_seconds`（四舍五入就近选档 17k+5 @24fps，装不下台词窗时升一档）。
+    - 其它/未声明 engine：原样返回（不改其它产线行为）。
+
+    engine 从项目「全局配置快照.json」的 video_engine 读（需求阶段落盘，唯一真相源）。
+    """
+    try:
+        d = float(req_sec)
+    except (TypeError, ValueError):
+        return req_sec
+    eng = str(engine or "")
+    if not eng or "h3" not in eng.lower():
+        return d
+    av_root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fxai-audio-video")
+    if av_root not in sys.path:
+        sys.path.insert(0, av_root)
+    import audio_video as _av
+    return _av.h3_actual_seconds(d)
+
+
+def check_shot_durations(shots, min_seconds=None, max_seconds=None, engine=None):
+    """规划阶段校验每个分镜时长上下限，越界直接抛错——提交前与 check_episode_duration 一起跑。
+
+    min_seconds / max_seconds 默认取 scene_segment_design 的真源常量（3s / 10s），
+    传 None 关该项；返回通过的分镜数。下限所有分镜都不允许破，不留例外。
+
+    engine（可选）：传了则用「模型实际生成时长」（model_actual_seconds）卡上限，
+    而非请求时长——H3 的 17k+5 就近选档可能把请求 9.9s 定到 10.13s 超限。
+    不传则维持原行为（对其它产线零影响）。
+    """
+    lo = _seg.SHOT_MIN_SECONDS if min_seconds is None else min_seconds
+    hi = _seg.SHOT_MAX_SECONDS if max_seconds is None else max_seconds
+    bad = []
+    for i, s in enumerate(shots or []):
+        try:
+            d = float(s.get("duration"))
+        except (TypeError, ValueError):
+            bad.append("第%d镜 duration 缺失或非数值" % (i + 1))
+            continue
+        actual = model_actual_seconds(d, engine) if engine else d
+        if lo is not None and d < lo:
+            bad.append("第%d镜 %.1fs < 单镜下限 %ss" % (i + 1, d, lo))
+        if hi is not None and actual > hi:
+            if engine and abs(actual - d) > 1e-6:
+                bad.append("第%d镜 请求%.2fs 按%s实际对齐后 %.3fs > 单镜上限 %ss（须减动作拍）"
+                           % (i + 1, d, engine, actual, hi))
+            else:
+                bad.append("第%d镜 %.1fs > 单镜上限 %ss" % (i + 1, d, hi))
+    if bad:
+        raise ValueError("单镜时长越界（%s~%ss），禁用提交渲染：\n  - %s" % (
+            lo, hi, "\n  - ".join(bad)))
+    return len(shots or [])
+
+
 # ------------------------- 台词语速（排时间轴用）-------------------------
-SPEECH_CHARS_PER_SECOND = 3.7
+# 3.9 字/秒是默认标准语速（2026-12-23 用户定）；快说 / 慢说按该镜实际节奏
+# 在单镜 `rate`（或 `语速`）字段动态覆写，不改全局标准值；未声明一律用 3.9。
+SPEECH_CHARS_PER_SECOND = 3.9
 SPEECH_BREATH_SECONDS = 0.2        # 每两句之间的气口
+# 时长精算范式（2026-12-22 用户定，2026-12-23 补并行/串行口径）：
+#   action_timing="concurrent"（边说边做、动作为辅助）→ 时长 = 对白秒，不叠加动作拍；
+#   action_timing="sequential"（说完再做 / 做完再说，缺省兼容存量）→ 时长 = 对白秒 + 串行动作拍秒。
+# 动作拍按量级分四级；这是结构性分级（动作量级与时序），不是"遇到一个词加一个词"的黑名单。
+ACTION_BEAT_SECONDS = {
+    "micro": 0.8,      # 视线/侧头/喘气等微动作
+    "limb": 1.2,       # 单肢动作：按柄/握剑/蓄力/归鞘/拾剑
+    "whole": 1.8,      # 全身位移：蹬离/腾空/挥剑/劈剑/对冲/落地/后撤
+    "setpiece": 2.5,   # 大招与特效对撞：剑气对冲/命中爆点/冲击波
+}
 PUNCT_RE = re.compile(r"[\s，。！？、；：…—·\"'“”()（）,.!?;:]")
 
 # 时间轴行两种口径（切点制为准，旧区间制兼容读取）
@@ -302,6 +383,18 @@ def speech_seconds(text, rate=None):
     if rate <= 0:
         return 0.0
     return len(PUNCT_RE.sub("", text or "")) / rate
+
+
+def _shot_rate(shot, rate=None):
+    """单镜语速：镜级 rate / "语速" 动态覆写；未声明用全局标准 3.9 字/秒。"""
+    v = None
+    if isinstance(shot, dict):
+        v = shot.get("rate")
+        if v is None:
+            v = shot.get("语速")
+    if v is None:
+        v = rate
+    return SPEECH_CHARS_PER_SECOND if v is None else float(v)
 
 
 def fmt_at(seconds):
@@ -365,12 +458,12 @@ def audit_shot_speech(shots, rate=None, breath=None):
     时间轴按切点制读（`At 00:03.500, ……`）；老分镜的 `X.XX 秒到 Y.YY 秒，` 仍可读（终点自带）。
     返回问题条目列表，空列表 = 通过。
     """
-    rate = SPEECH_CHARS_PER_SECOND if rate is None else rate
     breath = SPEECH_BREATH_SECONDS if breath is None else breath
-    if rate <= 0:
-        return []
     bad = []
     for i, s in enumerate(shots, 1):
+        rate = _shot_rate(s, rate)
+        if rate <= 0:
+            continue
         try:
             dur = float(s.get("duration")) if s.get("duration") is not None else None
         except (TypeError, ValueError):
@@ -382,14 +475,19 @@ def audit_shot_speech(shots, rate=None, breath=None):
                 bad.append("镜%d 时间轴切点没有递增（%.2fs 之后又出现 %.2fs）：%s"
                            % (i, segs[k - 1][0], st, line[:34]))
             if dur is not None and st >= dur:
-                bad.append("镜%d 时间轴切点 %.2fs 超出本镜时长 %.2fs：%s" % (i, st, dur, line[:34]))
+                # 末事件切点恰好等于镜时长合法（演到片尾的动作/收束），中间切点必须 < dur。
+                is_last = (k == len(segs) - 1)
+                if not (is_last and abs(st - dur) < 0.011):
+                    bad.append("镜%d 时间轴切点 %.2fs 超出本镜时长 %.2fs：%s" % (i, st, dur, line[:34]))
         for k, (st, en, line) in enumerate(segs):
             txt = re.search(r"<d>\s*\[Chinese\]\s*(.*?)\s*</d>", line)
             if txt:
                 if en is None:
                     continue          # 末条缺镜时长，无法判，不误拦
                 need = speech_seconds(txt.group(1), rate) + breath
-                if need > en - st:
+                # H3 按 17k+5 帧网格四舍五入就近对齐，可能比请求秒短不到半帧（≈0.021s），
+                # 属于帧网格量化误差，不按「装不下」误拦。
+                if need > en - st + 0.5 / 24.0 + 1e-6:
                     bad.append("镜%d [%.2f-%.2f]s 给了 %.1fs 只装得下 %.1fs（%d 字 ÷ %.1f 字每秒 + 气口 %.1fs）：%s"
                                % (i, st, en, en - st, need,
                                   len(PUNCT_RE.sub("", txt.group(1))), rate, breath, txt.group(1)[:24]))
@@ -397,23 +495,96 @@ def audit_shot_speech(shots, rate=None, breath=None):
     return bad
 
 
+def shot_formula_duration(shot, rate=None, breath=None):
+    """按精算范式算本镜时长——逐句对白秒 + 串行动作拍秒，不取整。
+
+    判据（2026-12-22 用户定；2026-12-23 补并行/串行口径）：
+    - `action_timing="concurrent"`（边说边做 / 动作为辅助，解说口播讲解类）：
+      时长 = Σ对白秒；与说话同时发生的动作拍**不额外计入**，否则台词说完后模型会自己
+      补话。说话窗内的动作由文本时间轴同步演示，动作拍仍照常写进提示词。
+    - `action_timing="sequential"`（说完再做 / 做完再说，缺省兼容存量）：
+      时长 = Σ对白秒 + Σ串行动作拍秒（查 ACTION_BEAT_SECONDS，四级结构化量级，非文本词表）。
+    - 逐拍混排：`beats` 项可为 `{"level": "micro|limb|whole|setpiece",
+      "timing": "concurrent|sequential"}`；拍级 timing 覆盖镜级 action_timing。
+    - 无 `beats` 的存量镜：回退旧口径（末事件切点 + 末句台词秒），不影响其他产线。
+    - 返回 None 表示本镜无对白无动作拍可算，保持作者编排。
+    """
+    import math
+    rate = _shot_rate(shot, rate)
+    breath = SPEECH_BREATH_SECONDS if breath is None else breath
+    beats = shot.get("beats")
+    if beats:
+        timing = str(shot.get("action_timing") or "sequential").strip().lower()
+        if timing not in ("concurrent", "sequential"):
+            raise ValueError("action_timing 只能是 concurrent / sequential，收到 %r" % timing)
+        total = 0.0
+        # 对白：正文里所有 <d> 台词逐句累加（字数/语速 + 气口）
+        for m in re.finditer(r"<d>\s*\[Chinese\]\s*(.*?)\s*</d>", shot.get("prompt", ""), re.S):
+            total += speech_seconds(m.group(1), rate) + breath
+        # 过程叙事：只累加与说话串行的动作拍（结构化分级，非文本猜词）
+        for b in beats:
+            if isinstance(b, dict):
+                bt = str(b.get("timing") or timing).strip().lower()
+                if bt not in ("concurrent", "sequential"):
+                    raise ValueError("动作拍 timing 只能是 concurrent / sequential，收到 %r" % bt)
+                if bt == "sequential":
+                    total += ACTION_BEAT_SECONDS.get(b.get("level") or b.get("kind"), 0.0)
+            elif timing == "sequential":
+                total += ACTION_BEAT_SECONDS.get(b, 0.0)
+        return math.ceil(total * 100) / 100.0
+    # ---- 无 beats：旧口径兼容，不影响未声明的其他产线 ----
+    dur = float(shot.get("duration") or 0)
+    segs = timeline_marks(shot.get("prompt", ""), dur)
+    if not segs:
+        return None
+    st, _en, line = segs[-1]
+    m = re.search(r"<d>\s*\[Chinese\]\s*(.*?)\s*</d>", line)
+    need = speech_seconds(m.group(1), rate) + breath if m else 0.0
+    return math.ceil((st + need) * 100) / 100.0
+
+
+def audit_shot_duration_precision(shots, rate=None, breath=None, engine=None):
+    """时长精度门禁：每镜 duration 须等于「台词+动作公式值经所选模型对齐后的值」。
+
+    规则（2026-12-22 用户定，2026-12-23 补并行/串行）：对白秒+串行动作拍秒算出请求时长（内部推导），真值源 duration
+    写的是**按模型对齐后的最终值**——H3 复用 model_actual_seconds（17k+5 就近选档，装不下台词窗时升一档）。
+    传 engine 时核对对齐值；不传则核对裸公式值（其它产线/老项目零影响）。
+    差超过 0.01s 即拦——堵「照搬剧本整数时码、不按台词公式算时长」的粗放写法。
+    无时间轴可算的镜（静场）跳过，不误伤。
+    """
+    bad = []
+    for i, s in enumerate(shots, 1):
+        f = shot_formula_duration(s, _shot_rate(s, rate), breath)
+        if f is None:
+            continue
+        try:
+            d = float(s.get("duration"))
+        except (TypeError, ValueError):
+            continue
+        target = model_actual_seconds(f, engine) if engine else f
+        if abs(d - target) > 0.01:
+            if engine and abs(target - f) > 1e-6:
+                bad.append("镜%d 时长 %.2fs 不对：对白+动作公式值 %.2fs 按%s对齐后应为 %.2fs"
+                           "（以模型最终对齐值为准）" % (i, d, f, engine, target))
+            else:
+                bad.append("镜%d 时长 %.2fs 不是按台词+动作公式算出的 %.2fs——"
+                           "实际算出来是多少就是多少，禁止向上取整或照搬剧本整数时码"
+                           % (i, d, f))
+    return bad
+
+
 # ------------------------- 字幕策略 -------------------------
 # 所有负向内容（禁字幕 / 乱码字 / 宠物版禁人类）一律并进摘要末句（指令区）。
 
 # ---------- 摘要段末尾禁字幕句（唯一抑制点，含对白字幕 + 乱码字） ----------
-# 🔴 2026-12-10 用户定（三次收敛定稿）：句子改成「叠加和生成字幕、字幕条」——
-#   「字幕」是上位词、本就覆盖对白字幕，对象列这两个就够，禁用「对白字幕」
-#   那种窄口径；「和」只连接两个动作，不在对象列表里多占一个词。
-#   历史：2026-12-04 去掉前后两处「字幕条」重复；2026-12-06「与」→「和」口语化；
-#   2026-12-10 动作顺序改「叠加和生成」、对象收敛为「字幕、字幕条」。
-#   一句话两件事：字幕类（生成 / 叠加两条路径同禁）、乱码字形同禁。
+# SUMMARY_NO_SUBTITLE_LINE 从 h3_format_gate._SUB_CLAUSE 导入（见文件顶部），此处不再定义。
 # 范围严格止于「字幕 + 乱码字形」，不扩写成「任何文字」——招牌/店招/纸张文字是剧情道具。
-SUMMARY_NO_SUBTITLE_LINE = (
-    "此场景不需要叠加和生成字幕、字幕条，"
-    "不要出现乱码文字或扭曲不清的字形。"  # std:allow
-)  # std:allow
 # 旧版句子（遇到就地升级，老提示词/老导出件也能补全）：按长度先长后短替换。
 _OLD_SUBTITLE_SENTS = (
+    "此场景不要生成字幕和字幕条，"
+    "不要生成乱码文字和扭曲不清的字形。",  # std:allow
+    "此场景不需要叠加和生成字幕、字幕条，"
+    "不要出现乱码文字或扭曲不清的字形。",  # std:allow
     # 2026-12-06 前：三个对象全列 + 「生成和叠加」
     "此场景不需要生成和叠加字幕、字幕条和对白字幕，"
     "不要出现乱码文字或扭曲不清的字形。",  # std:allow
@@ -427,7 +598,7 @@ _OLD_SUBTITLE_SENTS = (
     "此场景不需要生成字幕和字幕条。",
 )
 _SUMMARY_NO_SUBTITLE_RE = re.compile(
-    "此场景不需要生成|此场景不需要叠加|此画面不需要生成|不要生成字幕|不要出现字幕|不要添加字幕|不生成字幕")  # std:allow
+    "此场景禁止叠加|此场景不需要生成|此场景不需要叠加|此画面不需要生成|不要生成字幕|不要出现字幕|不要添加字幕|不生成字幕")  # std:allow
 _SUMMARY_HEAD_RE = re.compile(r"^[ \t]*(?:摘要|summary)[ \t]*[:：]?[ \t]*$", re.M)
 
 # ---------- 全动物阵容（宠物/卡通版）：同样并进摘要末句 ----------
@@ -600,16 +771,17 @@ def sync_project_to_comfyui(project_root, rels, subdir=None):
     返回 missing 列表（rel 字符串）。
     """
     missing = []
-    # 用 project_def 建立 server_index -> 本地资产路径 反查表（本地真值可能在 assets/角色四视图/<名>.png）
+    # 用统一资产清单建立 server_index -> 本地资产路径 反查表
     _sr, _pd = load_project_def(project_root)
+    _sr = _sr or os.path.abspath(project_root)
     idx_to_local = {}
-    if _pd:
-        for grp in ("characters", "scenes"):
-            for _k, _info in _pd.get(grp, {}).items():
-                try:
-                    idx_to_local[int(_info.get("server_index", -1))] = (_sr, _info.get("local", ""))
-                except Exception:
-                    pass
+    _groups = load_asset_groups(project_root)
+    for _grp in ("characters", "scenes", "props"):
+        for _k, _info in (_groups.get(_grp) or {}).items():
+            try:
+                idx_to_local[int(_info.get("server_index", -1))] = (_sr, _info.get("local", ""))
+            except Exception:
+                pass
     for rel in rels:
         rel = (rel or "").replace("\\", "/").strip("/")
         if not rel:
@@ -668,6 +840,58 @@ def load_project_def(project_root):
     return None, None
 
 
+def _common_asset_registry(project_root):
+    """返回公共资产清单模块与其项目根（独立清单文件所在目录）；不可用返回 (None, None)。"""
+    try:
+        _std = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            "fxai-standard", "scripts")
+        if _std not in sys.path:
+            sys.path.insert(0, _std)
+        import asset_registry as AR
+        cur = os.path.abspath(project_root)
+        found = None
+        for _ in range(6):
+            if any(os.path.isfile(os.path.join(cur, rel)) for rel in AR.FILE_OF.values()):
+                found = cur
+                break
+            parent = os.path.dirname(cur)
+            if parent == cur:
+                break
+            cur = parent
+        return AR, (found or os.path.abspath(project_root))
+    except Exception:
+        return None, None
+
+
+def load_asset_groups(project_root):
+    """读统一资产清单（人物/场景/道具），返回 {characters|scenes|props: {key: info}}。
+
+    资产登记归公共能力 asset_registry，每类资产各有独立清单文件；project_def.json
+    只留项目元数据。独立清单缺失时回退老 project_def 区块，兼容存量项目。
+    """
+    AR, base = _common_asset_registry(project_root)
+    if AR:
+        return {grp: AR.load(base, kind) for kind, grp in
+                (("character", "characters"), ("scene", "scenes"), ("prop", "props"))}
+    _, pd = load_project_def(project_root)
+    pd = pd or {}
+    return {grp: dict(pd.get(grp) or {}) for grp in ("characters", "scenes", "props")}
+
+
+def save_asset_records(project_root, records):
+    """把改动写回统一资产清单（每类独立文件）。records: [(kind, key, rec), ...]"""
+    if not records:
+        return
+    AR, base = _common_asset_registry(project_root)
+    if not AR:
+        return
+    for kind, key, rec in records:
+        if AR.get(base, key):
+            AR.update(base, key, rec)
+        else:
+            AR.add(base, kind, rec)
+
+
 def init_project(series_root, title, slug, total_episodes=None, overwrite=False):
     """【建项目入口】生成 project_def.json 骨架，把本项目独立素材目录写死进去。
 
@@ -680,7 +904,7 @@ def init_project(series_root, title, slug, total_episodes=None, overwrite=False)
     """
     if not slug or not re.fullmatch(r"[A-Za-z0-9_]+", str(slug)):
         raise ValueError(
-            "slug 必填，且只能含字母/数字/下划线（用于派生服务端素材目录名 shortdrama_<slug>，不得有斜杠）")
+            "slug 必填，且只能含字母/数字/下划线（用于派生服务端素材目录名 shortdrama_<slug>，只收字母数字下划线）")
     sd = "shortdrama_%s" % slug
     root = os.path.abspath(series_root)
     os.makedirs(root, exist_ok=True)
@@ -695,7 +919,7 @@ def init_project(series_root, title, slug, total_episodes=None, overwrite=False)
         "type": "short_drama_series",
         "server_subdir": sd,
         "note": "本系列所有角色/场景资源统一存于 ComfyUI 服务端 fxai/image/%s/（单层目录，接口会剥离斜杠）。"
-                "生成素材时 subdir 传该目录名，落 <server_subdir>/<server_index>.png；不得落公用目录（会被别的项目覆盖）。"
+                "生成素材时 subdir 传该目录名，落 <server_subdir>/<server_index>.png；本项目的图只写本项目目录。"
                 % sd,
         "total_episodes": int(total_episodes or 0),
         "characters": {},
@@ -713,7 +937,7 @@ def shared_rel_of(info, sd=None):
     规则（2026-11-23 用户定稿，**默认就是引用**）：
       - **凡是全局共享的素材资源**（全局 role_pairs 的现成四视图、公用目录 views/ avatar/
         mv_scene/ 等已在别的链路做好的图），**一律直接引用原路径，不拷进项目目录、不上传、
-        不登记指纹、不重画**。勿拷来拷去浪费磁盘和同步时间。
+        不登记指纹、不重画**，渲染时直接读原路径，省去同步与重复占用。
       - 判据按顺序：
         ① 显式 `shared: true` + 给了 `ref` → 共享（老写法仍兼容，且不受 sd 影响）；
         ② **默认判据**：`ref` 带目录前缀、前缀 ≠ 本项目 `server_subdir`，且本项目**没有它的副本**
@@ -757,8 +981,9 @@ def upload_project_assets(project_root, overwrite=True, subdir=None):
         raise RuntimeError("未找到 project_def.json（向上查找失败）。请先在本系列根建 project_def.json。")
     sd = subdir or pd.get("server_subdir") or "shortdrama"
     done = []
-    for grp in ("characters", "scenes"):
-        for key, info in pd.get(grp, {}).items():
+    groups = load_asset_groups(project_root)
+    for grp in ("characters", "scenes", "props"):
+        for key, info in (groups.get(grp) or {}).items():
             _sr = shared_rel_of(info, sd)
             if _sr:
                 print(f"跳过共享资产 {key}：直接引用 {_sr}（不拷进项目目录、不上传）")
@@ -808,12 +1033,15 @@ def register_assets(project_root, only=None, check_server=False, quiet=False):
     import tempfile
     tmpdir = tempfile.gettempdir()
 
-    for grp in ("characters", "scenes"):
-        for key, info in (pd.get(grp) or {}).items():
+    groups = load_asset_groups(project_root)
+    changed = []
+    for grp, kind in (("characters", "character"), ("scenes", "scene"), ("props", "prop")):
+        for key, info in (groups.get(grp) or {}).items():
             if _only and key not in _only:
                 continue
             if not isinstance(info, dict):
                 continue
+            changed.append((kind, key, info))
             # 共享资产：真值在公用目录里，本项目只留引用，不登记指纹、不回读比对
             _sr = shared_rel_of(info, sd)
             if _sr:
@@ -865,10 +1093,9 @@ def register_assets(project_root, only=None, check_server=False, quiet=False):
                 info.pop("stale", None)
                 res["ok"].append(key)
 
-    path = os.path.join(series_root, "project_def.json")
-    json.dump(pd, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    save_asset_records(project_root, changed)
     if not quiet:
-        print("[登记] 已写入 project_def.json：%d 条（自有 %d / 共享直引 %d｜缺本地 %d，服务端不一致 %d）"
+        print("[登记] 已写入统一资产清单：%d 条（自有 %d / 共享直引 %d｜缺本地 %d，服务端不一致 %d）"
               % (len(res["ok"]) + len(res["stale"]) + len(res["missing"]) + len(res["shared"]),
                  len(res["ok"]) + len(res["stale"]) + len(res["missing"]),
                  len(res["shared"]), len(res["missing"]), len(res["stale"])))
@@ -888,9 +1115,11 @@ def asset_registry(project_root):
     keep = ("name", "server_index", "server_file", "server_path", "local", "md5", "bytes", "synced_at",
             "shared", "ref", "source")
     out = {"series": pd.get("title"), "server_subdir": pd.get("server_subdir"),
-           "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"), "characters": {}, "scenes": {}}
-    for grp in ("characters", "scenes"):
-        for key, info in (pd.get(grp) or {}).items():
+           "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+           "characters": {}, "scenes": {}, "props": {}}
+    groups = load_asset_groups(project_root)
+    for grp in ("characters", "scenes", "props"):
+        for key, info in (groups.get(grp) or {}).items():
             if isinstance(info, dict):
                 out[grp][key] = {k: info.get(k) for k in keep}
     return out
@@ -928,7 +1157,7 @@ def verify_project_assets(project_root, rels, check_content=True, quiet=False):
          共享资产：只验服务端取得到（本地无副本，不做内容比对）；
       ④ 本地没有可对照底图时跳过内容比对，只做 ①②（并在日志里点名）。
 
-    返回 bad 列表；空列表 = 通过。非空必须停，不许带着错参考图提交渲染。
+    返回 bad 列表；空列表 = 通过。非空即停，逐条修好参考图后提交渲染。
     """
     sd = server_subdir_of(project_root)
     bad = []
@@ -938,27 +1167,35 @@ def verify_project_assets(project_root, rels, check_content=True, quiet=False):
         server = set()
         bad.append("列不出服务端目录 %s：%s" % (sd, str(e)[:80]))
     series_root, pd = load_project_def(project_root)
+    series_root = series_root or os.path.abspath(project_root)
     idx2local = {}
     path2info = {}
     shared_rels = set()
-    if pd:
-        for grp in ("characters", "scenes"):
-            for _k, info in (pd.get(grp) or {}).items():
-                if not isinstance(info, dict):
-                    continue
-                _sr = shared_rel_of(info, sd)
-                if _sr:
-                    shared_rels.add(_sr)
-                    path2info[_sr] = info
-                    continue
-                if info.get("local"):
-                    try:
-                        idx2local[int(info.get("server_index", -1))] = os.path.join(series_root, info["local"])
-                    except Exception:
-                        pass
-                # 优先按配置里登记的 server_path 精确认领（不靠编号猜）
-                if info.get("server_path"):
-                    path2info[info["server_path"].replace("\\", "/")] = info
+    groups = load_asset_groups(project_root)
+    # 人物 / 场景 / 道具一律从统一资产清单读取（每类独立文件），不耦合 project_def
+    for grp in ("characters", "scenes", "props"):
+        for _k, info in (groups.get(grp) or {}).items():
+            if not isinstance(info, dict):
+                continue
+            # 固定用途目录（song_ref_scene / song_ref_prop 等）在 comfy_client 服务端白名单内，
+            # 且已由统一资产清单 asset_registry 登记 → 视为合法直引，不要求塞进 project_def。
+            _srel = str(info.get("server_path") or info.get("server_rel") or info.get("ref") or "").replace("\\", "/")
+            if _srel and _srel.split("/")[0] in C.SERVER_SUBDIR_WHITELIST:
+                shared_rels.add(_srel)
+            _sr = shared_rel_of(info, sd)
+            if _sr:
+                shared_rels.add(_sr)
+                path2info[_sr] = info
+                continue
+            if info.get("local"):
+                try:
+                    idx2local[int(info.get("server_index", -1))] = os.path.join(series_root, info["local"])
+                except Exception:
+                    pass
+            # 优先按登记的服务端相对路径精确认领（不靠编号猜）
+            _srel = info.get("server_path") or info.get("server_rel")
+            if _srel:
+                path2info[_srel.replace("\\", "/")] = info
     import tempfile
     seen, checked = set(), 0
     n_shared = 0
@@ -984,6 +1221,20 @@ def verify_project_assets(project_root, rels, check_content=True, quiet=False):
                 C._download("image/" + r.replace("/", "|", 1), tmp)
             except Exception as e:
                 bad.append("%s 是共享资产但在服务端取不到：%s" % (rel, str(e)[:60]))
+            # 统一资产清单里带 local + md5 的条目，仍要比本地指纹，防止登记与成图脱节
+            _info = path2info.get(r) or {}
+            if _info.get("local") and _info.get("md5"):
+                _lp = os.path.join(series_root, _info["local"])
+                if not os.path.isfile(_lp):
+                    bad.append("%s 登记本地 %s 不存在" % (r, _info["local"]))
+                else:
+                    import hashlib as _hl
+                    _h = _hl.md5()
+                    with open(_lp, "rb") as _f:
+                        for _b in iter(lambda: _f.read(1 << 20), b""):
+                            _h.update(_b)
+                    if _h.hexdigest() != _info["md5"]:
+                        bad.append("%s 本地 %s 与登记 md5 不一致——须重核资产" % (r, _info["local"]))
             continue
         if server and r not in server:
             bad.append("%s 服务端不存在" % rel)
@@ -1071,8 +1322,9 @@ def gen_project_assets(project_root, force=False, prompts=None, timeout=600, onl
         shutil.copyfile(src, local)
         return True
 
-    # 角色四视图（一律四视图；自有角色靠 project_def 里的 ref 指到我们自己的参考图）
-    for key, info in pd.get("characters", {}).items():
+    groups = load_asset_groups(project_root)
+    # 角色四视图（一律四视图；自有角色靠统一资产清单里的 ref 指到我们自己的参考图）
+    for key, info in (groups.get("characters") or {}).items():
         if not _want(key):
             continue
         _sr = shared_rel_of(info, sd)
@@ -1084,7 +1336,7 @@ def gen_project_assets(project_root, force=False, prompts=None, timeout=600, onl
             continue
         prompt = (prompts.get("characters", {}) or {}).get(key) or info.get("prompt")
         if not prompt:
-            print(f"⚠️ 角色 {key} 无 prompt，跳过（请在 project_def 或 prompts 提供）")
+            print(f"⚠️ 角色 {key} 无 prompt，跳过（请在资产清单或 prompts 提供）")
             continue
         sidx = int(info.get("server_index", 0))
         fourview_gen.gen_char_view(prompt, ref=info.get("ref", ""), views=info.get("views", 4),
@@ -1093,7 +1345,7 @@ def gen_project_assets(project_root, force=False, prompts=None, timeout=600, onl
             done.append((key, f"{sd}/{sidx:03d}.png"))
             print(f"已生成角色 {key} -> 服务端 {sd}/{sidx:03d}.png（本地备份 {local}）")
     # 场景图
-    for key, info in pd.get("scenes", {}).items():
+    for key, info in (groups.get("scenes") or {}).items():
         if not _want(key):
             continue
         _sr = shared_rel_of(info, sd)
@@ -1105,7 +1357,7 @@ def gen_project_assets(project_root, force=False, prompts=None, timeout=600, onl
             continue
         prompt = (prompts.get("scenes", {}) or {}).get(key) or info.get("prompt")
         if not prompt:
-            print(f"⚠️ 场景 {key} 无 prompt，跳过（请在 project_def 或 prompts 提供）")
+            print(f"⚠️ 场景 {key} 无 prompt，跳过（请在资产清单或 prompts 提供）")
             continue
         sidx = int(info.get("server_index", 0))
         scene_gen.gen_scene_image(prompt, role=info.get("role", None), subdir=sd, num=sidx,
@@ -1113,7 +1365,7 @@ def gen_project_assets(project_root, force=False, prompts=None, timeout=600, onl
         if _backup(scene_gen, key, local):
             done.append((key, f"{sd}/{sidx:03d}.png"))
             print(f"已生成场景 {key} -> 服务端 {sd}/{sidx:03d}.png（本地备份 {local}）")
-    # 生成即登记：服务端文件名/路径/本地指纹一次性固定进 project_def
+    # 生成即登记：服务端文件名/路径/本地指纹一次性固定进统一资产清单
     if done:
         register_assets(project_root, only=[k for k, _ in done], check_server=False)
     return done
@@ -1121,7 +1373,7 @@ def gen_project_assets(project_root, force=False, prompts=None, timeout=600, onl
 
 # ------------------------- lines_data 组装 -------------------------
 # ------------------------- 触发词自动挂载（Combat V2 + Camera Motion）-------------------------
-# 规则唯一权威来源：fxai-h3-video-prompt/references/07-触发词挂载规范.md
+# 规则唯一权威来源：fxai-h3-video-prompt/load_h3_spec.py 07
 #   camera motion  运镜 LoRA 总开关（永远排最前）
 # Combat Base V2/V3 触发词：
 #   prfight2       打斗镜基础词（有交手就挂）
@@ -1148,7 +1400,9 @@ _FIGHT_RE = re.compile(
     r"兵刃|兵器|剑锋|剑尖|刀锋|刀光|剑光|枪尖|棍梢|长枪|朴刀|长剑|短刀|"
     r"锤|巨斧|战斧|长戟|铁鞭|钢鞭|铁锏|盾牌|盾|匕首|飞钩|铁叉|"
     r"拳风|掌风|重拳|飞踢|侧踢|回旋踢|肘击|膝撞|近身缠斗|缠斗|肉搏|厮打|"
-    r"围攻|合围|包抄|围拢|群起|群殴|抢中线|"
+    # 「围拢」只表示围过来聚在一起，全家福/宠物围拢这类日常群像极常见，不是打斗信号；
+    # 真围攻仍由「围攻/合围/包抄/群起/群殴」命中，剧情 MV 的战争/武侠题材照常挂触发词。
+    r"围攻|合围|包抄|群起|群殴|抢中线|"
     r"杀招|绝招|必杀|终结一击|致命一击|最后一击")
 _FINISH_RE = re.compile(r"终结|绝招|杀招|必杀|致命一击|最后一击|一击定胜负|一击制敌|收招")
 _SLOW_RE = re.compile(r"慢镜|慢动作|升格|高速摄影|时间放慢|缓缓放大|极慢|慢速")
@@ -1277,7 +1531,7 @@ def build_lines_data(shots, suppress_subtitles=True, no_humans=False, dynamic_ac
         # auto_triggers: 默认 True。自动给打斗镜挂触发词（Combat V2 + Camera Motion），
         # 落在「详细描述 / detailed_description」第一行；纯文戏镜整行不写。判定优先级：
         # shot["trigger_words"]（显式，"" / [] = 明确不挂） > shot["is_fight"]/["finisher"]/["slow"]
-        # （显式布尔） > 关键词启发式。规则见 fxai-h3-video-prompt/references/07-触发词挂载规范.md。
+        # （显式布尔） > 关键词启发式。规则见 fxai-h3-video-prompt/load_h3_spec.py 07。
 
     rows = []
     _keys = []          # 每镜的场景标识（判「同场景」用）
@@ -1287,9 +1541,9 @@ def build_lines_data(shots, suppress_subtitles=True, no_humans=False, dynamic_ac
         dur = float(s["duration"])
         prompt = s["prompt"]
         imgs = s["images"]
-        # 无引用模式硬性校验：不应出现 <Audio（音色参考/原音频模式下允许，allow_audio=True）
+        # 无引用模式硬性校验：<Audio> 只属音色参考/原音频模式（allow_audio=True）
         if "<Audio" in prompt and not allow_audio:
-            raise ValueError("无引用音频模式下提示词不得包含 <Audio>；请改用 audio_mode='音色参考' 并在提示词写 Audio 段")
+            raise ValueError("无引用音频模式下提示词只写画面与动作，音频段留给音色参考模式；请改用 audio_mode='音色参考' 并在提示词写 Audio 段")
         # 轻量校验：内心独白/OS 包进 <d> 会被 TTS 念出来，提醒改掉（不阻断）
         import re as _re
         if _re.search(r"(内心|独白|\bOS\b)", prompt) and "<d>" in prompt:
@@ -1310,15 +1564,7 @@ def build_lines_data(shots, suppress_subtitles=True, no_humans=False, dynamic_ac
         if dynamic_action_check:
             _dyn_verbs = ("走|跑|动|敲|端|搭|烤|追|扔|拍|蹦|跳|晒|野|散|收|游|玩|聊|笑|闹|"
                           "挪|转|挥|举|坐|趴|扑|窜|聚|围|忙|喝|吃|睡|望|指|摆|晃|爬|"
-                          "交头接耳|追逐|打闹|加油|欢呼|打盹|溜达|闲逛|嬉戏|"
-                          # 英文提示词分支（见 fxai-h3-video-prompt/references/03-对白镜头.md 5.9）
-                          r"\b(walk|walks|walking|run|runs|running|step|steps|stepping|move|moves|moving|"
-                          r"turn|turns|turning|raise|raises|raising|lift|lifts|lifting|swing|swings|"
-                          r"reach|reaches|reaching|point|points|pointing|lean|leans|leaning|"
-                          r"push|pushes|pushing|pull|pulls|pulling|strike|strikes|kick|kicks|"
-                          r"punch|punches|jump|jumps|jumping|sweep|sweeps|drive|drives|"
-                          r"draw|draws|drawing|cross|crosses|wave|waves|tap|taps|tapping|"
-                          r"gather|gathers|drift|drifts|drifting|flow|flows|blow|blows)\b")
+                          "交头接耳|追逐|打闹|加油|欢呼|打盹|溜达|闲逛|嬉戏")
             _sum = _re.search(r"摘要\s*([\s\S]*?)(?=延续分析|详细描述)", prompt)
             _desc = _re.search(r"详细描述\s*([\s\S]*?)(?=整体音效|非叙事音乐)", prompt)
             _scene = "".join([(_sum.group(1) if _sum else ""), (_desc.group(1) if _desc else "")])
@@ -1327,7 +1573,7 @@ def build_lines_data(shots, suppress_subtitles=True, no_humans=False, dynamic_ac
                       "（走/跑/敲/搭/烤/追/扔/拍手/蹦跳…），背景动物可能静止不动。"
                       "请在场景描述里加上「场景中的动物在做什么」（见 SKILL.md 三之二）。")
         # 触发词自动挂载：打斗镜 / 显式指定才挂；纯文戏镜整行不写。
-        # 规则见 fxai-h3-video-prompt/references/07-触发词挂载规范.md
+        # 规则见 fxai-h3-video-prompt/load_h3_spec.py 07
         if auto_triggers:
             _tw = resolve_trigger_words(s)
             if _tw:
@@ -1397,16 +1643,23 @@ def build_lines_data(shots, suppress_subtitles=True, no_humans=False, dynamic_ac
 
 
 def _assert_scene_wiring(wf):
-    """把「实际场景索引必须回灌保存与续接段序号」做成提交前硬门。
+    """把「index 直传真实索引 → 实际场景索引回灌保存与续接」做成提交前硬门。
 
+    2026-12-21 口径（与界面一致）：循环开始 743 的 index 已输出真实场景索引，
+    数据解析 1126 的「行索引」直接接 743.index，不再走「生成控制器算索引列表
+    → 数据解析查表」老链路。返修填值落到 743.指定序号。
     只写文档挡不住连错线：这里对 API 模板逐键检查，缺一条就拒绝提交。
     """
     checks = (
-        ("1126.指定场景索引列表", wf.get("1126", {}).get("inputs", {}).get("指定场景索引列表"), ["993", 11]),
+        ("743.指定序号", wf.get("743", {}).get("inputs", {}).get("指定序号"), "-1"),
+        ("1126.行索引", wf.get("1126", {}).get("inputs", {}).get("行索引"), ["743", 1]),
         ("1160.视频序号", wf.get("1160", {}).get("inputs", {}).get("视频序号"), ["1126", 6]),
         ("1155.续接段序号", wf.get("1155", {}).get("inputs", {}).get("续接段序号"), ["1126", 6]),
     )
     bad = [name for name, got, want in checks if got != want]
+    # 老查表线必须断开：1126 还在接「指定场景索引列表」就说明模板没同步到新模式
+    if "指定场景索引列表" in wf.get("1126", {}).get("inputs", {}):
+        bad.append("1126.指定场景索引列表(应断开)")
     if bad:
         raise RuntimeError("指定场景映射链路不完整：%s。请先在根目录工作流接好再提交。" % "、".join(bad))
 
@@ -1492,7 +1745,7 @@ def build_workflow(shots,
             if _bad_rel:
                 raise ValueError(
                     "参考图门禁未通过，拒绝提交渲染（问题 %d 项）：\n  %s\n"
-                    "逐条修好后重跑；勿带着错参考图出片。"
+                    "逐条修好后重跑，参考图校验通过才出片。"
                     % (len(_bad_rel), "\n  ".join(_bad_rel)))
             print("[门禁] ✅ 参考图 %d 张：全部在本项目目录内，服务端内容与本地底图一致"
                   % len(set(_rels)))
@@ -1518,7 +1771,7 @@ def build_workflow(shots,
     # 🔴 碎镜合并硬门禁（2026-12-01 用户定，不可绕过）：
     #   单镜 ≤4s 算碎镜；相邻两镜同场景且合计 ≤10s 也必须合并。
     #   合并方式不是「把两句台词塞进一个 [Shot 1]」，而是段内切镜：
-    #   `[Shot 2] At MM:SS.mmm, the camera cuts to …`（03-对白镜头.md §5.7.1）。
+    #   `[Shot 2] At MM:SS.mmm, the camera cuts to …`（load_h3_spec.py 03 §5.7.1）。
     if segment_merge_gate:
         check_segment_merge(shots)
         print("[碎镜门禁] ✅ 无 3-4s 碎镜、无「同场景合计 ≤10s」的未合并相邻镜")
@@ -1529,7 +1782,7 @@ def build_workflow(shots,
         print("[镜号门禁] ✅ no 从 1 起连续到 %d，无重复无缺号" % len(shots))
 
     # H3 六段式提示词格式门禁（2026-11-14 固化，2026-11-23 改为**白名单式** + 六段逐段校验，硬）：
-    #   判定方式：每段一份模板结构（白名单），只有整段/整行匹配模板才放行，不靠穷举禁用项。
+    #   判定方式：每段一份模板结构（白名单），只有整段/整行匹配模板才放行，按白名单判定。
     #   六段齐全有序 / 主体定义白名单身份句（含 <Audio N> 绑定行借号且不重编号）/ 摘要三个必需构件齐全 /
     #   延续分析整行照抄类目模板 /
     #   详细描述两行+主体全称不缩写+仅会开口的主体带 (Sx)+号固定且从 S1 连续+台词带语种 /
@@ -1537,7 +1790,7 @@ def build_workflow(shots,
     #   六段各一个独立校验函数，任一段不合规都单独报错（一段都不空转）。
     #   说话人编号口径（官方 §2.4 / §5.1 / §5.4）：按目标视频里实际开口先后从 S1 连续发号；
     #   号一旦定下整条视频内不变，音频绑定只复用该号、不另发号，没绑音频的说话人照样顺排。
-    # 模板唯一事实源：references/01-提示词规范.md「六段白名单模板」。
+    # 模板唯一事实源：load_drama_spec.py 01（镜头提示词规范）「六段白名单模板」。
     # 文章只写「该怎么做」；以下「不允许的写法」在此拦截，命中即拒绝提交渲染。
     # ---------- 场景清单·先读后写（2026-12-11 用户定，硬门禁） ----------
     # 写任何设计/任何镜头前，程序强制先读该镜场景的登记清单（assets/场景规格/<序号>.json），
@@ -1554,20 +1807,20 @@ def build_workflow(shots,
                 import scene_spec as _ss
             except Exception as e:
                 raise RuntimeError(
-                    "场景清单门禁加载失败（%s）——先读后写是硬性提交前置，加载不了不许提交渲染。" % str(e)[:120])
+                    "场景清单门禁加载失败（%s）——先读后写是硬性提交前置，门禁加载通过才提交渲染。" % str(e)[:120])
             _sp_bad = _ss.gate_design_from_specs(shots, _sr, verbose=True)
             if _sp_bad:
                 raise RuntimeError(
-                    "场景清单·先读后写门禁未过（%d 项），不得提交渲染。逐镜先读清单再按清单编排：\n  %s"
+                    "场景清单·先读后写门禁未过（%d 项），校验通过才提交渲染。逐镜先读清单再按清单编排：\n  %s"
                     % (len(_sp_bad), "\n  ".join(str(x) for x in _sp_bad[:20])))
 
-    # fail-closed：门禁模块加载不了也算不通过（不许静默放行）。
+    # fail-closed：门禁模块加载失败即判不通过，只有加载成功才放行。
     if h3_format_gate:
         try:
-            from h3_format_gate import audit_short_drama_six_segment
+            from h3_format_gate import enforce_h3_conversion
         except Exception as e:
             raise RuntimeError(
-                "H3 六段式格式门禁加载失败（%s）——门禁是硬性提交前置，加载不了不许提交渲染。"
+                "H3 六段式格式门禁加载失败（%s）——门禁是硬性提交前置，门禁通过才提交渲染。"
                 "检查 %s/h3_format_gate.py"
                 % (str(e)[:120], os.path.join(SKILL_DIR, "..", "fxai-h3-video-prompt")))
         # 🔴 角色名 / 称呼全局硬拦（2026-11-30 用户定）：项目角色真名从项目配置读入，
@@ -1581,14 +1834,18 @@ def build_workflow(shots,
                 _forbidden_names = _cfg.get("names") or _cfg.get("角色名")
         except Exception:
             _forbidden_names = None
-        _fmt_bad = audit_short_drama_six_segment(shots, forbidden_names=_forbidden_names,
-                                                 pattern=pattern)
+        _reg_root = ep_dir or os.getcwd()
+        _fmt_bad = enforce_h3_conversion(shots, project=_reg_root,
+                                         profile="drama", short_drama=True,
+                                         require_review=False,
+                                         forbidden_names=_forbidden_names,
+                                         pattern=pattern, registry_root=_reg_root)
         for msg in _fmt_bad:
             print("[格式门禁] ✗ %s" % msg)
         if _fmt_bad:
             raise ValueError(
                 "有 %d 处提示词格式违规（六段逐段校验：主体定义、摘要、延续分析、详细描述、"
-                "整体音效、非叙事音乐，任一段不合规都不许提交）：\n  %s\n"
+                "整体音效、非叙事音乐各段合规后才提交）：\n  %s\n"
                 "改完再提交渲染。"
                 % (len(_fmt_bad), "\n  ".join(_fmt_bad)))
 
@@ -1603,7 +1860,7 @@ def build_workflow(shots,
             import narrative_gate as _ng
         except Exception as e:
             raise RuntimeError(
-                "叙事连贯性门禁加载失败（%s）——门禁是硬性提交前置，加载不了不许提交渲染。"
+                "叙事连贯性门禁加载失败（%s）——门禁是硬性提交前置，门禁通过才提交渲染。"
                 % str(e)[:120])
         _rework_nums = None
         if single_shot is not None:
@@ -1617,7 +1874,7 @@ def build_workflow(shots,
                 role_functions=None, cast_map=None)
             _ng_scope = "叙事连贯性"
         else:
-            # 强制导出前后镜衔接对照（用户 2026-12-11 定：返修必须结合前后镜，杜绝只看本镜）
+            # 强制导出前后镜衔接对照（用户 2026-12-11 定：返修必须结合前后镜）
             print("[返修前后镜对照]\n" + _ng.rework_context_report(shots, _rework_nums))
             _ng_bad = _ng.audit_rework_continuity(
                 shots, _rework_nums, ep_dir or os.getcwd(),
@@ -1654,10 +1911,12 @@ def build_workflow(shots,
     if scene_indices is not None:
         nums = _rework.validate_scene_indices(scene_indices, total=len(shots))
         _assert_scene_wiring(wf)
-        wf["993"]["inputs"]["指定场景序号"] = ",".join(map(str, nums))
+        # 2026-12-21 口径：指定序号填到循环开始 743（index 输出真实索引），
+        # 不再填生成控制器 993 的「指定场景序号」（老查表链路已退役）。
+        wf["743"]["inputs"]["指定序号"] = ",".join(map(str, nums))
 
     # 1) 多场景数据（suppress_subtitles 在每条提示词末尾追加「画面字幕排除」约束；
-    # no_humans 在宠物/动物版时追加"画面不得出现人类"约束；
+    # no_humans 在宠物/动物版时追加"画面只出现动物"约束；
     # auto_triggers 给打斗镜自动挂触发词（camera motion / prfight2…）到「详细描述」第一行）
     wf["1130"]["inputs"]["lines_data"] = build_lines_data(
         shots, suppress_subtitles=suppress_subtitles, no_humans=no_humans,
@@ -1668,7 +1927,7 @@ def build_workflow(shots,
 
     # 2) 生成控制器：尺寸/帧率 + 结束索引=-1（核心）
     # 视频最大边长封顶：全局配置 video_max_edge（默认 1300），经公共层 C.MAX_EDGE 统一。
-    # 所有视频管线共用这一个上限，不得裸奔 1080×1920 超规格提交（长边 1920 是 1300 的 2.2 倍像素量，
+    # 所有视频管线共用这一个上限，按上限规格提交（长边 1920 是 1300 的 2.2 倍像素量，
     # 16G 卡会巨慢且可能炸片）。按长边等比缩放 + 对齐基数下取整，保持宽高比不变。
     _cap = int(getattr(C, "MAX_EDGE", 1300))
     if max(int(width), int(height)) > _cap:
@@ -1684,6 +1943,10 @@ def build_workflow(shots,
     ctl["帧率"] = fps
     ctl["开始索引"] = start_index
     ctl["结束索引"] = end_index   # -1 = 跑完全部分段，不截断
+    # 🔴 循环起点同步（2026-12-23 修）：FxAiForLoopStart 的 initial_value1 只是透传变量，
+    # 真正决定首轮索引的是 743.start_index；模板默认写死 0，只改 993.开始索引会从第 1 镜重跑。
+    if "743" in wf and "start_index" in wf["743"].get("inputs", {}):
+        wf["743"]["inputs"]["start_index"] = start_index
     if segment_duration is not None:
         ctl["场景分段时长"] = float(segment_duration)   # 不给则保留模板默认的 lines_data 联动
 
@@ -1738,7 +2001,7 @@ def _caller_ep_dir():
 
 def _export_six_prompt(shots, ep_dir, world_constraint="", width=1280, height=768,
                        audio_mode="系统生成"):
-    """把六段式提示词写成 `<集目录>/镜头六段式提示词.md`（每集必交付项，失败只告警不拦渲染）。"""
+    """按文件索引逻辑名 `六段式提示词.md` 写物理名（每集必交付项，失败只告警不拦渲染）。"""
     if not ep_dir:
         return None
     try:
@@ -1830,7 +2093,7 @@ def ensure_relay_for_rework(shots, mode, seg, save_dir="sucai", force=False):
     seg = int(seg)
     if mode != "指定场景(不连续)":
         return {"action": "not_applicable", "seg": seg, "mode": mode}
-    # 🔴 死规矩（2026-12-09 EP09 镜16）：本镜若显式断开续接（relay=False），绝不补接点。
+    # 🔴 死规矩（2026-12-09 EP09 镜16）：本镜显式断开续接（relay=False）时保持断开，补接点即拦。
     # 判据：无条件补接点会覆盖提示词里 relay=False 的断开设定——
     # 读端把上一镜末帧（人物可能画错）钉成第 0 帧，成片出现「三个女子 / 母亲没出现」。
     # 提示词写着断开却仍然续接，就是这里漏判。显式断开优先于补接点。
@@ -2072,7 +2335,7 @@ def render_episode(project_root, ep, shots, **kw):
     print("提交 prompt_id:", pid, "->", pid_file, flush=True)
     merged = wait_for_merged(pid)
     if merged:
-        # 2026-12-04 固化：出片后第一时间走技能固定落盘入口，不得只回写令牌不下载母版。
+        # 2026-12-04 固化：出片后第一时间走技能固定落盘入口，回写令牌后立刻下载落盘。
         acceptance_raw(project_root, ep, pid=pid)
     _write_ep_manifest(project_root, ep, pid, merged)
     return pid, merged
@@ -2200,7 +2463,7 @@ def _video_w_h(path):
 def srt_to_fixed_ass(srt, video, out_ass=None):
     """SRT → ASS，PlayRes = 视频真实分辨率，字号取离散档横屏按宽区间 32/36、竖屏按宽区间 32/40（不按比例）。
 
-    这是字幕字号的唯一入口：任何烧录前都必须先过这里，杜绝 SRT+force_style 的比例放大。
+    这是字幕字号的唯一入口：任何烧录前都必须先过这里，字号只从离散档位取。
     返回 (ass_path, fontsize)。
     """
     script = _srt2ass_script()
@@ -2218,7 +2481,7 @@ def srt_to_fixed_ass(srt, video, out_ass=None):
 
 
 def burn_subtitles_local(raw, srt, out, style=None, denoise=False):
-    """libass 烧录（字幕字号写死固定档，绝不按分辨率比例缩放）。
+    """libass 烧录（字幕字号只取固定档，按分辨率比例缩放即拦）。
 
     流程：SRT → ASS（PlayRes=真实分辨率，字号横屏按宽区间 32/36、竖屏按宽区间 32/40）→ 烧 ASS。
     ASS 与输出同目录 + cwd=输出目录 + 文件名相对，规避 Windows 盘符冒号被当滤镜分隔符。
@@ -2339,7 +2602,7 @@ def resolve_episode_dir(project_root, ep):
         if os.path.isdir(path):
             return path
     raise RuntimeError(
-        "找不到第 %d 集的目录（期望形如 '%d、集名'）：%s。母版必须放集目录，不得落到系列根。"
+        "找不到第 %d 集的目录（期望形如 '%d、集名'）：%s。母版只放集目录。"
         % (ep, ep, project_root))
 
 
@@ -2447,7 +2710,7 @@ def _probe_video_meta(raw):
 def sync_delivery_spec(project_root, ep, raw=None):
     """把母版实测规格回写到本集交付清单（`发布/本集交付清单.md`）的母版行。
 
-    2026-12-03 用户定：单镜返修换了母版后，交付清单必须同步，不许留旧时长/旧大小。
+    2026-12-03 用户定：单镜返修换了母版后，交付清单同步更新为新时长与新大小。
     只替换表格里 `母版_*.mp4` 那一行的最后一列；找不到清单或该行时只告警、不抛错。
     """
     import glob
@@ -2634,7 +2897,7 @@ def acceptance_burn(project_root, ep, shots, title_hint=None, style=None, denois
     SA.align_standard(shots, srt, audio_path=audio)   # 短剧用镜头锚定，不用 MV 三段式补齐
     print("[对齐] 字幕 ->", srt)
 
-    # 🔴 字幕上屏去标点门禁（2026-11-26 用户定）：任何一条都不许带标点，带就拦，不许烧。
+    # 🔴 字幕上屏去标点门禁（2026-11-26 用户定）：每条字幕只留实义字，带标点即拦、不烧。
     _srt_bad = SA.audit_subtitle_file(srt)
     if _srt_bad:
         raise RuntimeError("[字幕门禁] SRT 含标点，拒绝烧录：\n  " + "\n  ".join(_srt_bad))
@@ -2681,7 +2944,7 @@ if __name__ == "__main__":
     p.add_argument("--no-suppress-subtitles", action="store_true",
                    help="关闭「生成阶段画面字幕排除」约束（默认开启，字幕统一后期烧录）")
     p.add_argument("--no-format-gate", action="store_true",
-                   help="关闭 H3 六段式提示词格式门禁（默认开启：主体定义只指认、四段正文须全英文）")
+                   help="关闭 H3 六段式提示词格式门禁（默认开启：主体定义只指认、六段正文按 28 册中文语法句式复查）")
     p.add_argument("--negative-prompt", default=None,
                    help="负面提示词（若工作流 1155 节点暴露负面字段则注入；默认不单独传，用内置 ANTI_SUBTITLE）")
     # 后期字幕烧录模式

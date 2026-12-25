@@ -31,6 +31,7 @@ import argparse
 import inspect
 import json
 import pathlib
+import re
 import sys
 
 _HERE = pathlib.Path(__file__).resolve().parent
@@ -57,16 +58,66 @@ def _side_for_generation(cfg, cli_side):
     return "right"      # 主体默认偏左，文字贴右；与 cover_side 的兜底一致
 
 
-def _qc_or_die(prompt, has_role, need_text, skip_qc, role=None, bilingual=False):
+def _positive_gate(prompt, skip_qc, outfit_in_ref=False, ref_count=0):
+    """生图前负面门+穿搭继承门+千问2.1多图身份门。"""
+    loader = _HERE.parent / "fxai-image-design" / "scripts" / "load_image_design.py"
+    if not loader.is_file():
+        return
+    import subprocess as _sp
+    cmd = [sys.executable, str(loader), "--check-prompt", "--text", prompt]
+    r = _sp.run(cmd, capture_output=True, text=True)
+    try:
+        rep = json.loads(r.stdout)
+    except Exception:
+        return
+    print("----- 图片设计负面门：%s -----" % rep.get("verdict"))
+    fails = []
+    if rep.get("verdict") == "FAIL":
+        fails += ["缺陷否定描述：" + h for h in rep.get("hits", [])]
+    outfit = None
+    if outfit_in_ref:
+        cmd2 = [sys.executable, str(loader), "--check-outfit", "--outfit-in-ref", "--text", prompt]
+        r2 = _sp.run(cmd2, capture_output=True, text=True)
+        try:
+            outfit = json.loads(r2.stdout)
+        except Exception:
+            outfit = None
+        print("----- 图片设计穿搭继承门：%s -----" % (outfit.get("verdict") if outfit else "判据缺失"))
+        if outfit and outfit.get("verdict") == "FAIL":
+            fails.append("穿搭继承：" + outfit.get("summary", ""))
+    # 千问2.1 多图身份门：多张参考图时身份只靠 <imageN> 标签锚定，禁文字描述身份
+    if ref_count >= 2 or len(re.findall(r"<image\d+>", prompt)) >= 2:
+        cmd3 = [sys.executable, str(loader), "--check-identity",
+                "--ref-count", str(ref_count), "--text", prompt]
+        r3 = _sp.run(cmd3, capture_output=True, text=True)
+        try:
+            ident = json.loads(r3.stdout)
+        except Exception:
+            ident = None
+        print("----- 图片设计千问2.1多图身份门：%s -----" % (ident.get("verdict") if ident else "判据缺失"))
+        if ident and ident.get("verdict") == "FAIL":
+            fails.append("多图身份：" + ident.get("summary", ""))
+    if fails:
+        for f in fails:
+            print("  FAIL " + f)
+        if not skip_qc:
+            raise SystemExit("提示词未过图片设计门禁；按 fxai-image-design 改写；确要强出加 --skip-qc")
+
+
+def _qc_or_die(prompt, has_role, need_text, skip_qc, role=None, bilingual=False,
+               outfit_in_ref=False):
     print("\n----- 生图提示词 -----\n" + prompt)
     verdict, fails, summary = CP.qc_prompt(prompt, has_role=has_role,
                                            need_text=need_text, role=role,
-                                           bilingual=bilingual)
+                                           bilingual=bilingual,
+                                           outfit_in_ref=outfit_in_ref)
     print("----- 提示词质检：%s（%s）-----" % (verdict, summary))
     for f in fails:
         print("  FAIL " + f)
     if verdict == "FAIL" and not skip_qc:
         raise SystemExit("提示词未过质检门，先补要素；确要强出加 --skip-qc")
+    ref_count = len([x for x in str(role or "").split(",") if x.strip()])
+    _positive_gate(prompt, skip_qc, outfit_in_ref=outfit_in_ref, ref_count=ref_count)
     print()
 
 
@@ -110,6 +161,36 @@ def _role_gate(proj, cfg, role, skip_qc):
     print("[gate] 人物 %d 位 / 参考图 %d 张 —— 数量校验通过" % (n_cast, n_refs))
 
 
+def _image_model(proj, cfg, arg=None):
+    """封面生图模型选择：命令行 --model > 封面.json image_model > 默认 qwen21。
+
+    底层生图技能已支持 model（qwen21/h3）；本函数只把封面节点的选择读出来。
+    """
+    m = arg or cfg.get("image_model") or "qwen21"
+    if m not in ("qwen21", "h3"):
+        raise SystemExit("未知封面图片模型：%s（可选 qwen21 / h3）" % m)
+    return m
+
+
+def _gen_pixels(size_key, model="qwen21"):
+    """生图画布：qwen21 沿用封面档位；h3 按原生 16MP 档放大，生成后再本地缩到目标尺寸。
+
+    H3 原生 16MP、有效 4~20MP，低于 4MP 人物易变形；封面目标仅约 1MP，
+    故 H3 按目标宽高比放大到接近 16MP（步长 16、上限 8192），落盘由 _fit_to_key 缩回。
+    """
+    gw, gh = CP.GEN_PIXELS[size_key]
+    if model == "qwen21" or size_key == "video_head":
+        return gw, gh
+    import math
+    ratio = gw / float(gh)
+    w = int(math.sqrt(16_000_000 * ratio) / 16) * 16
+    h = int(math.sqrt(16_000_000 / ratio) / 16) * 16
+    if max(w, h) > 8192:
+        s = 8192.0 / max(w, h)
+        w, h = int(w * s / 16) * 16, int(h * s / 16) * 16
+    return w, h
+
+
 def _fit_to_key(src, dst, w, h, native=None, size_key="", anchor="center"):
     """落盘到目标尺寸。
 
@@ -135,8 +216,66 @@ def _fit_to_key(src, dst, w, h, native=None, size_key="", anchor="center"):
     return dst
 
 
+def _dump_prompt(prompt, outdir, size_key, tw, th, role=None):
+    """把实际送进生图的完整提示词落盘为按步骤编号的 MD 文档。
+
+    命名遵循任务链规范：<步骤序号补零两位>_<任务正式名>_01_封面提示词.md，
+    序号与任务名从项目 任务链.json 的 cover 节点动态读取（与交付验收文档同口径）。
+    横竖两版汇入同一份 MD，各成一节；每节正文用 text 代码块原样保留提示词。
+    """
+    root = pathlib.Path(outdir)
+    idx, label = None, "生成封面"
+    chain = root / "任务链.json"
+    if chain.is_file():
+        try:
+            data = json.loads(chain.read_text(encoding="utf-8"))
+            for i, t in enumerate(data.get("tasks") or [], 1):
+                if t.get("id") == "cover":
+                    idx = i
+                    label = str(t.get("name") or "生成封面").strip()
+                    break
+        except Exception:
+            pass
+    prefix = "%02d_" % idx if idx else ""
+    for ch in '\\/:*?"<>|':
+        label = label.replace(ch, "_")
+    name = "%s%s_01_封面提示词.md" % (prefix, label)
+    path = root / name
+
+    if tw > th:
+        section, size_desc = "横版", "%dx%d" % (tw, th)
+    elif th > tw:
+        section, size_desc = "竖版", "%dx%d" % (tw, th)
+    else:
+        section, size_desc = size_key, "%dx%d" % (tw, th)
+
+    body = prompt.rstrip()
+    block = "\n## %s（%s）\n\n成品尺寸：%s ｜ 参考图：%s\n\n```text\n%s\n```\n" % (
+        section, size_desc, size_desc, role or "纯场景（无角色参考图）", body)
+
+    if path.is_file():
+        text = path.read_text(encoding="utf-8")
+        marker = "## %s（%s）" % (section, size_desc)
+        if marker in text:
+            # 已存在该尺寸小节：替换整节内容（幂等，重出封面后提示词同步更新）
+            start = text.index(marker)
+            end = text.find("\n## ", start + 1)
+            if end == -1:
+                text = text[:start].rstrip() + "\n" + block
+            else:
+                text = text[:start].rstrip() + "\n\n" + block + text[end:].lstrip("\n")
+        else:
+            text = text.rstrip() + "\n" + block
+    else:
+        text = "# 封面提示词（%s）\n\n> 生成封面这一步实际送入 ComfyUI 的完整提示词，逐字一致、可复现、可审阅。" \
+               "横竖各一节；`text` 代码块内原样保留换行与 `<imageN>` 标签。" \
+               "改封面效果改这里对应的 `封面.json` → `gen_brief`。\n" % label + block
+    path.write_text(text, encoding="utf-8")
+    print("[提示词落盘] %s · %s（%d 字）" % (name, section, len(body)))
+
+
 def _generate_cover(cfg, size_key, side, role, outdir, custom_prompt, skip_qc,
-                    force=False, native=None, anchor="center"):
+                    force=False, native=None, anchor="center", model="qwen21"):
     """路线 A：版式排版说明写进提示词 → 生图直接把字画在画面上 → 不叠字。"""
     import poster
     reg = _reg()
@@ -147,46 +286,55 @@ def _generate_cover(cfg, size_key, side, role, outdir, custom_prompt, skip_qc,
     if not spec:
         raise SystemExit("未知尺寸 key：%s" % size_key)
     tw, th = int(spec["w"]), int(spec["h"])
-    gw, gh = CP.GEN_PIXELS[size_key]
+    gw, gh = _gen_pixels(size_key, model)
     outdir.mkdir(parents=True, exist_ok=True)
 
     prompt = custom_prompt or CP.build_prompt(cfg, size_key, side=side, role=role or None)
     _qc_or_die(prompt, has_role=bool(role), need_text=True, skip_qc=skip_qc,
-               role=role, bilingual=bool(cfg.get("_bilingual")))
+               role=role, bilingual=bool(cfg.get("_bilingual")),
+               outfit_in_ref=bool(cfg.get("outfit_in_ref")))
+    # 提示词随生图落盘：生成封面这一步自动留下实际送进生图的完整提示词，
+    # 便于复现/审阅。按尺寸命名，横版→封面提示词_横版.txt、竖版→_竖版.txt。
+    _dump_prompt(prompt, outdir, size_key, tw, th, role=role)
 
-    raw = outdir / ("_gen_raw_%dx%d.png" % (gw, gh))
+    raw_dir = outdir / "_tmp"
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    raw = raw_dir / ("_gen_raw_%dx%d.png" % (gw, gh))
     if size_key == "video_head":
         print("🔴 片头卡尺寸跟随成片：最终 %dx%d，原生生图 %dx%d（只裁不缩）"
               % (tw, th, gw, gh))
-    print("生图直接带字：%dx%d → 成品 %dx%d  role=%s  文字侧=%s"
-          % (gw, gh, tw, th, role or "纯场景", side))
+    print("生图直接带字（%s）：%dx%d → 成品 %dx%d  role=%s  文字侧=%s"
+          % (model, gw, gh, tw, th, role or "纯场景", side))
     poster.gen_image(str(raw), gw, gh, prompt, subdir="cover_gen",
-                     tag=CP.prompt_tag(prompt, cfg["title"], "gen_cover", size_key),
-                     role=role or None, force=force)
+                     tag=CP.prompt_tag(prompt, cfg["title"], "gen_cover_" + model, size_key),
+                     role=role or None, force=force, model=model,
+                     outfit_in_ref=bool(cfg.get("outfit_in_ref")))
     if not raw.is_file():
         raise SystemExit("生图未产出文件：%s" % raw)
-    out = outdir / ("封面_%dx%d_生图带字.png" % (tw, th))
+    out = outdir / ("封面_%dx%d.png" % (tw, th))
     _fit_to_key(raw, out, tw, th, native=(gw, gh), size_key=size_key, anchor=anchor)
     print("成品（不叠字，文字由生图渲染）：%s" % out)
     print("🔴 逐字核对文案，错字漏字重出，不修补（10 册硬规则）")
     return out
 
 
-def _generate_base(cfg, size_key, side, role, outdir, custom_prompt, skip_qc, force=False):
+def _generate_base(cfg, size_key, side, role, outdir, custom_prompt, skip_qc,
+                   force=False, model="qwen21"):
     """路线 B（例外）：无字底图，供多尺寸叠加层复用。"""
     import poster
-    gw, gh = CP.GEN_PIXELS[size_key]
+    gw, gh = _gen_pixels(size_key, model)
     outdir.mkdir(parents=True, exist_ok=True)
     prompt = custom_prompt or CP.build_prompt(cfg, size_key, side=side,
                                               no_text=True, role=role or None)
     _qc_or_die(prompt, has_role=bool(role), need_text=False, skip_qc=skip_qc,
-               role=role, bilingual=False)
+               role=role, bilingual=False,
+               outfit_in_ref=bool(cfg.get("outfit_in_ref")))
     dst = outdir / ("_base_generated_%dx%d.png" % (gw, gh))
     print("叠加层专用无字底图：%dx%d  role=%s（本路线才写「画面无任何文字」）"
           % (gw, gh, role or "纯场景"))
     poster.gen_image(str(dst), gw, gh, prompt, subdir="cover_base",
-                     tag=CP.prompt_tag(prompt, cfg["title"], "base", size_key),
-                     role=role or None, force=force)
+                     tag=CP.prompt_tag(prompt, cfg["title"], "base_" + model, size_key),
+                     role=role or None, force=force, model=model)
     if not dst.is_file():
         raise SystemExit("生图未产出文件：%s" % dst)
     return str(dst)
@@ -273,6 +421,7 @@ def main() -> int:
     ap.add_argument("--only", default="", help="只出指定尺寸 key，逗号分隔")
     ap.add_argument("--outdir", default="", help="产物目录，默认项目根（封面不与项目根重复存两份）")
     ap.add_argument("--side", default="", help="文字侧 left/right/auto；默认读项目 text_side")
+    ap.add_argument("--style", default="", help="封面样式模板，覆盖 封面.json 的 style；由调用管线固定传入")
     ap.add_argument("--bg", default="", help="直接指定底图路径；调版式时不必重新生图")
 
     ap.add_argument("--gen-cover", action="store_true",
@@ -280,6 +429,8 @@ def main() -> int:
     ap.add_argument("--gen-base", action="store_true",
                     help="【例外】生图出无字底图，供多尺寸叠加层复用")
     ap.add_argument("--gen-size", default="vert_9x16", help="生图尺寸 key，默认 vert_9x16")
+    ap.add_argument("--model", default=None, choices=["qwen21", "h3"],
+                    help="封面生图模型：qwen21(千问2.1，默认) / h3(MiniMax H3)；覆盖 封面.json 的 image_model")
     ap.add_argument("--video", default="",
                     help="成片 MP4；gen-size=video_head 时用 ffprobe 自动读宽高（首选）")
     ap.add_argument("--video-size", default="",
@@ -367,6 +518,10 @@ def main() -> int:
     if not cfg_p.is_file():
         raise SystemExit("缺配置文件：%s" % cfg_p)
     c = json.loads(cfg_p.read_text(encoding="utf-8"))
+    model = _image_model(str(proj), c, a.model)
+    print("[封面模型] %s（命令行 --model / 封面.json image_model / 默认 qwen21）" % model)
+    if a.style:
+        c["style"] = a.style
     foreign = _bi.check_cover(str(proj), c)   # 多语种歌：缺中文/外语标题直接拦
     c["_foreign_title"] = foreign or ""
     c["_bilingual"] = bool(foreign)
@@ -430,7 +585,7 @@ def main() -> int:
         side = _side_for_generation(c, a.side)
         outdir.mkdir(parents=True, exist_ok=True)
         _generate_cover(c, a.gen_size, side, rel, outdir,
-                        prompt, a.skip_qc, a.force, native=None, anchor=a.crop_anchor)
+                        prompt, a.skip_qc, a.force, native=None, anchor=a.crop_anchor, model=model)
         print("RESULT image_as_reference role=%s size=%s" % (rel, a.gen_size))
         return 0
 
@@ -521,7 +676,7 @@ def main() -> int:
         side = _side_for_generation(c, a.side)
         _generate_cover(c, a.gen_size, side, a.gen_role, outdir,
                         a.gen_prompt, a.skip_qc, a.force,
-                        native=native, anchor=a.crop_anchor)
+                        native=native, anchor=a.crop_anchor, model=model)
         return 0
 
     # ---- 路线 B / 已有底图：叠加层出多尺寸 ----
@@ -540,7 +695,7 @@ def main() -> int:
     if a.gen_base:
         side = _side_for_generation(c, a.side)
         bg = _generate_base(c, a.gen_size, side, a.gen_role, outdir,
-                            a.gen_prompt, a.skip_qc, a.force)
+                            a.gen_prompt, a.skip_qc, a.force, model=model)
     if bg and not pathlib.Path(bg).is_file():
         raise SystemExit("底图不存在：%s" % bg)
     if need_bg and not bg:

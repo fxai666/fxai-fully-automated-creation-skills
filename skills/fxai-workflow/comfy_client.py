@@ -4,7 +4,7 @@
 # 位置：与 fxai-* 技能同级的公共目录 fxai-workflow/（非技能，无 SKILL.md）。
 # 职责：封装「占位符版工作流提交 → /prompt → /fxai/tasks/result 轮询 →
 # 经 HTTP 接口下载产物」的全流程，供 fxai-fourview-gen / fxai-scene-gen /
-# fxai-mv-pipeline / fxai-comfyui-image-gen 等技能 import 复用。
+# fxai-singing-mv / fxai-comfyui-image-gen 等技能 import 复用。
 # 调用模式（产物「全部走 HTTP 接口」，不读 ComfyUI 本地目录，本地/远端通用）：
 # 1) 把 API 格式工作流 POST 到 /prompt
 # 2) 用 /fxai/tasks/result 轮询结果 URL 令牌（"type/dir|file"）
@@ -215,7 +215,8 @@ WORKFLOWS = {
     "songcover": {"yue2": "music-yue2-cover-api.json"},
     "charview4": {"qwen21": "img-qwen21-fourview.json"},
     "charview3": {"qwen21": "img-qwen21-threeview.json"},
-    "scene": {"qwen21": "img-qwen21-process.json"},
+    # 图片处理（场景图/文生图）：qwen21 = 千问2.1；h3 = MiniMax H3（原生 16MP，规范见 IMAGE_MODEL_SPEC）
+    "scene": {"qwen21": "img-qwen21-process.json", "h3": "img-h3-process.json"},
     # 角色造型（fxai-character-styling）：三图参考（图1人物/图2服装/图3姿势）→ 场景图。
     # 与 scene 同为千问2.1底座，独立工作流便于技能自带 API 与提示词口径各自演进。
     # 调用入口见 fxai-character-styling/scripts/styling_api.py；UI/API 版在 ComfyUI/workflows/凤希AI/角色造型合成V1*.json。
@@ -284,6 +285,58 @@ def resolve_wf(task, model=None):
             "先用 object_info() 查），再在 WORKFLOWS 里登记。"
             % (models[m], "vc-melband-vocalsep-api.json", models[m]))
     return path
+
+
+# ---------- 图片模型规范（程序化唯一真相源） ----------
+# 按模型 slug 区分「引用标签格式 / 画布尺寸 / 默认画布 / 推荐画布」；
+# 生图入口（fxai-comfyui-image-gen、fxai-scene-gen）选哪个模型就套哪套规范，
+# 不靠文档约束：标签格式决定提示词校验口径，尺寸决定画布收敛的上下限。
+IMAGE_MODEL_SPEC = {
+    "qwen21": {
+        "label": "千问2.1",
+        "ref_format": "<imageN>",
+        "size_min": 512,
+        "size_max": 4096,
+        "size_step": 32,
+        "size_default": (1280, 720),
+        "size_presets": ((1280, 720), (1080, 1920), (1440, 1920), (1024, 1024)),
+    },
+    "h3": {
+        "label": "MiniMax H3",
+        "ref_format": "<Picture N>",
+        "size_min": 512,
+        "size_max": 8192,
+        "size_step": 16,
+        "size_default": (1920, 1080),
+        "size_presets": ((1920, 1080), (3072, 5472), (5472, 3072), (4096, 4096)),
+    },
+}
+# 两种模型的图片引用标签写法都认（节点层自动互转），校验按任意一种算命中
+REF_TAG_RE = re.compile(r"<\s*(?:image|picture)\s*(\d+)\s*>", re.IGNORECASE)
+
+
+def image_model_spec(model=None):
+    """按模型 slug 取图片处理规范（scene 任务）。model=None → 任务默认模型。"""
+    m = model or _MODEL_OVERRIDE.get("scene") or DEFAULT_MODEL.get("scene")
+    spec = IMAGE_MODEL_SPEC.get(m)
+    if not spec:
+        raise ValueError("图片处理无模型 %r，可用模型: %s" % (m, ", ".join(IMAGE_MODEL_SPEC)))
+    return dict(spec, model=m)
+
+
+def clamp_image_size(value, name="width", model=None):
+    """画布边长收敛到该模型允许范围（size_min~size_max 且 size_step 的整数倍）。"""
+    spec = image_model_spec(model)
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        raise ValueError("%s 必须是整数像素，收到 %r" % (name, value))
+    lo, hi, step = spec["size_min"], spec["size_max"], spec["size_step"]
+    clamped = (max(lo, min(hi, n)) // step) * step
+    if clamped != n:
+        print("[gen] %s %d → %d（%s 要求 %d~%d 且 %d 的整数倍）"
+              % (name, n, clamped, spec["label"], lo, hi, step))
+    return clamped
 
 
 # 向后兼容别名：WF_* 指向各任务「默认模型」工作流（produce_song.py 等仍可直用）。
@@ -668,9 +721,34 @@ def persist_model_fix(wf_path, changes):
         return False
 
 
+def _readiness_gate(wf_path, gate, tag="run"):
+    """附加模块就绪门：服务端探测工作流依赖的模型/节点，未就绪抛带安装引导的异常。
+    None=跟随全局配置 workflow_readiness；False 跳过；True 强制检查。
+    整段 fail-open：探测模块任何异常、配置读取失败、探不到服务端，一律放行，绝不挡正常出图。
+    """
+    try:
+        if gate is False:
+            return
+        cfg = _cfg("workflow_readiness", {}) or {}
+        if gate is None and cfg.get("enabled") is False:
+            return
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import workflow_readiness as WR
+    except Exception as e:
+        print("  [%s] 就绪模块加载失败（fail-open）：%r" % (tag, e), flush=True)
+        return
+    try:
+        WR.assert_ready(wf_path, cfg=cfg)
+    except WR.WorkflowNotReadyError:
+        raise
+    except Exception as e:
+        print("  [%s] 就绪探测跳过（fail-open）：%r" % (tag, e), flush=True)
+
+
 def submit_workflow(wf_path, params, optional_keys=None, validate=True, tag="run",
-                    kind=None, timeout=1800, poll=6):
-    '占位符版提交：读工作流文本 → 正则扫占位符 → 校验 → 替换 → 提交 /prompt。\n参数：\n  wf_path: 占位符版工作流 JSON 路径\n  params:  {fxai_xxx: 值}（int/bool/str/list/dict 均可；字符串 JSON 视为 JSON 值）\n  optional_keys: 允许留空的占位符（缺省时替换为空串，不报缺失）\n返回：fxai 结果 url（同 run_workflow）。\n'
+                    kind=None, timeout=1800, poll=6, readiness_gate=None):
+    '占位符版提交：读工作流文本 → 正则扫占位符 → 校验 → 替换 → 提交 /prompt。\n参数：\n  wf_path: 占位符版工作流 JSON 路径\n  params:  {fxai_xxx: 值}（int/bool/str/list/dict 均可；字符串 JSON 视为 JSON 值）\n  optional_keys: 允许留空的占位符（缺省时替换为空串，不报缺失）\n  readiness_gate: 附加模块就绪门。None=跟随全局配置 workflow_readiness；False=本次跳过；True=本次强制检查。探测走服务端接口、fail-open，未就绪抛带魔搭安装引导的 WorkflowNotReadyError。\n返回：fxai 结果 url（同 run_workflow）。\n'
+    _readiness_gate(wf_path, readiness_gate, tag=tag)
 
 
 
@@ -759,7 +837,7 @@ def submit_workflow(wf_path, params, optional_keys=None, validate=True, tag="run
 
 
 # 角色参考图（自有角色，肖像来源限定本技能自带的 000/001）。注意：这两个是【服务端相对路径】（fxai/image/ 下的 rel，
-# 不是本机路径）。路径格式与取值判据见 fxai-standard/references/10-资源引用路径规范.md。
+# 不是本机路径）。路径格式与取值判据见 fxai-standard/scripts/load_std_spec.py 10
 # 2026-11-29 支持全局配置覆盖：~/.workbuddy/fxai_global.json 的 avatar_ref.woman/man
 # 读不到时回退到技能自带默认 000/001（保持向后兼容）。
 _AVATAR_REF = CFG.get("avatar_ref", {}) if isinstance(CFG, dict) else {}
@@ -1474,7 +1552,9 @@ WF_SPECS = {
         ],
     },
     "scene": {
-        "desc": "千问2.1 图片处理（场景图，可带人物参考）",
+        "desc": "图片处理（场景图，可带人物参考；qwen21=千问2.1 / h3=MiniMax H3）",
+        # qwen21(循环版 FxAiImageSaveV1) 与 h3(单图版 FxAiImageManagerV2) 的
+        # 节点117 输出目录字段统一命名为「目录」，故一组 required 通用两版。
         "required": [
             ("152", "正向提示词", str), ("152", "宽度", int), ("152", "高度", int),
             ("141", "图片列表", str), ("117", "目录", str), ("2", "seed", int),
@@ -1998,7 +2078,7 @@ def _history_status(pid, url=None):
 def _role_ref(role):
     """把角色参考参数解析成 ComfyUI 图像选择器（FxAiCharacterImageSelector「图片列表」）能识别的相对路径。
 
-    路径格式与取值判据见 fxai-standard/references/10-资源引用路径规范.md
+    路径格式与取值判据见 fxai-standard/scripts/load_std_spec.py 10
     （全技能唯一真相源，各技能文档只留指针）。一句话：返回的「相对路径」
     一律指【服务端相对路径】（fxai/image/ 下的 rel，如 avatar/000.png），不是本机路径。
 
@@ -2120,8 +2200,13 @@ _HAIR_WORDS = ("发型", "头型", "头发", "辫", "马尾", "刘海", "短发"
 _HAIR_ACC_WORDS = ("发带", "发卡", "发箍", "发饰", "耳饰", "耳环", "耳钉", "项链", "帽子",
                    "贝雷帽", "棒球帽", "头饰", "发夹")
 
+_OUTFIT_LOCK_PATTERNS = (
+    "与参考图一致", "参考图保持一致", "与参考图相同", "同参考图",
+    "参考图不变", "保持不变", "不做改变", "不做更改", "服装不变", "穿着不变",
+)
 
-def check_outfit(prompt, role, allow_no_outfit=False):
+
+def check_outfit(prompt, role, allow_no_outfit=False, outfit_in_ref=False):
     """【仅当直接引用自有角色底图(000/001)时】硬校验提示词必写【穿搭/服装】+【头型/发型】。
 
     触发条件：role 指向自有角色（woman/man/both/自定义参考图相对路径 → `_role_ref(role)` 非空），
@@ -2131,7 +2216,10 @@ def check_outfit(prompt, role, allow_no_outfit=False):
     返回 True（通过）；缺穿搭或缺发型抛 ValueError；缺发饰/配饰仅打印告警。
     确需无衣着/无发型描述显式传 allow_no_outfit=True。
     """
-    if allow_no_outfit:
+    # outfit_in_ref=True：参考图本身已含穿搭（三视图/四视图/人物图），穿搭与发型由参考图承载，
+    # 提示词用 <imageN> 标签指图锚定即可、正文零描写；穿搭规范由 image_gate 穿搭继承门统一把关。
+    # 本硬校验只针对裸肩头像底图，此类情况直接放行（默认 False，不影响既有链路）。
+    if allow_no_outfit or outfit_in_ref:
         return True
     # 没有直接引用自有角色底图 → 免检（纯场景 / 二次生成融合图）
     try:
@@ -2140,13 +2228,17 @@ def check_outfit(prompt, role, allow_no_outfit=False):
         ref = None
     if not ref:
         return True
-    if not any(w in prompt for w in _OUTFIT_WORDS):
+    outfit_locked = any(p in prompt for p in _OUTFIT_LOCK_PATTERNS)
+    if not outfit_locked and not any(w in prompt for w in _OUTFIT_WORDS):
         raise ValueError(
             "直接引用自有角色底图出图，提示词缺少【穿搭/服装】描述：参考图 000/001 是裸肩头像原始图，"
             "只固定五官，衣服必须靠提示词补。\n"
+            "  若用的是三视图/四视图（参考图已含服装），写「服装穿着与参考图保持一致、不做改变」即可，不必描写具体衣物。\n"
             "  请按取景写明衣着：半身→上半身穿搭；全身→上装+下装+鞋+配饰。\n"
             "  确需无衣着描述请显式传 allow_no_outfit=True。\n"
             "  当前提示词：%s" % prompt)
+    if outfit_locked:
+        return True
     if not any(w in prompt for w in _HAIR_WORDS):
         raise ValueError(
             "直接引用自有角色底图出图，提示词缺少【头型/发型】描述：参考图只固定五官，发型必须靠提示词补。\n"
@@ -2177,8 +2269,8 @@ def check_outfit(prompt, role, allow_no_outfit=False):
 #   · N>1 默认强制（多图正是错配高发区）；N<=1 默认只告警不拦（既有单图链路
 #     如四视图 / MV 单场景不炸）；strict=True 强制 / strict=False 免检。
 # =====================================================================
-def check_image_refs(prompt, role, strict=None):
-    """校验：传了 N 张参考图，提示词里就必须有 N 个引用标签 <image1>..<imageN>。
+def check_image_refs(prompt, role, strict=None, model=None):
+    """校验：传了 N 张参考图，提示词里就必须有 N 个引用标签（<imageN> / <Picture N> 均可）。
     返回 True（通过）；缺标签时 N>1 抛 ValueError，N<=1 打印告警后返回 True。"""
     try:
         ref = _role_ref(role)
@@ -2187,15 +2279,19 @@ def check_image_refs(prompt, role, strict=None):
     n = len([p for p in (ref or "").split(",") if p.strip()])
     if n == 0:
         return True
-    missing = [i for i in range(1, n + 1) if ("<image%d>" % i) not in prompt]
+    found = set(int(x) for x in REF_TAG_RE.findall(prompt or ""))
+    missing = [i for i in range(1, n + 1) if i not in found]
     if not missing:
         return True
+    fmt = image_model_spec(model)["ref_format"]
     msg = (
         "生图传了 %d 张参考图，提示词缺少引用标签 %s：%d 张图就必须有 %d 个标签，缺一个都不行。\n"
-        "  请在提示词里用 <imageN> 把每张参考图显式绑到具体人物/元素上，例如：\n"
-        "  「<image1> 是画面右侧的古装男子（外貌…）；<image2> 是画面左侧的古装女子（外貌…）」。\n"
-        "  标签编号 = 参考图列表顺序（_role_ref('both') = 男主图在前、女主图在后，即 <image1>=男、<image2>=女）。\n"
-        "  当前提示词：%s" % (n, "、".join("<image%d>" % i for i in missing), n, n, prompt))
+        "  请在提示词里用 %s 把每张参考图显式绑到具体人物/元素上（<imageN> 与 <Picture N> 节点层自动互转），例如：\n"
+        "  「%s 是画面右侧的古装男子（外貌…）；%s 是画面左侧的古装女子（外貌…）」。\n"
+        "  标签编号 = 参考图列表顺序（_role_ref('both') = 男主图在前、女主图在后，即 1=男、2=女）。\n"
+        "  当前提示词：%s"
+        % (n, "、".join(fmt.replace("N", str(i)) for i in missing), n, n, fmt,
+           fmt.replace("N", "1"), fmt.replace("N", "2"), prompt))
     if strict is None:
         strict = n > 1
     if strict:

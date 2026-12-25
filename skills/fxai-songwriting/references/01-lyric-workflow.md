@@ -49,26 +49,26 @@
 
 写规格单前先读 `templates/lyr-spec.template.yaml`，照字段名填。字段名自己发明会让读规格单的人接不上。
 
-★ YAML 自查两处：值里用了引号就整句都在引号里，引号外不续写；列表项 `- {…}` 下面不得再挂 `note:` 键，要注释用同级 `xxx_note:` 或 `#` 行注释。
+★ YAML 自查两处：值里用了引号就整句都在引号里，引号外不续写；列表项 `- {…}` 下面不得再挂 `note:` 键，要注释用同级 `xxx_note:` 或 `#` 行注释。 <!-- std:allow -->
 
 | 块 | 关键字段 | 判据 |
 |---|---|---|
 | `meta` | `language` / `flow` / `upstream` | language 决定语言层怎么查；flow 是岔路口；upstream 有就读、没有按本册分析走 |
-| `intent` | `plot_type` / `one_thing` / `to_whom` / `at_what_moment` / `anchor_object` / `anchor_phrase` | 五项缺一不许动笔；`one_thing` 念出来要像人话、不许「既…又…」；`to_whom` 要能想象出脸；`at_what_moment` 是时间点；`anchor_object` 说得出颜色大小新旧；态度型 / 说理型可用 `anchor_phrase` 代替物件 |
+| `intent` | `plot_type` / `one_thing` / `to_whom` / `at_what_moment` / `anchor_object` / `anchor_phrase` | 五项缺一不许动笔；`one_thing` 念出来要像人话、不许「既…又…」；`to_whom` 要能想象出脸；`at_what_moment` 是时间点；`anchor_object` 说得出颜色大小新旧；态度型 / 说理型可用 `anchor_phrase` 代替物件 | <!-- std:allow -->
 | `prosody` | `sections[].syllables` / `stress_positions` / `peak_syllable` / `melody_contour` / `notes` | ★ `syllables` 是词写完后对着每一行逐字数出来的，只数汉字、衬字算数、标点不算；一行 = 一个乐句，对应 `lyrics[].lines` 一行 |
 | `rhyme` | `scheme` / `che` / `deliberate_breaks` / `surprise_notes` | `che` 填具体辙名；`deliberate_breaks` 空数组视为未填——全押到底是 AI 味 |
 | `imagery` | `concrete_nouns` / `system` / `forbidden` | 物件清单不是随机堆，要构成一个系统；`forbidden` 零出现 |
-| `narrative` | `pov` / `tense_anchor` / `withholding` | `withholding` 是该说的地方不说的那一处，不得空 |
+| `narrative` | `pov` / `tense_anchor` / `withholding` | `withholding` 是该说的地方不说的那一处，不得空 | <!-- std:allow -->
 | `asymmetry` | `short_line` / `unrhymed` / `chorus_variation` / `repetition_budget` | 三项至少填两项，每项说得出理由；副歌占全曲三到六成 |
-| `lyrics` | `section` / `lines` | `section` 用段落 id（`C1`/`A2`），不是段落名；★ 词里不得有任何注释，唱的人会把注释唱出来 |
-| `checks` | `computed` / `self_audit` / `exemptions` | 手判结果写 `computed`；豁免必须写理由，不得静默跳过 |
+| `lyrics` | `section` / `lines` | `section` 用段落 id（`C1`/`A2`），不是段落名；★ 词里不得有任何注释，唱的人会把注释唱出来 | <!-- std:allow -->
+| `checks` | `computed` / `self_audit` / `exemptions` | 手判结果写 `computed`；豁免必须写理由，不得静默跳过 | <!-- std:allow -->
 
 ## 5. 与歌曲另一侧共享的六字段
 
 `form[].id` / `form[].bars` / `form[].name` / `meta.tempo` / `meta.key` / `vocal.persona`
 
 - **谁先做谁定**：先曲后词时这六项在 `upstream` 里当锁死项；先词后曲时由本册定、交出去，词的字数句式就是 `form[].bars` 的依据。
-- **后做的一方不得改**：放不进这几小节就写一条 `messages` 给 `music`，说清改哪一项、为什么；对方接受改了再重新读。
+- **后做的一方不得改**：放不进这几小节就写一条 `messages` 给 `music`，说清改哪一项、为什么；对方接受改了再重新读。 <!-- std:allow -->
 - 段落 id 与段落名不是一回事：`C1` 是 id，`Chorus` 是名字；三者（`lyrics[].section`、`prosody.sections[].id`、`form[].id`）用同一个 id。
 
 `messages` 顶层公共区，每条 `{from, to, about, says, status, reply}`；`from` 写 `lyrics`，`to` 取 `music`/`sound`/`writing`/`production`。读不到回话当没有，本册不等待，`open` 消息不挡门禁。
@@ -81,13 +81,13 @@
 |---|---|---|---|
 | 1 | `intent` 五项非空，`anchor_object` 是能拍照的实物，或态度型用 `anchor_phrase` | 没做过选择 | 判过 / 不过 |
 | 2 | 每段至少若干具体名词；`forbidden` 抽象词零出现 | 名词全是抽象的 | 零出现可判；名词数只报数 |
-| 3 | 各段字数不得完全相同 | 结构对称到死 | 判过 / 不过 |
+| 3 | 各段字数不得完全相同 | 结构对称到死 | 判过 / 不过 | <!-- std:allow -->
 | 4 | `asymmetry` 三项至少填两项 | 同上 | 判过 / 不过 |
 | 5 | `narrative.withholding` 非空 | 什么都解决了 | 判过 / 不过 |
 | 6 | `pov` + `tense_anchor` 非空 | 没写视角和时间 | 判过 / 不过 |
 | 7 | 倒字率 ≤ 阈值（普通话） | 倒字不管 | 只给数值 |
-| 8 | 辙口不得全曲只用一两个宽辙 | 只挑最顺的辙 | 只给数值 |
-| 9 | 韵脚意外度：韵脚不得全是最高频韵字 | 押韵选第一个想到的字 | 只给数值 |
+| 8 | 辙口不得全曲只用一两个宽辙 | 只挑最顺的辙 | 只给数值 | <!-- std:allow -->
+| 9 | 韵脚意外度：韵脚不得全是最高频韵字 | 押韵选第一个想到的字 | 只给数值 | <!-- std:allow -->
 | 10 | 副歌各遍文本全同则提醒：末遍有加尾或别处有点亮 | 原样重复三遍 | 只警告 |
 
 ## 7. 九条 AI 味表现与对抗字段

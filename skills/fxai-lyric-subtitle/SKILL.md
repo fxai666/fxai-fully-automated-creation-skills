@@ -12,11 +12,14 @@ agent_created: true
 |------|-----------|
 | `SKILL.md` | 本文件：约束/流水线/三道归一/自检 |
 | `scripts/gen_lyric_subtitle.py` | 提取+对齐+烧录实现（31.9KB）；按命令调，改行为才读 |
+| `scripts/subtitle_adapter.py` | **字幕生成唯一对外入口**：`render_subtitle(srt, video, out_dir, *, style=..., config=..., ...)`；所有产线只传样式名与参数，内部按样式黑箱分发 |
 | `references/01-对齐与自检.md` | 字幕错位、对齐失败、时间轴自检报错，或要查归一规则时 |
 
 **确定要做什么后，只读对应那几册，其余不读。**
 
-🔴 **出字前必读 `fxai-standard/references/06-字体与素材授权.md`**：ASS 字幕字体只从 06 白名单选（标题首选得意黑、正文/字幕首选 Noto Sans SC；微软雅黑随 Windows 预装可用），禁用商业字库。本技能默认 `Microsoft YaHei` 已属白名单 B。
+🔴 **对外唯一签名（外观 / 适配器 + 策略分发）**：任何需要「文字 → 字幕」的环节（后期处理、短剧、MV、数字人等）只调 `subtitle_adapter.render_subtitle(srt, video, out_dir, *, style=None, config=None, width=None, height=None, fps=None, frames=None, ffmpeg=None, name="subtitle")`，传样式名与参数即可；`style` 为 ASS 配色（white/cream/mint/gold/sakura/ice）或花字模板（glow-focus/dianjing/fly-scale/keyword-pop/rise-fade/stagger-fly/karaoke），内部按样式分发到 ASS 或花字能力，调用方不内置任何模板实现与运行时依赖。返回 `{"mode":"ass"|"overlay","path":...,"style":...,"engine":...}`，调用方只按 `mode` 挂 libass 或 overlay 滤镜。新增样式只在字幕/花字技能内部注册，调用方零改动；未知样式直接报错，不静默降级。
+
+🔴 **出字前必读 `fxai-standard/scripts/load_std_spec.py 06`**：ASS 字幕字体只从 06 白名单选（标题首选得意黑、正文/字幕首选 Noto Sans SC；微软雅黑随 Windows 预装可用），禁用商业字库。本技能默认 `Microsoft YaHei` 已属白名单 B。 <!-- std:allow -->
 
 ## 前置与关键约束（必读）
 1. **ffmpeg 带 libass（`subtitles` 滤镜）**：用 gyan full build（含 subtitles/drawtext），凤希AI伴侣自带即带；conda 自带 ffmpeg 未编 libass 时中文成**豆腐块（tofu）**。路径读 `~/.workbuddy/fxai_global.json` 的 `software_install_dir`（默认目录名 `<盘>:\fxai`），按 `<软件安装目录>/ffmpeg/ffmpeg.exe` 定位，缺则回退 PATH。自查：`ffmpeg -hide_banner -filters 2>/dev/null | grep -iE "subtitles|libass"`。
@@ -73,7 +76,7 @@ python "<技能>/scripts/srt2ass.py" in.srt out.ass --size 768x1280
 
 对齐靠逐字符顺序匹配，一处对不上后面全句错位；三道归一规则与时间轴自检判据见 `references/01-对齐与自检.md`。
 
-🔴 **按字校准的唯一实现在本技能**：`gen_lyric_subtitle.align_chars_monotonic(target, source)`（全局单调编辑逐字对齐）与 `norm_for_match()`（繁转简 + 去标点）。MV 管线、歌词对齐、口播都调这一份，不得另写一套。
+🔴 **按字校准的唯一实现在本技能**：`gen_lyric_subtitle.align_chars_monotonic(target, source)`（全局单调编辑逐字对齐）与 `norm_for_match()`（繁转简 + 去标点）。MV 管线、歌词对齐、口播都调这一份，不得另写一套。 <!-- std:allow -->
 配套硬规则（2026-12-12 固化）：
 - 比对前**必须繁转简**（whisper 常输出繁体，直比会把匹配率算成 26%）；
 - 逐字水印幻觉先整段剔除（`_drop_halluc_words`），否则编辑距离被整段拉偏；

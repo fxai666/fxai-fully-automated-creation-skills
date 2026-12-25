@@ -8,7 +8,7 @@
     python check_standard.py --skills-root <技能根目录> [--junk] [--fix]
 
 --fix 只补「项目清单」指针段（幂等，已含 fxai_project.py 即跳过）。
-判据见 references/04-规范体检.md；只有 ERROR 一个层级，任一命中即失败；
+判据见 scripts/load_std_spec.py 04；只有 ERROR 一个层级，任一命中即失败；
 退出码：有 ERROR 返回 1，否则 0。
 """
 import argparse
@@ -23,7 +23,7 @@ sys.dont_write_bytecode = True
 MAX_SKILL_BYTES = 12 * 1024    # 超此即 ERROR
 SCAN_SUFFIX = (".md", ".py", ".json", ".js", ".sh")
 
-# 过程叙述判定词（行内命中即 ERROR；豁免见 EXEMPT_CTX / ALLOW_MARKS）
+# 过程叙述判定词（行内命中即 ERROR；存量放行见 EXEMPT_CTX / ALLOW_MARKS）
 NARRATIVE = [  # std:allow
     "已修", "踩坑", "试错", "症状", "复测",
     "实测数据", "演示产物", "成果演示", "上一版",
@@ -33,12 +33,36 @@ NARRATIVE = [  # std:allow
     "心得",
 ]
 
-# 否定式措辞：带否定词的句式（不要 / 不能 / 不宜）；「禁止 / 避免」是禁止用语，归正向表述不作否定式
-NEGATION = ["不要", "不能", "不宜"]  # std:allow
+# 否定式措辞：一律写成正面白名单——只写「应该怎么做」，给方法/逻辑/经验，不写「不许怎么做」。
+# 命中词覆盖禁/阻/免/勿各类否定词；只走语境与 std:allow 的存量放行，不设"更温和否定词"通道。
+NEGATION = [  # std:allow
+    "不要", "不能", "不宜", "不得", "禁用", "禁止", "切勿", "勿", "避免", "杜绝",
+    "不许", "不准", "不应", "不该", "严禁", "切忌", "绝不", "永不", "不可",
+]
+# 描述性否定词组：陈述事实而非给人下禁令（缺一不可/不可达/拿不准等），先剔除再判。
+# 祈使禁令语境下的同一词照判（如「边界不可越」「人物不可拉伸」）。
+NEGATION_EXEMPT = (  # std:allow
+    "门禁用", "拿不准", "该不该", "不该出现却出现", "缺一不可", "皆不可", "非写不可",
+    "不可执行", "不可领取", "不可达", "不可序列化", "不可解码", "不可撤销", "不可用",
+    "不可绕过", "不可误伤", "不可读", "不可解析", "不可恢复", "不可逆", "不可见",
+    "不可信", "不可靠", "不可比", "不可控", "不可知", "不可预见", "不可分", "不可怕",
+    "不可同时", "不可兼得", "不可避免", "不可抗力", "不可思议",
+)
 
 # 成句示范标记（ERROR）：文档里给「可直接照抄的整句」= 模板源，会被逐条套（02 册总则）。
 # 规则只写判据与词级短语；枚举表的可用性标记（✅/❌ 运镜名）不算成句。
 DEMO_MARK = ["正确写法", "错误写法", "写法示例", "正确示例", "错误示例", "照抄以下", "照此写"]  # std:allow
+
+# 规范数据文件（specs/*.py、*_spec_data.py）里的事例块标记（ERROR）：
+# 02 册总则「只写最终执行规则与判据，不附现成句子 / 事例」同样约束规范数据册；
+# 此前文档措辞判据只作用于 .md，规范正文全在 .py 字符串常量里，导致事例块长期漏检。
+SPEC_EXAMPLE_MARKS = (  # std:allow
+    "正例（", "反例（", "改写前后对照", "取自 EP", "| 例子 |",
+    "✅ 新（", "❌ 旧（", "✅ 正例", "⛔ 反例",
+    "**正例", "**反例", "### 正例", "### 反例",
+    "| 官方样例实例 |", "范本口径：", "反面：",
+)
+SPEC_DATA_RE = re.compile(r"(?:^|/)specs/.*\.py$|(?:^|/)[^/]*spec_data\.py$")
 
 # 程序即规则（第一优先 ERROR）：判据本体一旦程序化，文档不得再复述特征串。
 # 命中即说明「同一规则程序与文字各写一份」，须删文档里的复述、只留指向程序的指针。
@@ -56,16 +80,16 @@ PROGRAM_ECHO_HINT = "程序即规则：判据已由程序判，文档复述须�
 # 回收站 API 会把文件塞进回收站——程序显式请求可撤销时，系统「不送回收站」设置不生效。
 TRASH_API = ("send2trash", "movehere", "fof_allowundo", "ifileoperation",
              "shell32", "winshell")  # std:allow
-# 禁止性表述豁免：文档里点名这些 API 讲「禁用」属规则正文，不算调用。
+# 禁止性表述放行：文档里点名这些 API 讲「禁用」属规则正文，不算调用。
 TRASH_EXEMPT = ("禁用", "不得", "勿")
 
-# 语境豁免：行内含这些词时不判过程叙述（平台用词 / 词表 / 功能名等合法表述）
+# 语境放行：行内含这些词时不判过程叙述（平台用词 / 词表 / 功能名等合法表述）
 EXEMPT_CTX = (
     "用词", "词表", "措辞", "标签", "话题", "可选", "枚举", "话术", "提示语",
     "感受词", "关键词", "违禁", "判据", "命中", "功能名", "接口名", "叙述", "规则",
 )
 
-# 标记豁免：行尾加隐藏标记显式放过
+# 标记放行（存量兼容）：行尾加隐藏标记显式放过；新增规则不再占用此通道
 ALLOW_MARKS = ("<!-- std:allow -->", "# std:allow")
 
 # 打包资产：正文即变更记录，不进正文判据
@@ -94,7 +118,7 @@ PATH_HINT = "本机绝对路径（按环境变量 / 技能目录 / 工作区相�
 # 产出型技能 → 清单 category。新技能接入清单时在此登记一行（键=技能目录名）。
 PRODUCERS = {
     "fxai-short-drama": "drama",
-    "fxai-mv-pipeline": "mv",
+    "fxai-singing-mv": "mv",
     "fxai-story-mv": "mv",
     "fxai-ad-video": "ad",
     "fxai-poster": "image",
@@ -110,7 +134,9 @@ PRODUCERS = {
     "fxai-weixin-gzh-publisher": "wechat",
     "fxai-video-upscale": "other",
     "fxai-video-postprocess": "other",
+    "fxai-video-transition": "other",
     "fxai-workflow-tutorial": "other",
+    "fxai-creative-dev": "other",
 }
 EPISODIC = ("drama", "anime")
 
@@ -125,7 +151,7 @@ WHEN_HINT = "清单段落缺「建档」时机说明（口径：产物目录建�
 
 # ---------- GPU 提交前门禁契约 ----------
 # 判据落在真正提交的东西上：公共层 POST /prompt 之前须调门禁，门禁实现须随本技能出包。
-# 规则正文见 references/01-产出铁律.md「GPU 提交前门禁」。
+# 规则正文见 scripts/load_std_spec.py 01「GPU 提交前门禁」。
 GATE_SCRIPT_REL = os.path.join("scripts", "check_gpu_gate.py")
 GATE_IMPL_MARKS = ("def gate(", "/fxai/guard/recover")
 GATE_CALL_MARK = "gpu_gate(url=url"
@@ -136,7 +162,7 @@ GATE_ORDER_HINT = "GPU 提交前门禁接线位置有误：gpu_gate() 出现在 
 
 # ---------- 500 / 显存自愈契约 ----------
 # 探测优先、阈值短路、硬件实况判因、自愈一次重投须同时落在实现与提交点两处。
-# 规则正文见 references/01-产出铁律.md「GPU 提交前门禁」。
+# 规则正文见 scripts/load_std_spec.py 01「GPU 提交前门禁」。
 HEAL_IMPL_MARKS = (
     "def self_heal(", "def is_clean(", "def residual_gib(",
     "def looks_like_memory_error(", "/fxai/guard/status",
@@ -167,7 +193,7 @@ HEAL_ORDER_HINT = ("500/显存自愈接线位置有误：5xx 分支须在计网�
 
 # ---------- 视频帧数验收契约 ----------
 # 判据落在真正产视频的脚本上：共用实现与对比片生成脚本两处同查。
-# 规则正文见 references/01-产出铁律.md「视频帧数验收」。
+# 规则正文见 scripts/load_std_spec.py 01「视频帧数验收」。
 FRAME_IMPL_REL = os.path.join("scripts", "video_frames.py")
 FRAME_IMPL_MARKS = ("def decoded_frames(", "-count_frames")
 FRAME_CALL_MARK = "assert_frames(out, n)"
@@ -178,21 +204,21 @@ FRAME_ORDER_HINT = "视频帧数验收接线位置有误：assert_frames() 出�
 
 # ---------- AIGC 隐式标识契约 ----------
 # 判据落在共用实现上：写入与回读验收两函数缺一即 ERROR。
-# 规则正文见 references/01-产出铁律.md「成片品牌标识」。
+# 规则正文见 scripts/load_std_spec.py 01「成片品牌标识」。
 AIGC_IMPL_MARKS = ("def embed(", "def verify(", "+use_metadata_tags",
                    '"AIGC"', 'raise RuntimeError')
 AIGC_IMPL_HINT = ("AIGC 隐式标识能力缺失或不完整：fxai-common/aigc_mark.py 须同时提供 "
                   "embed() 写入与 verify() 回读验收")
 
 # ---------- 交付编码契约 ----------
-# 规则正文见 references/12-交付视频编码规格.md，判据说明见 04 册。
+# 规则正文见 scripts/load_std_spec.py 12，判据说明见 04 册。
 BITRATE_IMPL_MARKS = ("DELIVERY_TOTAL_KBPS = 1800", "def delivery_venc(",
                       "def assert_delivery_bitrate(")
 BITRATE_IMPL_HINT = ("交付编码出口缺失或不完整：fxai-common/video_encode.py 须提供 "
                      "上限 1800 kbps 常量、delivery_venc() 与 assert_delivery_bitrate()")
 BITRATE_CALL_MARKS = ("delivery_venc(", "encode_delivery_2pass(")
 BITRATE_TARGETS = {
-    "fxai-mv-pipeline": ("lyrics_align.py",),
+    "fxai-singing-mv": ("../fxai-audio-align/lyrics_align.py",),
     "fxai-digital-human-video": ("dh_video.py", "scripts/overlay_titles.py"),
     "fxai-short-drama": ("drama_pipeline.py",),
     "fxai-slide-video": ("sv_media.py",),
@@ -364,16 +390,29 @@ def check_text(path, rel, errors, notes):
     # assets/ 下是喂给模型的模板内容（提示词 / caption），不是技能说明文档：
     # 文档措辞判据（叙述 / 否定 / 成句）不适用；本机绝对路径判据仍查。
     is_asset = rel.replace("\\", "/").startswith("assets/")
+    # 文档措辞判据（叙述 / 否定 / 成句）只作用于给人看的说明文档 .md。
+    # 程序源码 .py 里的否定词是报错文案 / 判据正则（如 _SHOT_NEG_RE 要匹配的禁用词），
+    # 属程序逻辑、不是写作禁令清单，故豁免；绝对路径 / 回收站 API 判据仍对所有文件生效。
+    is_doc = rel.endswith(".md") and not is_asset
+    is_spec_data = SPEC_DATA_RE.search(rel) is not None and not is_asset
     for lineno, line in enumerate(lines, 1):
         if any(mark in line for mark in ALLOW_MARKS):
             continue
-        if not is_asset and not line_exempt(line):
+        if is_spec_data or is_doc:
+            for mark in SPEC_EXAMPLE_MARKS:
+                if mark in line:
+                    errors.append("%s:%d: 规范附事例「%s」（只写判据，见 02 册总则）" % (rel, lineno, mark))
+                    break
+        if is_doc and not line_exempt(line):
             for word in NARRATIVE:
                 if word in line:
                     errors.append("%s:%d: 过程叙述「%s」" % (rel, lineno, word))
-        if not is_asset:
+        if is_doc:
+            probe = line
+            for word in NEGATION_EXEMPT:
+                probe = probe.replace(word, "")
             for word in NEGATION:
-                if word in line:
+                if word in probe:
                     errors.append("%s:%d: 否定式「%s」" % (rel, lineno, word))
             for word in DEMO_MARK:
                 if word in line:
@@ -437,7 +476,7 @@ def manifest_block(skill, cat):
     return (
         "\n## 项目清单（页面按它显示进度）\n\n"
         "产物目录建好即建档、每完成一段更新；结构与全部子命令见 "
-        "fxai-standard `references/01-产出铁律.md`。\n\n"
+        "fxai-standard `scripts/load_std_spec.py 01`。\n\n"
         "```bash\n"
         "P=~/.workbuddy/skills/fxai-standard/scripts/fxai_project.py\n"
         'python "$P" init    "<项目>" --title <名称> --category %s --skill %s\n'
@@ -445,7 +484,7 @@ def manifest_block(skill, cat):
         'python "$P" memory  "<项目>" --add "<一条结论>" --tag 决策\n'
         "```\n\n"
         "记忆随建档生成，开工先读它；写法见 "
-        "fxai-standard `references/01-产出铁律.md`「项目记忆」。\n" % (cat, skill, tail)
+        "fxai-standard `scripts/load_std_spec.py 01`「项目记忆」。\n" % (cat, skill, tail)
     )
 
 
@@ -535,6 +574,347 @@ def check_chrome_component(root, name, errors):
             )
 
 
+def check_film_spec_gate_contract(errors):
+    """公共规范 28 册范式 ↔ 模型复核终检契约（2026-12-25 用户定）。
+
+    程序门禁只留固定格式与可数事实；句法语义（主体中心 / 事件推动 / 落点收束 /
+    动作链四要素 / 情绪物理现象）一律写成通用自然语言范式，由模型复核按规范全文终检：
+      ① 28 册范式正文在，且写明「模型复核终检 + 固定格式程序门禁」；
+      ② 旧程序语义门禁 film_spec_gate.py 已废弃，不得存在或回挂；
+      ③ 模型复核清单 subject_process_end / action_chain 绑定 28 册 + 21 册 + 03 册，
+         并明确判「位置起点 + 怎么做过程 + 落点」与「眉毛 / 嘴部自指 / 憋气 / 眼泪物理现象」；
+      ④ 模型复核门禁在链：prepare / verify / 规范分册绑定校验齐全。
+    任一环断开即 ERROR，防止「语义规则写了、模型复核不执行」或「程序词表门禁回潮」。
+    """
+    std_scripts = os.path.dirname(os.path.abspath(__file__))
+    skills_root = os.path.dirname(os.path.dirname(std_scripts))
+    data = os.path.join(std_scripts, "film_spec_data.py")
+    h3_dir = os.path.join(skills_root, "fxai-h3-video-prompt")
+    h3_gate = os.path.join(h3_dir, "h3_format_gate.py")
+    old_gate = os.path.join(std_scripts, "film_spec_gate.py")
+    mrsd = os.path.join(h3_dir, "scripts", "specs", "model_review_spec_data.py")
+    mrg = os.path.join(h3_dir, "scripts", "model_review_gate.py")
+
+    if os.path.isfile(old_gate):
+        errors.append("程序语义门禁 film_spec_gate.py 已废弃（语义范式交模型复核终检），须删除")
+    if not os.path.isfile(data):
+        errors.append("公共规范数据缺失：film_spec_data.py")
+        spec28 = ""
+    else:
+        try:
+            import importlib.util as _ilu
+            _sp = _ilu.spec_from_file_location("_std_film_spec_data", data)
+            _md = _ilu.module_from_spec(_sp)
+            _sp.loader.exec_module(_md)
+            spec28 = _md.SPEC.get("28", "")
+        except Exception as exc:
+            spec28 = ""
+            errors.append("film_spec_data.SPEC 读取失败：%s" % exc)
+        if not spec28:
+            errors.append("公共规范 28 册缺失于 film_spec_data.SPEC")
+        else:
+            for mark in ("模型复核终检", "subject_process_end", "action_chain", "R1", "R9"):
+                if mark not in spec28:
+                    errors.append("28 册范式缺模型复核终检口径标记：%s" % mark)
+            for i in range(1, 10):
+                if "R%d" % i not in spec28:
+                    errors.append("28 册范式缺判据编号 R%d" % i)
+            for bad_phrase in ("film_spec_gate.RULES", "pattern 词表"):
+                if bad_phrase in spec28:
+                    errors.append("28 册范式回潮为程序词表门禁表述：%s" % bad_phrase)
+
+    if not os.path.isfile(h3_gate):
+        errors.append("H3 门禁入口缺失：h3_format_gate.py")
+    else:
+        txt = _read_text(h3_gate)
+        for banned in ("_audit_film_spec_28", "film_spec_gate", "load_shootable",
+                       "prop_spec_data", "RULES = {"):
+            if banned in txt:
+                errors.append("H3 入口回挂程序语义门禁：%s（语义须交模型复核终检）" % banned)
+        if "须用中文按公共规范 28 册语法句式落笔" not in txt:
+            errors.append("H3 入口缺中文正文口径判据（28 册语法句式落笔）")
+
+    if not os.path.isfile(mrsd):
+        errors.append("模型复核检查清单缺失：model_review_spec_data.py")
+    else:
+        try:
+            import importlib.util as _ilu
+            _sp = _ilu.spec_from_file_location("_std_mrsd", mrsd)
+            _md = _ilu.module_from_spec(_sp)
+            _sp.loader.exec_module(_md)
+            items = {x[0]: x for x in _md.SHOT_ITEMS}
+            keys = _md.ITEM_SPEC_KEYS
+            for iid in ("subject_process_end", "action_chain"):
+                if iid not in items:
+                    errors.append("模型复核清单缺检查项：%s" % iid)
+                    continue
+                q = items[iid][1]
+                for mark in ("位置", "落点", "动作链"):
+                    if mark not in q:
+                        errors.append("模型复核项 %s 缺完整动作链判据标记：%s" % (iid, mark))
+                if iid == "action_chain":
+                    for mark in ("眉毛", "眼泪", "憋气", "铺开"):
+                        if mark not in q:
+                            errors.append("模型复核项 action_chain 缺情绪物理现象/禁写判据：%s" % mark)
+                for k in ("film_28", "film_21", "03"):
+                    if k not in keys.get(iid, []):
+                        errors.append("模型复核项 %s 未绑定规范册 %s" % (iid, k))
+            if "summary_single_action" in items:
+                q = items["summary_single_action"][1]
+                for mark in ("三槽", "位置", "复读"):
+                    if mark not in q:
+                        errors.append("模型复核项 summary_single_action 缺三槽判据标记：%s" % mark)
+                for k in ("03", "film_19"):
+                    if k not in keys.get("summary_single_action", []):
+                        errors.append("模型复核项 summary_single_action 未绑定规范册 %s" % k)
+            else:
+                errors.append("模型复核清单缺检查项：summary_single_action")
+            for iid in ("sight_expression", "scene_dynamic_only", "summary_no_repeat_space"):
+                if iid not in items:
+                    errors.append("模型复核清单缺检查项：%s" % iid)
+                elif "03" not in keys.get(iid, []):
+                    errors.append("模型复核项 %s 未绑定 03 册动作链范式" % iid)
+        except Exception as exc:
+            errors.append("model_review_spec_data 读取失败：%s" % exc)
+
+    if not os.path.isfile(mrg):
+        errors.append("模型复核门禁缺失：model_review_gate.py")
+    else:
+        mt = _read_text(mrg)
+        for fn in ("def prepare(", "def verify(", "def _check_spec_binding(",
+                   "def _spec_sections(", "def require_model_review("):
+            if fn not in mt:
+                errors.append("model_review_gate.py 缺函数：%s" % fn)
+        for mark in ("film_spec_data", "spec_", "spec_fingerprint", "inputs_fingerprint"):
+            if mark not in mt:
+                errors.append("model_review_gate.py 缺规范/输入指纹绑定：%s" % mark)
+
+
+def check_h3_prompt_gate_entry(errors):
+    """H3 提示词入口：纯固定格式程序门禁 + 语义交模型复核终检（2026-12-25 用户定）。
+
+    `fxai-h3-video-prompt` 是「任意素材 → H3 六段式提示词」的唯一公共技能：
+      · 程序入口只查固定格式与可数事实（六段齐全与顺序、Subject/Picture 编号连续对应、
+        <d> 闭合与 At 行首、延续分析模板行、摘要三槽句数骨架、角色真名标签化、跨镜绑定）；
+      · 全部语义白名单 / 黑名单 / 语义正则审计器已从程序入口删除，不得回潮；
+      · 语义质量由模型复核按规范全文终检：enforce_h3_conversion 统一出口在链，
+        MRG 打包规范全文与检查清单，require_review 默认开启；
+      · 各产线提交端必须走 enforce_h3_conversion，不得直调底层 audit_*。
+    任一环断开即 ERROR，防止「程序重新写词表判语义」或「提交绕过模型复核」。
+    """
+    skills_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    h3_dir = os.path.join(skills_root, "fxai-h3-video-prompt")
+    gate = os.path.join(h3_dir, "h3_format_gate.py")
+    if not os.path.isfile(gate):
+        errors.append("H3 公共门禁入口缺失：h3_format_gate.py")
+        return
+    txt = _read_text(gate)
+
+    # 1) 保留的固定格式 / 可数事实判据必须在链
+    fixed_required = [
+        ("def _audit_summary_strict(", "bad.extend(_audit_summary_strict(",
+         "摘要三槽句数骨架硬判据"),
+        ("def _audit_subject_presence(", "bad.extend(_audit_subject_presence(",
+         "本镜主体出场一致性硬判据"),
+        ("def _audit_no_character_names(", "bad.extend(_audit_no_character_names(",
+         "角色真名/称呼/裸代词标签化硬判据"),
+        ("def _audit_media_exact(", "if exact_media:",
+         "本镜 <Subject> 连续编号 + 参考图数量一致硬拦"),
+        ("def _audit_retention(", "bad.extend(_audit_retention(",
+         "延续分析模板行硬判据"),
+        ("def _audit_cross_shot_binding(", "bad.extend(_audit_cross_shot_binding(",
+         "跨镜 ref_identity 绑定一致性硬判据"),
+    ]
+    for def_mark, call_mark, label in fixed_required:
+        if def_mark not in txt or call_mark not in txt:
+            errors.append("H3 固定格式硬判据缺失或未挂入口（%s）" % label)
+    if "def retention_body(" not in txt:
+        errors.append("H3 延续分析唯一模板出口缺失：h3_format_gate.retention_body()")
+    if "编号跳号" not in txt:
+        errors.append("H3 门禁缺「本镜 <Subject> 连续编号 + 参考图数量一致」硬拦")
+    if "def _audit_structural_one(" not in txt or "def _audit_six_segment_one(" not in txt:
+        errors.append("H3 六段固定格式骨架入口缺失（_audit_structural_one / _audit_six_segment_one）")
+    if "def audit_short_drama_six_segment(" not in txt or "def audit_ref2va_six_segment(" not in txt:
+        errors.append("H3 公共门禁双入口缺失（audit_short_drama_six_segment / audit_ref2va_six_segment）")
+    if "def enforce_h3_conversion(" not in txt:
+        errors.append("H3 全管线唯一公共出口缺失：enforce_h3_conversion()")
+
+    # 2) 程序不得回挂语义白/黑名单与语义正则审计器
+    banned_semantic = (
+        "_audit_film_spec_28", "_audit_no_fine_detail", "_audit_detail_purity",
+        "_audit_detail_camera_and_space", "_audit_gaze_actionable", "_audit_written_micro",
+        "_audit_plain_speech", "_audit_soundscape_purity", "_audit_prop_reference",
+        "_audit_dead_action_beat", "_audit_static_adjective", "_audit_speech_lead_paradigm",
+        "_audit_scene_furniture_anchor", "_SUMMARY_POSITION_RE", "_SUMMARY_SCENE_ANCHOR_RE",
+        "_SUMMARY_ACTION_RE", "_SUMMARY_ACTION_VERB_RE", "_SUMMARY_CAM_TERM_RE",
+        "_DETAIL_CONTROL_RE", "_SOUND_META_RE", "_WRITTEN_MICRO_RE", "_PLAIN_BANNED_RE",
+        "_EYE_STATE_RE", "_GOAL_WHITELIST_RE", "_STATION_SENTENCE_RE", "_AUDITORS",
+    )
+    for banned in banned_semantic:
+        if banned in txt:
+            errors.append("H3 程序入口回挂语义词表/正则审计器：%s（语义须交模型复核终检）" % banned)
+
+    # 3) 延续分析模板口径
+    if "五官发型、服装、配饰、配件等完全保留" in txt:
+        errors.append("H3 延续分析仍用逐项枚举五官/穿着的旧模板（人物须统一「身份、[具体特征、]面容、发型、服装等全部外观完全保留」，其余全交参考图）")
+    if "等标志性外观完全保留" in txt or "，其余与<Picture" in txt:
+        errors.append("H3 延续分析仍用「标志性外观 / 其余与<Picture N>一致」冗余句式（人物须统一「<Picture N>中<类别词>身份、[具体特征、]面容、发型、服装等全部外观完全保留。」）")
+    if "<Picture %d>中%s身份%s、面容、发型、服装等全部外观完全保留。" not in txt:
+        errors.append("H3 延续分析缺人物统一模板出口（<Picture N>中<类别词>身份、[具体特征、]面容、发型、服装等全部外观完全保留。）")
+
+    # 4) 摘要三槽唯一出口（不维护动作白名单 / 位置禁写正则）
+    if "def summary_scene_phrase(" not in txt or "def summary_interaction_phrase(" not in txt \
+            or "def summary_flow_phrase(" not in txt:
+        errors.append("H3 摘要三槽唯一出口缺失（summary_scene_phrase / summary_interaction_phrase / summary_flow_phrase）")
+    op_path = os.path.join(h3_dir, "scripts", "h3_prompt_operator.py")
+    if os.path.isfile(op_path):
+        _op = _read_text(op_path)
+        for fn in ("summary_scene_phrase(", "summary_interaction_phrase(", "summary_flow_phrase("):
+            if fn not in _op:
+                errors.append("H3 公共转换端摘要未走唯一出口：%s" % fn)
+        if "的画面中央" in _op or " 中演绎剧情。" in _op:
+            errors.append("H3 公共转换端摘要仍硬写「演绎剧情」或具体画面位置（须统一走 summary_scene_phrase()）")
+        if ('head = "画面第一帧就是 "' in _op or 'head.startswith("画面第一帧就是")' in _op
+                or 'comp = ("构图保持人物在画面合理位置' in _op or 'comp = ("构图全程保持人物同框' in _op):
+            errors.append("H3 公共转换端仍把 head 流程控制字段 / 空话构图兜底拼进详细描述")
+        if "def camera_line(" not in _op or "def spatial_anchor_sentence(" not in _op:
+            errors.append("H3 公共转换端缺镜头语言三槽与空间坐标锚定出口（camera_line / spatial_anchor_sentence）")
+        if ("def renumber_subjects(" not in _op or "subject_map" not in _op
+                or "无额外音效" in _op or "场景自然声" in _op):
+            errors.append("H3 公共转换端未按本镜出场主体局部连续重编号 / 仍带「无额外音效」兜底元说明")
+        if "def add_gaze(" in _op or "def add_expression(" in _op or "def append_to_first_beat(" in _op:
+            errors.append("H3 公共转换端仍保留自动硬塞表情/视线动作的函数（add_gaze / add_expression）")
+
+    # 5) 模型复核在链：enforce_h3_conversion 默认 require_review=True 并调 require_model_review
+    if "def enforce_h3_conversion(" in txt:
+        i = txt.find("def enforce_h3_conversion(")
+        j = txt.find("\n\n\n", i)
+        body = txt[i:j if j > 0 else i + 4000]
+        if "require_review=True" not in body:
+            errors.append("enforce_h3_conversion 默认未开启模型复核（require_review 须默认 True）")
+        if "model_review_gate" not in body or ("require_model_review(" not in body and "_require_review(" not in body):
+            errors.append("enforce_h3_conversion 未调用模型复核门禁 require_model_review()")
+
+    # 6) 各管线提交端统一出口
+    render_path = os.path.join(skills_root, "fxai-story-mv", "scripts", "story_render_shortdrama.py")
+    if os.path.isfile(render_path):
+        _rp = _read_text(render_path)
+        if "subject_maps=subject_maps" not in _rp or "FALLBACK_SFX" in _rp or "无额外音效" in _rp:
+            errors.append("剧情 MV 提交端未按本镜映射裁剪参考图 / 仍带兜底音效元说明")
+    node_path = os.path.join(h3_dir, "scripts", "h3_pipeline_node.py")
+    if not os.path.isfile(node_path):
+        errors.append("H3 转换通用管线节点缺失：h3_pipeline_node.py")
+    else:
+        _nd = _read_text(node_path)
+        if ("def default_run(" not in _nd or "def default_spec(" not in _nd
+                or "def default_feeds(" not in _nd or "GATE.enforce_h3_conversion(" not in _nd
+                or "def gate(" not in _nd):
+            errors.append("H3 转换通用管线节点未封装「输入→转换→规则加载+门禁+模型复核」整节")
+        if "def _upstream_storyboard(" in _nd or "def _audit_upstream_binding(" in _nd:
+            errors.append("H3 转换通用节点不得自造产线专属判据（须统一调公共门禁 enforce_h3_conversion）")
+    for label, path in (
+        ("剧情 MV 立项任务链", os.path.join(skills_root, "fxai-story-mv", "scripts", "story_init.py")),
+        ("剧情 MV 任务入口", os.path.join(skills_root, "fxai-story-mv", "scripts", "task_entry.py")),
+        ("唱歌 MV 任务入口", os.path.join(skills_root, "fxai-singing-mv", "scripts", "task_entry.py")),
+    ):
+        if os.path.isfile(path) and "h3_pipeline_node" not in _read_text(path):
+            errors.append("%s 未引入 H3 转换通用管线节点（须由节点壳统一封装转换+门禁验收）" % label)
+    required = [
+        ("H3 公共转换端", os.path.join(h3_dir, "scripts", "h3_prompt_operator.py")),
+        ("剧情 MV 提交端", os.path.join(skills_root, "fxai-story-mv", "scripts", "story_render_shortdrama.py")),
+        ("短剧提示词门禁", os.path.join(skills_root, "fxai-short-drama", "drama_gate.py")),
+        ("短剧渲染提交端", os.path.join(skills_root, "fxai-short-drama", "drama_pipeline.py")),
+        ("广告 MV 提交端", os.path.join(skills_root, "fxai-ad-video", "scripts", "ad_drama_video.py")),
+        ("唱歌 MV 提交端", os.path.join(skills_root, "fxai-singing-mv", "singing_core.py")),
+        ("MV/口播公共转换端", os.path.join(skills_root, "fxai-audio-video", "audio_video.py")),
+        ("数字人口播提交端", os.path.join(skills_root, "fxai-digital-human-video", "dh_video.py")),
+        ("数字人分镜预检", os.path.join(skills_root, "fxai-digital-human-video", "scripts", "preflight.py")),
+    ]
+    for label, path in required:
+        if not os.path.isfile(path):
+            errors.append("%s缺失：%s" % (label, path))
+            continue
+        body = _read_text(path)
+        if "enforce_h3_conversion(" not in body:
+            errors.append("%s未走 H3 门禁唯一公共出口 enforce_h3_conversion（全管线须一致）" % label)
+        if ("audit_ref2va_six_segment(" in body or "audit_short_drama_six_segment(" in body) \
+                and label not in ("H3 公共转换端",):
+            errors.append("%s 直接调底层 H3 门禁函数（须经 enforce_h3_conversion 统一加载规则全文）" % label)
+
+
+def check_general_spec_scope(errors):
+    """通用规范边界 ↔ 打斗专项归属 ↔ 中文正文口径（2026-12-23 用户定）。
+
+    通用 = 任何类型视频都要用到的语法句式范式；打斗专属写法一律归 fxai-combat-design。
+    防止「战斗发力链 / 战斗范本四段 / 英文四段」回潮进公共规范或 H3 写作规范。
+    """
+    std_scripts = os.path.dirname(os.path.abspath(__file__))
+    skills_root = os.path.dirname(os.path.dirname(std_scripts))
+    data = os.path.join(std_scripts, "film_spec_data.py")
+    combat_doc = os.path.join(skills_root, "fxai-combat-design",
+                              "references", "11-战斗动作力学与一镜到底镜头范式.md")
+    spec03 = os.path.join(skills_root, "fxai-h3-video-prompt",
+                          "scripts", "specs", "spec_03.py")
+    h3_gate = os.path.join(skills_root, "fxai-h3-video-prompt", "h3_format_gate.py")
+
+    # 公共规范 21 / 22 / 28 册不得写进打斗专属的实质条文（指向打斗层的指针不算）
+    combat_marks = ("腰胯 / 肩背启动", "范本四段）", "入戏（前景擦镜",
+                    "《万潮听令》", "爆发判定点：给一个明确时刻",
+                    "动作—镜头—特效耦合：写「谁引导谁」")
+    try:
+        import importlib.util as _ilu
+        _sp = _ilu.spec_from_file_location("_std_scope_film_spec_data", data)
+        _md = _ilu.module_from_spec(_sp)
+        _sp.loader.exec_module(_md)
+        for sid in ("21", "22", "28"):
+            body = _md.SPEC.get(sid, "")
+            for mark in combat_marks:
+                if mark in body:
+                    errors.append("公共规范 %s 册混入打斗专属条文「%s」，须迁至 fxai-combat-design/references/11" % (sid, mark))
+    except Exception as exc:
+        errors.append("公共规范边界检查读 film_spec_data.SPEC 失败：%s" % exc)
+
+    # 打斗专属迁出落点必须在，且指向登记
+    if not os.path.isfile(combat_doc):
+        errors.append("打斗专属范式缺失：fxai-combat-design/references/11-战斗动作力学与一镜到底镜头范式.md")
+    else:
+        body = _read_text(combat_doc)
+        for mark in ("发力链", "范本四段", "动作—镜头—特效耦合"):
+            if mark not in body:
+                errors.append("打斗专项 11 册缺迁出条文：%s" % mark)
+        skill_md = os.path.join(skills_root, "fxai-combat-design", "SKILL.md")
+        if "references/11-战斗动作力学与一镜到底镜头范式.md" not in _read_text(skill_md):
+            errors.append("fxai-combat-design/SKILL.md 未登记 11 册")
+
+    # 中文正文口径：英文四段旧口径不得回潮
+    if os.path.isfile(spec03):
+        body = _read_text(spec03)
+        if "四段正文（摘要 / 详细描述 / 整体音效 / 非叙事音乐）全部英文" in body:
+            errors.append("H3 写作规范 03 册回潮为英文四段口径")
+    if os.path.isfile(h3_gate):
+        body = _read_text(h3_gate)
+        for mark in ("_ENGLISH_SECTIONS", "该段须全英文"):
+            if mark in body:
+                errors.append("H3 门禁回潮为英文四段分支：%s" % mark)
+        if "须用中文按公共规范 28 册语法句式落笔" not in body:
+            errors.append("H3 门禁入口缺中文正文口径判据（英文四段回潮防护）")
+
+
+def check_api_gate(root, errors, notes):
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "fxai-common"))
+    import api_guard
+    for path in iter_files(root):
+        if not path.endswith(".py"):
+            continue
+        try:
+            with open(path, encoding="utf-8") as f:
+                code = f.read()
+        except (OSError, UnicodeDecodeError):
+            continue
+        for item in api_guard.audit_code(path, code):
+            errors.append(item)
+
+
 def audit(root, junk=False, fix=False):
     """只有 ERROR 一个层级：命中即失败；notes 仅承载「已自动补段」这类进度回执。"""
     name = os.path.basename(root.rstrip("\\/"))
@@ -548,6 +928,10 @@ def audit(root, junk=False, fix=False):
     check_video_frame_contract(root, name, errors)
     check_aigc_mark_contract(root, name, errors)
     check_delivery_bitrate_contract(root, name, errors)
+    check_film_spec_gate_contract(errors)
+    check_h3_prompt_gate_entry(errors)
+    check_general_spec_scope(errors)
+    check_api_gate(root, errors, notes)
     for path in iter_files(root):
         rel = os.path.relpath(path, root).replace("\\", "/")
         if rel.startswith("scripts/") and rel.endswith("check_standard.py"):
@@ -574,6 +958,8 @@ def main():
     ap.add_argument("--skills-root", help="批量：扫该目录下全部 fxai-* 技能")
     ap.add_argument("--junk", action="store_true", help="加查垃圾文件与孤儿目录")
     ap.add_argument("--fix", action="store_true", help="自动补项目清单指针段（幂等）")
+    ap.add_argument("--workflow-audit", action="store_true",
+                    help="出包前加查：fxai-workflow 的全部工作流依赖是否登记齐全（别名/指纹/安装源）")
     args = ap.parse_args()
 
     if args.skills_root:
@@ -611,6 +997,19 @@ def main():
         return 2
     name, errors, notes = audit(root, junk=args.junk, fix=args.fix)
     report(name, errors, notes)
+    if args.workflow_audit and name == "fxai-workflow":
+        try:
+            home = os.path.expanduser("~")
+            wf_dir = os.path.join(home, ".workbuddy", "skills", "fxai-workflow")
+            if wf_dir not in sys.path:
+                sys.path.insert(0, wf_dir)
+            import workflow_readiness as WR
+            rep = WR.audit()
+            print(WR.format_audit(rep))
+            if not rep["pass"]:
+                errors = list(errors) + ["工作流发布检查：%d 项未登记/占位节点" % len(rep["errors"])]
+        except Exception as e:
+            notes.append("工作流发布检查跳过：%r" % (e,))
     return 1 if errors else 0
 
 

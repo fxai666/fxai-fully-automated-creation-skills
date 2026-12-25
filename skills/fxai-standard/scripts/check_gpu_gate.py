@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """GPU 提交前门禁 + 500/OOM 自我修复。
 
-判据正文见 references/01-产出铁律.md「GPU 提交前门禁」。
+判据正文见 scripts/load_std_spec.py 01「GPU 提交前门禁」。
 一处实现多处指针：提交公共层在 POST /prompt 前调用 gate()，失败时调用 self_heal()。
 内置 POST /free 只置标记、由 prompt_worker 下轮消费，本门禁以同步硬回收接口为准。
 

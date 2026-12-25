@@ -1,6 +1,6 @@
 ---
 name: fxai-work-handoff
-description: 工作交接清单。把一个做到一半的项目交给下一个接手的 AI 同事或人：在**当前实际工作的项目文件夹根目录**写 `工作交接清单.md`，写清做到哪一步、下一步做什么、在哪个文件里做、用什么命令、做完怎么验收、哪些不许动。当用户说「交接 / 交接给下一个人 / 换人接手 / 写个交接清单 / 先停，交给下一个 AI 继续」时使用。只写这一份文档，不动产物、不跑生成任务、不改项目代码。
+description: 工作交接清单。把一个做到一半的项目交给下一个接手的 AI 同事或人：在**当前实际工作的项目文件夹根目录**写 `工作交接清单.md`，写清做到哪一步、下一步做什么、在哪个文件里做、用什么命令、做完怎么验收、哪些不许动。当用户说「交接 / 交接给下一个人 / 换人接手 / 写个交接清单 / 先停，交给下一个 AI 继续」时使用。只写这一份文档，不动产物、不跑生成任务、不改项目代码。 <!-- std:allow -->
 agent_created: true
 ---
 
@@ -49,6 +49,6 @@ python -B $S/handoff.py show  <项目目录>                     # 打印节标�
 
 ## 指针
 
-- 产物落点、`_tmp`、交付版本口径：`fxai-standard/references/01-产出铁律.md`。
-- 项目建档与记忆：`fxai_project.py`（`init` / `stage` / `memory`）；记忆写法：`fxai-standard/references/09-会话记忆.md`。
+- 产物落点、`_tmp`、交付版本口径：`fxai-standard/scripts/load_std_spec.py 01`。
+- 项目建档与记忆：`fxai_project.py`（`init` / `stage` / `memory`）；记忆写法：`fxai-standard/scripts/load_std_spec.py 09`。
 - 接手方要用的技能册由清单「记忆与标准指针」一节列明，不复制正文。

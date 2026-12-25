@@ -372,8 +372,12 @@ def activate_window(hwnd: int) -> bool:
     return foreground_window() == hwnd
 
 
-def resize_client(hwnd: int, width: int, height: int, move: bool = True) -> tuple[int, int]:
-    """把客户区精确调整为 width x height（窗口边框由系统算），并移到主屏居中略偏左上。"""
+def resize_client(hwnd: int, width: int, height: int, move: bool = True,
+                  origin: tuple[int, int] | None = None) -> tuple[int, int]:
+    """把客户区精确调整为 width x height（窗口边框由系统算），并移到主屏居中略偏左上。
+
+    origin 给出时把窗口外框左上角贴到该屏幕坐标（统一窗口基准用 (0,0)）。
+    """
     import time as _t
 
     wr = RECT()
@@ -387,8 +391,7 @@ def resize_client(hwnd: int, width: int, height: int, move: bool = True) -> tupl
         user32.ShowWindow(hwnd, 9)  # SW_RESTORE
         _t.sleep(0.3)
 
-    x = 40 if move else wr.left
-    y = 40 if move else wr.top
+    x, y = (int(origin[0]), int(origin[1])) if origin else ((40, 40) if move else (wr.left, wr.top))
     SWP_NOZORDER = 0x0004
     SWP_SHOWWINDOW = 0x0040
     user32.SetWindowPos(hwnd, 0, x, y, width + dw, height + dh, SWP_NOZORDER | SWP_SHOWWINDOW)

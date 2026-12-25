@@ -35,7 +35,7 @@
 2. **凤希AI伴侣（软件）已安装**，并在其界面里指定好「软件安装目录」与「软件数据目录」。这两个目录会被写入 `~/.workbuddy/fxai_global.json` 的 `software_install_dir` 与 `software_data_dir`：
    - ffmpeg（**带 libass 的 full_build**，含去噪滤镜）位于 `{software_install_dir}\ffmpeg\ffmpeg.exe`。
    - whisper 环境是独立 conda env：`{software_data_dir}/conda/env/whisper`（解释器 `python.exe` 在环境根目录，按规范置于软件数据目录下的 conda/env 中）；脚本统一按 `software_data_dir` 定位它，字幕识别前先使用此环境；传统 venv 布局不适用。
-   - 自查：`ffmpeg -filters | grep -w subtitles` 应能看到 `subtitles`；`{software_data_dir}/conda/env/whisper\python.exe -c "import faster_whisper"` 不应报错。
+   - 自查：`ffmpeg -filters | grep -w subtitles` 应能看到 `subtitles`；`{software_data_dir}/conda/env/whisper\python.exe -c "import faster_whisper"` 应正常返回。
 3. **whisper 模型**：由 whisper 程序自己管（`whisper_server.py` 顶部 `MODEL_NAME`，当前 large-v3 满血版，随程序包分发在程序目录 `model\` 下）；`fxai_global.json` 只记 `whisper_dir`（程序安装位置），模型不进全局配置。
 4. **Python 依赖 Pillow（仅可选套件需要）**：多平台发布套件（`platform_publish.py`）默认不跑；只有显式要求逐站物料时才需要 `PIL` 做封面裁切。到时装 `pip install Pillow` 即可；若用 WorkBuddy 托管 Python，在它的 venv 里装。封面中文字体走 `%WINDIR%/Fonts/simhei.ttf`（黑体，Windows 自带），缺失则退回系统默认字体（中文可能渲染异常）。
 

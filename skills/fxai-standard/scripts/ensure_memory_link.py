@@ -16,7 +16,7 @@
     3  待对齐（未加 --apply）
     1  出错
 
-口径与判据见 fxai-standard `references/09-会话记忆.md`「记忆空间目录」。
+口径与判据见 fxai-standard `scripts/load_std_spec.py 09`「记忆空间目录」。
 """
 
 import argparse

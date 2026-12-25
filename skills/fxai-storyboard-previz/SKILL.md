@@ -1,6 +1,6 @@
 ---
 name: fxai-storyboard-previz
-description: 分镜故事板预演（画面 pre-viz）。把用户给的多张参考图（角色图／环境图／道具图，可混搭）整合成统一世界观，编成有因果的故事弧，拆镜号，产出宫格线稿故事板 + 关键帧单图 + 可直接复制的生图提示词。当用户说「做故事板／分镜故事板／宫格图／关键帧／pre-viz／画面预演／多图参考出分镜／先出线稿看看／镜头联络表」时使用。不做：H3 六段式提示词（走 fxai-h3-video-prompt）、短剧分镜脚本（走 fxai-short-drama-script）、MV 成片生成（走 fxai-mv-pipeline）。
+description: 分镜故事板预演（画面 pre-viz）。把用户给的多张参考图（角色图／环境图／道具图，可混搭）整合成统一世界观，编成有因果的故事弧，拆镜号，产出宫格线稿故事板 + 关键帧单图 + 可直接复制的生图提示词。当用户说「做故事板／分镜故事板／宫格图／关键帧／pre-viz／画面预演／多图参考出分镜／先出线稿看看／镜头联络表」时使用。不做：H3 六段式提示词（走 fxai-h3-video-prompt）、短剧分镜脚本（走 fxai-short-drama-script）、MV 成片生成（走 fxai-singing-mv）。
 ---
 
 # 分镜故事板预演（pre-viz）
@@ -17,8 +17,9 @@ description: 分镜故事板预演（画面 pre-viz）。把用户给的多张�
 | 文字分镜脚本（六要素） | `fxai-short-drama-script` |
 | **画面预演（宫格线稿 + 关键帧）** | **本技能** |
 | 表演设计（欲求/潜台词/反应链） | `fxai-acting-design` |
+| 导演设计（跨段连续性/题材镜头语法/画面硬指标） | `fxai-directing-design` |
 | H3 六段式提示词 | `fxai-h3-video-prompt` |
-| 成片生成 | `fxai-short-drama` / `fxai-mv-pipeline` 等 |
+| 成片生成 | `fxai-short-drama` / `fxai-singing-mv` 等 |
 
 **只做预演，不做成片**：本技能产出的是给人确认的线稿、给生图模型的关键帧提示词。它**不改写**剧本与分镜，**不提交**任何视频任务。
 
@@ -39,6 +40,10 @@ description: 分镜故事板预演（画面 pre-viz）。把用户给的多张�
 4. **宫格与关键帧**（03、04 册）：按 H3 段出图——一段一张宫格，取 4/6 帧且**正好填满**；每帧出一张单图 + 一份七字段卡。9/12 帧只用于纯给人看的总图。
 5. **提示词清单**（05 册）：把逐帧提示词整理成可复制、可单帧重生成的清单。
 6. **时间轴换算**（04 册七节）：镜号秒数 → `av.h3_segment_count()` 段数 → 每段帧数 → 里程碑帧落 `At MM:SS.mmm`。帧不等于动作拍，一段 2–4 个切点，过程帧不落切点。
+
+## 2.5 🔴 导演规范由程序加载（开工先跑）
+
+镜头设计/画面预演开工先跑 `python <fxai-directing-design>/scripts/load_rules.py storyboard [--genre <题材>]`，程序把画面硬指标、场景叙事重心、题材镜头语法加载输出——直接消费输出，不翻手册。连续性审查另跑 `--stamp continuity <项目根>` 写凭据、交稿前 `--check-stamp continuity <项目根>` 过门禁。
 
 ## 3. 硬规矩速查（每次自审）
 
@@ -74,7 +79,7 @@ description: 分镜故事板预演（画面 pre-viz）。把用户给的多张�
 ## 5. 工具
 
 ```bash
-# 往宫格总图写「镜头/表演/音效」三行标注（生图模型写不准中文长句）
+# 往宫格总图写「镜头/表演/音效」三行标注（生图模型写不准中文长句） <!-- std:allow -->
 python scripts/annotate_grids.py --base <宫格目录> --config <annotations.json> --layout 2x2
 ```
 

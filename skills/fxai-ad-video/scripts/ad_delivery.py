@@ -5,7 +5,7 @@
 用法：
     python ad_delivery.py <项目目录> [--title 项目名]
 
-规范见 fxai-ad-video/references/06。
+规范见程序内置键 06（fxai-ad-video/scripts/load_ad_spec.py）。
 """
 import argparse
 import json
@@ -110,7 +110,7 @@ def build(root, title):
 
     data = {
         "project": title,
-        "project_root": os.path.abspath(root),
+        "project_root": ".",
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "summary": {
             "videos": len(vinfo),
@@ -131,7 +131,7 @@ def build(root, title):
 
     lines = ["# 交付清单 · %s" % title, "",
              "- 生成时间：%s" % data["generated_at"],
-             "- 项目目录：`%s`" % os.path.abspath(root), ""]
+             "- 项目目录：`.`（项目根）", ""]
 
     lines += ["## 一、成片", ""]
     if vinfo:
@@ -182,12 +182,18 @@ def build(root, title):
               "- [ ] 时长 / 音画 / 文字层三项核对通过",
               "- [ ] 项目清单 `deliver` 段已登记", ""]
 
-    with open(os.path.join(root, "delivery.json"), "w", encoding="utf-8", newline="\n") as f:
+    _std = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                        "fxai-standard", "scripts")
+    if _std not in sys.path:
+        sys.path.insert(0, _std)
+    import file_index as fi
+    md_path = os.path.join(root, fi.resolve(root, "交付清单.md"))
+    with open(os.path.join(root, "交付清单.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
         f.write("\n")
-    with open(os.path.join(root, "交付清单.md"), "w", encoding="utf-8", newline="\n") as f:
+    with open(md_path, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lines))
-    return data
+    return data, md_path
 
 
 def main():
@@ -199,9 +205,9 @@ def main():
     if not os.path.isdir(root):
         raise SystemExit("目录不存在：%s" % root)
     title = args.title or os.path.basename(root.rstrip("\\/"))
-    data = build(root, title)
+    data, md_path = build(root, title)
     s = data["summary"]
-    print("OK  %s" % os.path.join(root, "交付清单.md"))
+    print("OK  %s" % md_path)
     print("    成片 %d 条 / 音频 %d 条（%.2fs）/ 贴片 %d 条 / 节拍 %d 条 / 待确认 %d 项"
           % (s["videos"], s["audios"], s["audio_total_seconds"],
              s["infocards"], s["beats"], len(data["pending"])))

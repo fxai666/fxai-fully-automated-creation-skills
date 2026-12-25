@@ -5,11 +5,11 @@
 用法：
     python check_project_clean.py <项目目录> [--json] [--strict]
 
-判据见 references/01-产出铁律.md，与客户端 tool/project/js/projectkit.js 同源：
+判据见 scripts/load_std_spec.py 01，与客户端 tool/project/js/projectkit.js 同源：
   - 垃圾：__pycache__ / *.pyc / node_modules / .git / .ipynb_checkpoints /
     Thumbs.db / desktop.ini / ~$* / *.tmp / *.part —— 出现在项目根与交付目录即不合规。
   - 过程目录：`_` 前缀目录（白名单 _base 除外）属中间产物，交付时删除。
-  - 归档目录：`_归档*` / `_backup*` / `备份` / `历史版本` / `旧版` 一律不合规（不得留档）。
+  - 归档目录：`_归档*` / `_backup*` / `备份` / `历史版本` / `旧版` 一律交付即清。
   - 过程文件：代码 / 日志 / 进程号 / 中间态 / 自检帧，交付时删除。
   - 过程区残留：`_tmp` 等过程区内仍有文件即不合规（交付前清空到 0）。
   - 历史版本：交付目录里同一交付物的旧版 / 变体（去品牌条 / v2 / 备份 / draft…）
@@ -23,6 +23,7 @@
   - 项目清单：项目根须写 _fxai_project.json（category + title），缺项即不合规。
   - 项目记忆：项目根须有 `_fxai_memory.md`，且项目目录内自带记忆空间
     `.workbuddy/memory/`（MEMORY.md 指向口径真身、日志落这里），缺一即不合规。
+  - 接口唯一出口：项目内代码不得出现 ComfyUI 原生接口路径与直连请求调用。
 
 退出码：0 = 干净；1 = 有不合规项；2 = 目录不存在。
 全部判据默认即失败（2026-12-06 起不再分「提示项」）：过程目录 / 归档目录 / 过程区残留 /
@@ -56,7 +57,7 @@ JUNK_EXT = {'.pyc', '.pyo', '.pyd', '.tmp', '.temp', '.part', '.crdownload', '.d
 # 技能约定的中间产物目录：允许存在，内容不计为交付物；交付时须清空
 WORK_DIRS = {'_tmp', '_work', '_cache', '_logs', '_debug'}
 
-# 归档 / 备份类目录：项目内一律不得存在（源码在仓库、成片已交付，本地留副本只占空间）
+# 归档 / 备份类目录：项目内一律交付即清（源码在仓库、成片已交付）
 ARCHIVE_DIR_RE = re.compile(
     r'^(?:_?归档|_?备份|_?backup|_?archive|_?历史版本|_?旧版|_?历史|_?存档)', re.I)
 
@@ -136,7 +137,7 @@ def scan(root):
             low = d.lower()
             path = (rel + '/' + d).lstrip('/')
             if ARCHIVE_DIR_RE.match(low):
-                junk.append({'path': path, 'kind': 'dir', 'why': '归档/备份目录（交付即删，不得留档）'})
+                junk.append({'path': path, 'kind': 'dir', 'why': '归档/备份目录（交付即删）'})
                 continue
             if low in WORK_DIRS:
                 work.append(path)
@@ -197,7 +198,7 @@ def check_manifest(root):
 
 
 # 服务端素材在交付清单里只记服务端相对路径（<子目录>/<文件名>）；
-# 本机盘符绝对路径（C:/ I:/ K:\ 等）不得出现在任何清单字段值里。
+# 清单字段值只写服务端相对路径或环境解析后的路径。
 ABS_DRIVE_RE = re.compile(r'(?:^|[^\w])[A-Za-z]:[\\/]')
 
 
@@ -303,9 +304,9 @@ def check_prompt_doc(root):
         segs = gate.SEG_ORDER
     except Exception:
         return '公共门禁 h3_format_gate 不可用，无法校验提示词版式'
-    shots = re.findall(r'(?m)^##\s+(镜头|分镜|场景)\s*\d+', body)
+    shots = re.findall(r'(?m)^##\s+(镜头|分镜|场景)\s*(?:\d+|[一二三四五六七八九十百]+)', body)
     if not shots:
-        return '提示词.md 缺镜头节（应写 ## 镜头 N · 简述（起止秒），见 07 册）'
+        return '提示词.md 缺场景节（应写 ## 场景一 · 简述（起止秒），见 07 册）'
     heads = re.findall(r'(?m)^###\s+(.+?)\s*$', body)
     missing = [s for s in segs if s not in heads]
     if missing:
@@ -340,6 +341,17 @@ def check_memory(root):
     return {'ok': True, 'msg': '%d 字符 / %s' % (len(body), msg)}
 
 
+def check_api_gate(root):
+    _common = os.path.normpath(os.path.join(_HERE, '..', '..', 'fxai-common'))
+    if _common not in sys.path:
+        sys.path.insert(0, _common)
+    try:
+        import api_guard
+    except Exception as e:
+        return ['接口唯一出口校验不可用：%s' % e]
+    return api_guard.audit_project(root)
+
+
 def brief(items, limit=15):
     lines = ['  ' + str(x) for x in items[:limit]]
     if len(items) > limit:
@@ -365,13 +377,14 @@ def main(argv):
     abs_refs = check_delivery_refs(root)
     runtime_err = check_runtime_url(root)
     prompt_err = check_prompt_doc(root)
+    api_err = check_api_gate(root)
     soft = (len(stray) + len(procs) + len(layers) + len(stale)
             + (1 if tmp_left['files'] else 0)
             + (0 if man['ok'] else 1))
     # 全部判据默认硬失败（2026-12-06 用户定：能程序判断的一律当失败项，
     # --strict 为兼容参数，行为同默认）。
     failed = (bool(junk) or bool(text_wrong) or bool(abs_refs) or bool(runtime_err)
-              or bool(prompt_err) or (not mem['ok']) or soft > 0)
+              or bool(prompt_err) or bool(api_err) or (not mem['ok']) or soft > 0)
 
     if as_json:
         print(json.dumps({
@@ -388,6 +401,7 @@ def main(argv):
             'abs_refs': abs_refs,
             'runtime_url': runtime_err or 'OK',
             'prompt_doc': prompt_err or 'OK',
+            'api_gate': api_err or 'OK',
             'manifest': man,
             'memory': mem,
         }, ensure_ascii=False, indent=2))
@@ -433,6 +447,11 @@ def main(argv):
         print('提示词文档：不合规 — %s（见 07 册「人读版排版」）' % prompt_err)
     elif not gen:
         print('提示词文档：N/A（本项目无生成提示词）')
+    if api_err:
+        print('接口唯一出口不合规 %d 处（服务端请求只经封装方法，禁用 ComfyUI 原生接口）：' % len(api_err))
+        print('\n'.join(brief(api_err, 15)))
+    else:
+        print('接口唯一出口：通过（无原生接口路径与直连请求）')
     print('项目清单：%s' % ('%s OK' % MANIFEST if man['ok'] else '不合规 — ' + man['msg']))
     print('项目记忆：%s' % ('%s OK（%s）' % (MEMORY, mem['msg']) if mem['ok']
                           else '不合规 — %s（项目口径与记忆空间只落项目目录，见 01 册「记忆分层」）' % mem['msg']))

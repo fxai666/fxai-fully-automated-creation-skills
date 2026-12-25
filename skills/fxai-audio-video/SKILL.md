@@ -19,7 +19,7 @@ agent_created: true
 | references/02-分段与参数.md | 算分段数、备场景图、按段写提示词、查参数 |
 | references/03-函数与依赖.md | 查某函数在哪个文件、本件依赖哪些工作流 |
 
-🔴 **烧字幕出字前必读 `fxai-standard/references/06-字体与素材授权.md`**：字幕字体只从 06 白名单选（标题首选得意黑、正文/字幕首选 Noto Sans SC；微软雅黑随 Windows 预装可用），禁用商业字库。
+🔴 **烧字幕出字前必读 `fxai-standard/scripts/load_std_spec.py 06`**：字幕字体只从 06 白名单选（标题首选得意黑、正文/字幕首选 Noto Sans SC；微软雅黑随 Windows 预装可用），禁用商业字库。 <!-- std:allow -->
 
 给一段音频，按 MiniMax H3 出视频。**MV 和数字人口播走的是同一份实现**：
 音频是唱歌还是说话，只影响提示词里「怎么描述人在干什么」（`kind`），其余

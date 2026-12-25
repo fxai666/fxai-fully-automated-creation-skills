@@ -288,12 +288,16 @@ class Runner:
         time.sleep(0.2)
         # 画布尺寸自愈：需要用户操作时窗口会被缩小让位，回来后必须还原，
         # 否则按区域录的坐标全部失效。
-        rec = self.site_data.get("client")
+        rec = regions.unified_client() or self.site_data.get("client")
         if rec and rec[0] and rec[1]:
             _x, _y, cw, ch = api.client_rect(hwnd)
             if abs(cw - rec[0]) > 3 or abs(ch - rec[1]) > 3:
-                got = api.resize_client(hwnd, int(rec[0]), int(rec[1]))
-                self.log("canvas_restore", want=list(rec), got=list(got))
+                got = api.resize_client(
+                    hwnd, int(rec[0]), int(rec[1]),
+                    origin=(0, 0) if regions.unified_client() else None,
+                )
+                self.log("canvas_restore", want=list(rec), got=list(got),
+                         basis="unified" if regions.unified_client() else "site")
                 time.sleep(0.3)
         browser.remember(hwnd)
         return api.client_rect(hwnd)

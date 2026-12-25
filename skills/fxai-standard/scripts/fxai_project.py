@@ -92,7 +92,7 @@ def path_of(root):
 
 
 def load(root):
-    """读清单。不存在返回 None；存在但坏了直接抛错，绝不覆盖用户数据。"""
+    """读清单。不存在返回 None；存在但坏了直接抛错，用户数据保持原样。"""
     p = path_of(root)
     if not os.path.isfile(p):
         return None

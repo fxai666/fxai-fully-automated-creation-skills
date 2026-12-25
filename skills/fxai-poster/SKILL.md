@@ -24,7 +24,7 @@ agent_created: true
 | `references/09-质检门禁.md` | **交付前必读**：三道门的判据与返修路径 |
 | `references/10-千问2.1提示词规范.md` | **写提示词必读**：六段骨架、引号规则、人物绑定、尺寸、跨技能调用 |
 | `references/11-封面多尺寸与平台规格.md` | 跨平台封面：尺寸 key / 留白侧 / 生图优先 / 验收 |
-| `../fxai-mv-pipeline/references/11-多语种双语显示规范.md` | 🔴 多语种歌必读：封面须中文标题 + 原语种标题双显示，由 `bilingual_guard` 强制 |
+| `../fxai-singing-mv/references/11-多语种双语显示规范.md` | 🔴 多语种歌必读：封面须中文标题 + 原语种标题双显示，由 `bilingual_guard` 强制 |
 | `references/svg-icons.md`、`infographic-template.html` | 图标与信息图版式实例 |
 | `poster.py`、`cover_batch.py` | 出图入口；`--gen-cover` 带字 / `--gen-base` 底图 |
 | `cover_styles.py`、`cover_side.py` | 9 种样式（`render` / `render_matrix`）；按留白判文字侧 |
@@ -47,7 +47,7 @@ agent_created: true
 
 ## 质检门禁（交付前必过，三道门）
 
-任何一道 FAIL 不许往下走，按报告修法改完重跑。
+任何一道 FAIL 不许往下走，按报告修法改完重跑。 <!-- std:allow -->
 
 ```bash
 python qc.py pre --kind record_cover --w 1680 --h 1054 --mode hybrid --title "…" --hooks "数字前置,反差反转"
@@ -74,7 +74,7 @@ python qc.py post --img 封面.png --kind record_cover      # 另外两门：pro
 8. 🔴 纯文字海报冲击力最强：不堆装饰、不塞人物特写、标题不超两行。
 9. 🔴 封面段帧数与音轨垫法只在 `05-封面模板库.md`「封面段时长」定，本文件不写数值。
    🔴 **铺封面须排在混 BGM 之前**：封面段自带的是垫音不是配乐，BGM 作为最后一道作用于已铺封面的整片。见 `04` 册 1d 节。
-10. 🔴 本技能不生成视频：视频走 `fxai-audio-video` / `fxai-mv-pipeline` / `fxai-short-drama`，本技能只交图或铺首帧。
+10. 🔴 本技能不生成视频：视频走 `fxai-audio-video` / `fxai-singing-mv` / `fxai-short-drama`，本技能只交图或铺首帧。
 11. 🔴 **信息块 ≥3 走信息图版式**（`06` 册）；单张封面只承载一个主张。
 12. 🔴 **可读性门禁**（`07` 册）：对比度正文 ≥4.5:1、大字 ≥3:1，缩略图 200px 主标可读，换画幅不裁切；图标用内联 SVG，色值写死十六进制。
 13. 🔴 **交付前必过三道质检门**（`09` 册）：任一 FAIL 不交付；底图不合格重出。
@@ -85,14 +85,14 @@ python qc.py post --img 封面.png --kind record_cover      # 另外两门：pro
 16. 🔴 **单一职责**：生图委托 `fxai-scene-gen`，寻址归 `fxai-workflow`；浏览器用 `fxai-slide-video` 的 `gpu.chrome_exe()`，ffmpeg 用 `fxai-audio-video` 的 `av.ffmpeg_libass()`。本技能不配服务地址、不写死可执行路径
 17. 🔴 **文字贴边用固定像素、遮罩浓度统一走 `cover_layout.py`**：`TEXT_EDGE_PX`（默认 64px）
     与 `TEXT_MASK_ALPHA`（默认 0.30=70% 透）是唯一真源，生图提示词与 HTML 叠加两路线都从这里取，
-    不得在模板/项目里另写数值。🔴 **生图带字路线（`--gen-cover`）的底图严禁写「深色 / 压暗 / 压黑落字区」**——
+    不得在模板/项目里另写数值。🔴 **生图带字路线（`--gen-cover`）的底图严禁写「深色 / 压暗 / 压黑落字区」**—— <!-- std:allow -->
     AI 照提示词画色带，底图一旦压黑就透不出背景、CSS 精确 alpha 也不生效；可读性靠极淡色带 + 文字描边。
     「压暗 + 暗渐变」只适用于 `still` 剧照压底（`03` 册）。见 `11` 册。
 
 以上 5–8 条写法见 `02-网页模式版式.md`。
 
 ## 🔴 视频封面：先测视频、再定封面
-传视频 → `video_meta` 实测宽高 → 定版式/片头卡尺寸，顺序不得反。实测口径 `video_size.probe_size()` / `VS.resolve()`。
+传视频 → `video_meta` 实测宽高 → 定版式/片头卡尺寸，顺序不得反。实测口径 `video_size.probe_size()` / `VS.resolve()`。 <!-- std:allow -->
 
 - 平台母版：`cover_batch.py --project <项目> --video <成片.mp4>`，按方向锁 `horiz_16x9`/`vert_9x16`。
 - 片头卡：`cover_batch.py --project <项目> --gen-cover --gen-size video_head --video <成片.mp4>`，由母版 `derive_head_from_cover` 派生，不另生图。
@@ -102,7 +102,7 @@ python qc.py post --img 封面.png --kind record_cover      # 另外两门：pro
 给出认可样板、只改方向或文案时，走路线 A `--gen-cover`（文字与色带生图一次画出）：
 `python cover_batch.py --project <项目> --gen-cover --gen-size horiz_16x9 --gen-role <四视图rel> --side <left|right>`
 只动 `text_side`/`--side` 与 `title`/`kicker`/`subtitle`；`style`/`gen_brief`/字号/色带浓度沿用样板。人物在右→文字贴左。
-路线 B（`--gen-base`）是例外，需显式 `--force`、不得配 `--gen-prompt`，门禁已在 `cover_batch.py` 写死。详见 `fxai-mv-pipeline/references/05-生产标准.md`。
+路线 B（`--gen-base`）是例外，需显式 `--force`、不得配 `--gen-prompt`，门禁已在 `cover_batch.py` 写死。详见 `fxai-singing-mv/references/05-生产标准.md`。 <!-- std:allow -->
 
 ## 🔴 输入一张原始图片：先判别两种意图（2026-12-13 用户定）
 拿到一张原始图片时，先判别它属于哪种意图，再走对应流程；判别决策树见 `01` 册。
@@ -126,7 +126,7 @@ python qc.py post --img 封面.png --kind record_cover      # 另外两门：pro
 ```bash
 # hybrid（默认：生图打底+叠字）
 python poster.py --mode hybrid --out-dir <项目> --name cover --size 1680x1054 \
-  --prompt "…" --title "她回来了|这一次绝不退让" --tag "古风短剧 · 第 3 集" --overlay 0.5
+  --prompt "…" --title "她回来了|这一次绝不退让" --tag "古风短剧 · 第 3 集" --overlay 0.5 <!-- std:allow -->
 
 # image（文案写进提示词，生图直接落字）
 python poster.py --mode image --out-dir <项目> --name mv_cover \

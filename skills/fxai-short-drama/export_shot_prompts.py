@@ -1,18 +1,38 @@
 # -*- coding: utf-8 -*-
-"""把某集 run_*.py 里的六段式提示词导出成交付文档 `镜头六段式提示词.md`。
+"""把某集 run_*.py 里的六段式提示词导出成交付文档（逻辑名 `六段式提示词.md`）。
 
 **为什么必须导出**：六段式提示词是 H3 出片的真值，只躺在 run 脚本里时人看不见、改不动、
 也没法交付。分镜脚本（人读）与六段式（机器读）是两回事，每集都要各一份、同镜号一一对应。
 
+**唯一文件入口**：读写一律经 `fxai-standard/scripts/file_index.py` 的逻辑名→物理名映射，
+本脚本不拼物理名、不接受自定义输出路径，从源头杜绝裸落盘游离文件。
+
 用法：
     python export_shot_prompts.py --run "<剧集目录>/run_<slug>_ep<N>.py"
-    python export_shot_prompts.py --run <run.py> -o 别的名字.md
 
 镜头名从同集 `完整分镜脚本.md` 的 `## 镜头N · 名（场景 · Ns）` 抓，抓不到用「镜N」兜底。
 """
 import os, re, sys, json, importlib.util, argparse
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+_SKILLS = os.path.dirname(HERE)
+_STD_SCRIPTS = os.path.join(_SKILLS, "fxai-standard", "scripts")
+if _STD_SCRIPTS not in sys.path:
+    sys.path.insert(0, _STD_SCRIPTS)
+import file_index as fi
+
+SIX_DOC = "六段式提示词.md"
 SIX = ("主体定义", "摘要", "延续分析", "详细描述", "整体音效", "非叙事音乐")
+_CN_DIGITS = "零一二三四五六七八九"
+
+
+def cn_num(n):
+    n = int(n)
+    if n < 10:
+        return _CN_DIGITS[n]
+    if n < 20:
+        return "十" + ("" if n == 10 else _CN_DIGITS[n % 10])
+    return _CN_DIGITS[n // 10] + "十" + ("" if n % 10 == 0 else _CN_DIGITS[n % 10])
 
 # 英文口径别名（MV / 口播管线用）：切段时两套都认，中文行为不变。
 _SIX_ALIAS = {
@@ -175,20 +195,22 @@ def _with_triggers(shot):
 
 def build_doc(shots, ep_dir, w1="", board=None, width=1280, height=768, audio_mode="系统生成"):
     """拼出整份 md 文本（供命令行与 drama_pipeline 自动导出共用，单一实现）。"""
-    board = board or os.path.join(ep_dir, "完整分镜脚本.md")
+    board = board or fi.path(ep_dir, "完整分镜脚本.md")
     names = shot_names(board)
     idx_names = index_names(ep_dir)
-    total = sum(int(s["duration"]) for s in shots)
+    total = sum(float(s["duration"]) for s in shots)
 
-    L = ["# 镜头六段式提示词（H3 出片用）",
+    L = ["# 六段式提示词（H3 出片用）",
          "",
          "> 喂给 Hailuo H3 的**提示词真值**（从 `run_*.py` 导出，逐字一致），与 `完整分镜脚本.md` 是两回事：",
          "> - `完整分镜脚本.md` = 人读的：画面、机位、角色、台词（中文，后期烧字幕用）",
          "> - **本文件 = 机器读的**：六段式提示词，决定 H3 出什么画面/什么声音，可复现、可改词重跑",
          "> 改画面节奏动前者，改出片效果动后者；两者必须同镜号一一对应。",
          "> 段内软换行已合并成一句一行（只动换行位置，与提交 H3 的提示词语义相同）。",
+         "> 🔴 **详细描述一律按电影行业镜头描述语言写**：主体在前 + 运动过程 + 最后什么样（见公共规范 28 册《电影镜头描述语言》，全模型通用）；"
+         "人物 / 摄影机 / 道具 / 附属物 / 环境实体 / 光位风格统一口径，禁文学修饰语与「把」字推主语；语义门禁由模型逐句复核。",
          "",
-         "**规格**：%s %d×%d ｜ %d 镜 / %d 秒 ｜ 音频=%s ｜ suppress_subtitles（画面禁字幕、后期烧录）"
+         "**规格**：%s %d×%d ｜ %d 镜 / %.2f 秒 ｜ 音频=%s ｜ suppress_subtitles（画面禁字幕、后期烧录）"
          % ("竖屏" if height > width else "横屏", width, height, len(shots), total, audio_mode),
          ""]
 
@@ -217,7 +239,7 @@ def build_doc(shots, ep_dir, w1="", board=None, width=1280, height=768, audio_mo
           "纯文戏镜整行不挂。**本文件已按同一规则补出**，与提交 H3 的提示词一致，"
           "run 脚本里看不到这一行是正常的。",
           "",
-          "规则唯一权威来源：`fxai-h3-video-prompt/references/07-触发词挂载规范.md`。",
+          "规则唯一权威来源：`fxai-h3-video-prompt/load_h3_spec.py 07`。",
           "", "---", ""]
 
     # 场景续接：与 build_lines_data 同一套判定（相邻两镜同场景 → 前一段勾），此处只用于标注
@@ -235,7 +257,7 @@ def build_doc(shots, ep_dir, w1="", board=None, width=1280, height=768, audio_mo
         nm = names.get(i)
         _relay_txt = ("续下一镜（本镜末帧钉下一镜首帧）" if _relay_flags[i - 1]
                       else "断开（本镜首帧自由生成）")
-        L += ["## 镜头%d%s（%ds）" % (i, " · " + nm if nm else "", int(s["duration"])), "",
+        L += ["## 场景%s%s（%gs）" % (cn_num(i), " · " + nm if nm else "", float(s["duration"])), "",
               "**参考图**：%s" % ref_note(s.get("images") or [], idx_names),
               "**场景续接**：%s" % _relay_txt, ""]
         for name, body in split_segments(_with_triggers(s)):
@@ -250,17 +272,21 @@ def build_doc(shots, ep_dir, w1="", board=None, width=1280, height=768, audio_mo
 
 
 def export_md(shots, ep_dir, out=None, w1="", **kw):
-    """写 `<集目录>/镜头六段式提示词.md`，返回落盘路径。"""
-    out = out or os.path.join(ep_dir, "镜头六段式提示词.md")
-    open(out, "w", encoding="utf-8").write(build_doc(shots, ep_dir, w1=w1, **kw))
-    return out
+    """按逻辑名 `六段式提示词.md` 写文件索引映射的物理名，返回落盘路径。
+
+    `out` 仅保留兼容签名；传入即拒绝，禁止绕过映射裸落盘。
+    """
+    if out is not None:
+        raise ValueError("禁止自定义输出路径：提示词产物必须走文件索引逻辑名映射")
+    text = build_doc(shots, ep_dir, w1=w1, **kw)
+    fi.write_text(ep_dir, SIX_DOC, text)
+    return fi.path(ep_dir, SIX_DOC)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", required=True, help="该集的 run 脚本（含 shots）")
     ap.add_argument("--board", default=None, help="完整分镜脚本.md，用来取镜头名")
-    ap.add_argument("-o", default=None, help="输出 md，默认 <run 同目录>/镜头六段式提示词.md")
     ap.add_argument("--width", type=int, default=1280, help="成片宽（默认 1280；竖屏集传 704）")
     ap.add_argument("--height", type=int, default=768, help="成片高（默认 768；竖屏集传 1280）")
     ap.add_argument("--audio", default="系统生成", help="音频模式，默认「系统生成」")
@@ -268,16 +294,15 @@ def main():
 
     run_file = os.path.abspath(a.run)
     ep_dir = os.path.dirname(run_file)
-    board = a.board or os.path.join(ep_dir, "完整分镜脚本.md")
-    out = a.o or os.path.join(ep_dir, "镜头六段式提示词.md")
+    board = a.board or fi.path(ep_dir, "完整分镜脚本.md")
 
     shots, mod = load_shots(run_file)
-    total = sum(int(s["duration"]) for s in shots)
+    total = sum(float(s["duration"]) for s in shots)
 
     w1 = getattr(mod, "W1", "") or getattr(mod, "WORLD", "") or getattr(mod, "world_constraint", "")
-    export_md(shots, ep_dir, out=out, w1=w1, board=board,
-              width=a.width, height=a.height, audio_mode=a.audio)
-    print("已导出 %d 镜 / %d 秒 -> %s" % (len(shots), total, out))
+    out = export_md(shots, ep_dir, w1=w1, board=board,
+                    width=a.width, height=a.height, audio_mode=a.audio)
+    print("已导出 %d 镜 / %.2f 秒 -> %s" % (len(shots), total, out))
 
 
 if __name__ == "__main__":

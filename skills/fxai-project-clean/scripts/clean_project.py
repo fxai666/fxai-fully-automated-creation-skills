@@ -41,12 +41,17 @@ ANCHOR_FILES = {
 DELIVER_PATTERNS = (
     re.compile(r"^成片_.*\.(mp4|mov|mkv)$", re.I),
     re.compile(r"^母版_.*\.(mp4|mov|mkv)$", re.I),
-    re.compile(r"^配乐_.*\.(mp4|mov|mkv)$", re.I),  # 剧情 MV 合并音频产物
+    re.compile(r"^配乐_.*\.(mp4|mov|mkv)$", re.I),  # 剧情 MV 按需预览的配乐视频（默认链路不产出）
     re.compile(r"^封面_.*\.(png|jpg|jpeg|webp)$", re.I),            # 横/竖版封面成品
+    re.compile(r"^\d+_.*提示词.*\.md$", re.I),                       # 步骤编号的提示词审阅文档
+    re.compile(r"^(本集)?(交付清单|剧情介绍).*\.md$", re.I),          # 发布目录交付清单/剧情介绍
+    re.compile(r"^封面\.json$", re.I),                                # 封面可复现配置源
     re.compile(r"^字幕\.(ass|srt|vtt)$", re.I),
     re.compile(r"^音乐\.(wav|mp3|flac|m4a)$", re.I),
     re.compile(r"^\d+_.*_交付验收\.md$"),
     re.compile(r"^返修_\d+_.*_交付验收\.md$"),
+    re.compile(r"^run_ep\d+\.py$"),                                  # 分镜真值源，返修与门禁都要读
+    re.compile(r"^ep\d+_pid\.txt$"),                                 # 本集渲染 prompt_id
 )
 
 # 整目录保留：源素材 / 记忆 / 封面模板 / 环境音效，不清理内部文件。
@@ -98,11 +103,14 @@ def load_whitelist(root):
         except Exception as e:
             print("警告：%s 解析失败：%s" % (INDEX_FILE, e), file=sys.stderr)
 
-    # 交付验收 pattern 命中的实际文件
-    for name in os.listdir(root):
-        if any(p.match(name) for p in DELIVER_PATTERNS):
-            keep_files.add(name)
-            stat["deliver"] += 1
+    # 交付验收 pattern 命中的实际文件（含发布/等子目录内的交付物；只认文件名，不认目录层级）
+    for cur, dirs, fs in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in NEVER_TOUCH and d not in KEEP_DIRS
+                   and not is_junk_dir(d)]
+        for name in fs:
+            if any(p.match(name) for p in DELIVER_PATTERNS):
+                keep_files.add(name)
+                stat["deliver"] += 1
 
     return keep_files, set(KEEP_DIRS), stat
 

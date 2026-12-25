@@ -19,6 +19,7 @@
          --total 88.92 --out timeline.json
   # 竖版上下交替：--axis v
   # 节奏可改：--on 7 --off 1.5；同侧钉死：--no-alternate
+  # 首拍副标按项目类型选：--kind replace（角色替换类）/ --kind general（普通创作类，默认回退模板 sub）
 
 ⚠ 配套：出卡后 align_titles.py 要带 --timeline 才能按 side 分边对齐；
    gen_cards.py 已认 beat 里的 side 字段，无需额外参数。
@@ -33,13 +34,14 @@ MIN_BEAT = 2.0  # 收尾残拍不足这个数就不放
 AXIS_SIDES = {"h": ("left", "right"), "v": ("top", "bottom")}
 
 
-def loop_timeline(steps, total, on=7.0, off=1.5, alternate=True, axis="h"):
-    """steps = [{title, sub, foot}, ...]（忽略 start/end，只取文案）。"""
+def loop_timeline(steps, total, on=7.0, off=1.5, alternate=True, axis="h", start=0.0):
+    """steps = [{title, sub, foot}, ...]（忽略 start/end，只取文案）。
+    start: 首拍起点秒（有片头封面时传封面时长，避开封面叠字与人脸）。"""
     steps = [s for s in steps if (s.get("title") or s.get("sub"))]
     if not steps:
         sys.exit("文案里没有有效拍（title/sub 全空）")
     seq = AXIS_SIDES.get(axis) or AXIS_SIDES["h"]
-    beats, t, i = [], 0.0, 0
+    beats, t, i = [], float(start), 0
     stopped = False
     while not stopped:
         for s in steps:
@@ -74,6 +76,10 @@ def main():
     ap.add_argument("--axis", choices=["h", "v"], default="h",
                     help="换边轴：h=左右交替（横版侧栏，默认）；v=上下交替（竖版横排压顶/贴底）")
     ap.add_argument("--no-alternate", action="store_true", help="整片同一落点，不交替")
+    ap.add_argument("--kind", choices=["replace", "general"], default=None,
+                    help="项目类型：replace=角色替换类项目，general=普通创作类项目；命中拍内 sub_by_kind 时覆盖该拍副标")
+    ap.add_argument("--start", type=float, default=0.0,
+                    help="首拍起点秒（默认 0；有片头封面时传封面时长以避开封面）")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
@@ -82,7 +88,13 @@ def main():
         steps = d.get("beats") or d.get("cards") or d.get("steps") or []
     else:
         steps = d
-    tl = loop_timeline(steps, a.total, a.on, a.off, alternate=not a.no_alternate, axis=a.axis)
+    if a.kind:
+        for s in steps:
+            variants = s.get("sub_by_kind")
+            if isinstance(variants, dict) and a.kind in variants:
+                s["sub"] = variants[a.kind]
+    tl = loop_timeline(steps, a.total, a.on, a.off, alternate=not a.no_alternate,
+                       axis=a.axis, start=a.start)
     json.dump(tl, open(a.out, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
     n = len(tl["beats"])
     cycles = n / max(1, len(steps))

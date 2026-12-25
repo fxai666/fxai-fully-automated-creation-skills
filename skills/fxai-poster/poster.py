@@ -201,14 +201,16 @@ def gen_web(out_png, w, h, theme, tag, title, kicker, sub, keys, brand, site):
 
 
 def gen_image(out_png, w, h, prompt, subdir="poster_img", tag=None, role=None,
-               force=False):
+               force=False, outfit_in_ref=False, model=None):
     """生图：委托 fxai-scene-gen。role=None 纯画面；封面要人物时传作品自己的角色参考图相对路径。
 
     本地 GPU / 云端容器走同一个 HTTP 接口，服务寻址由 fxai-workflow 负责，本处不写地址。
+    model: 图片模型 slug（qwen21 / h3），None=该任务默认模型；透传到底层生图技能。
     """
     from scene_gen import gen_scene_image
     dst, rel = gen_scene_image(prompt, role=role, w=w, h=h,
-                               tag=tag or "poster", subdir=subdir, force=force)
+                               tag=tag or "poster", subdir=subdir, force=force,
+                               outfit_in_ref=outfit_in_ref, model=model)
     shutil.copy(dst, out_png)
     return out_png
 
@@ -475,7 +477,7 @@ def attach_to_video(png, video, out=None, frames=10, fps=None,
 
 def finish_with_cover(png, video, ass, out=None, frames=10, fps=None,
                       bed_db=-56.0, bed_hz=25, verify=True, mark=True,
-                      project=None):
+                      project=None, audio=None, overlay=None):
     """一次成型出 MV 成片：封面段 + 字幕烧录 + 右下角 AI 角标 + 1600k 交付编码，一次 filter_complex 搞定。
 
     🔴 为什么要有这个函数（MV 交付最省流程，2026-11-27 立）：
@@ -484,7 +486,7 @@ def finish_with_cover(png, video, ass, out=None, frames=10, fps=None,
       两次全片重编码、多一个 172MB 中间文件、字幕被压两遍。
       本函数把「拼封面段 + 烧字幕 + 交付编码」合成一次编码：从干净合并片（最高质量源）
       一次成型到 ≤1800 kbps，只编码一遍，字幕边缘只被处理一次。
-      规格与判据见 fxai-standard/references/12 §「贴封面交付一次成型」。
+      规格与判据见 fxai-standard/scripts/load_std_spec.py 12 §「贴封面交付一次成型」。
 
     ★ 字幕时间轴：字幕滤镜挂在 concat **之前**的正片分支 [1:v]，用原始「字幕.ass」
       （**不平移**）。拼上封面段后正片整体后移封面段时长，字幕自动对齐 ——
@@ -497,9 +499,10 @@ def finish_with_cover(png, video, ass, out=None, frames=10, fps=None,
     编码出口：码率参数只走 fxai-common/video_encode.py 的 delivery_venc()（目标 1600k / 上限 1800k），
     本函数不写死 -b:v / -crf；完成后 assert_delivery_bitrate() 验收。
 
-    ★ AI 标识（2026-12-12 用户定，本函数默认就做，不靠事后手工补）：
-      1) 显式角标：`aigc_mark.make_mark_png()` 现生成品牌角标 PNG，overlay 在 concat **之后**，
-         所以封面段与正片都常驻；文案取 `brand.ai_mark_text`（当前「凤希AI生成」），位置右下距边 24px。
+    ★ AI 标识（2026-12-12 用户定，由本函数统一落地，不靠事后手工补）：
+      1) 显式角标：全局配置 `brand.ai_mark_text` 有值才叠；`aigc_mark.make_mark_png()` 现生成
+         品牌角标 PNG，overlay 在 concat **之后**，所以封面段与正片都常驻，位置右下距边 24px；
+         配置未设时 `make_mark_png()` 返回 None，本函数跳过叠加。
       2) 隐式标识：`project` 给了就在编码完成后 `aigc_mark.embed(out, project)` 写 AIGC 元数据并回读校验；
          不给 project 时只叠角标（供纯拼图场景），由调用方补隐式标识。
       `mark=False` 只在确实不需要角标的临时预览用，交付件不得关。
@@ -516,17 +519,22 @@ def finish_with_cover(png, video, ass, out=None, frames=10, fps=None,
                            "ffprobe.exe" if ffmpeg.endswith(".exe") else "ffprobe")
     os.makedirs(BURN, exist_ok=True)
     b_png, b_in, b_ass, b_out = "poster.png", "in.mp4", "sub.ass", "finish.mp4"
+    b_audio, b_overlay = "audio.wav", "overlay.mov"
     shutil.copy(png, os.path.join(BURN, b_png))
     shutil.copy(video, os.path.join(BURN, b_in))
-    if ass:                      # ass=None：只拼封面、不烧字幕（改尺寸后的二次交付走这条）
+    if ass:
         shutil.copy(ass, os.path.join(BURN, b_ass))
+    if audio:
+        shutil.copy(audio, os.path.join(BURN, b_audio))
+    if overlay:
+        shutil.copy(overlay, os.path.join(BURN, b_overlay))
 
-    def probe(sel, entries):
+    def probe(sel, entries, path=None):
         return subprocess.run([ffprobe, "-v", "error", "-select_streams", sel,
-                               "-show_entries", entries, "-of", "csv=s=x:p=0", b_in],
+                               "-show_entries", entries, "-of", "csv=s=x:p=0", path or b_in],
                               cwd=BURN, capture_output=True, text=True).stdout.strip()
 
-    a = probe("a:0", "stream=sample_rate,channels")
+    a = probe("a:0", "stream=sample_rate,channels", b_audio if audio else None)
     rate, ch = ("48000", "2")
     if "x" in a:
         r0, c0 = a.split("x")[:2]
@@ -549,27 +557,45 @@ def finish_with_cover(png, video, ass, out=None, frames=10, fps=None,
     frames = max(1, int(frames))
     cover_sec = frames / float(fps)
 
-    fit = _cover_fit(png, pw, ph, ffprobe)
-    # 字幕挂在 concat 之前的正片分支 [1:v]：用原始时间轴，拼封面后自动对齐
-    _sub = (",subtitles=filename=%s" % b_ass) if ass else ""
+    idx = 3
+    mark_idx = overlay_idx = audio_idx = None
     mark_png = None
     if mark:
         mark_png, _mw, _mh = amark.make_mark_png(os.path.join(BURN, "mark.png"))
+        if mark_png:
+            mark_idx = idx
+            idx += 1
+    if overlay:
+        overlay_idx = idx
+        idx += 1
+    if audio:
+        audio_idx = idx
+        idx += 1
+
+    fit = _cover_fit(png, pw, ph, ffprobe)
+    _sub = (",subtitles=filename=%s" % b_ass) if ass else ""
+    v1 = "[1:v]%s,setsar=1,fps=%d,format=yuv420p%s" % (fit, fps, _sub)
+    if overlay:
+        v1 += "[vbase];[vbase][%d:v]overlay=0:0:format=auto" % overlay_idx
+    v1 += "[v1]"
+    a1 = ("[%d:a]" % audio_idx if audio else "[1:a]") + (
+        "aformat=sample_fmts=fltp:sample_rates=%s:channel_layouts=%s,"
+        "asetpts=PTS-STARTPTS[a1];" % (rate, layout))
     fc = (
         "[0:v]%s,setsar=1,fps=%d,trim=end_frame=%d,setpts=PTS-STARTPTS,"
         "format=yuv420p[v0];"
-        "[1:v]%s,setsar=1,fps=%d,format=yuv420p%s[v1];"
+        "%s;"
         "[v0][v1]concat=n=2:v=1:a=0[vcat];"
         "%s"
         "[2:a]volume=%.1fdB,aformat=sample_fmts=fltp:sample_rates=%s:channel_layouts=%s,"
         "atrim=end=%.4f,asetpts=PTS-STARTPTS,afade=t=out:st=%.3f:d=0.06[a0];"
-        "[1:a]aformat=sample_fmts=fltp:sample_rates=%s:channel_layouts=%s,"
-        "asetpts=PTS-STARTPTS[a1];"
+        "%s"
         "[a0][a1]concat=n=2:v=0:a=1[a]"
-        % (fit, fps, frames, fit, fps, _sub,
-           (amark.overlay_filter("vcat", 3) + "[v];") if mark_png else "[vcat]null[v];",
+        % (fit, fps, frames,
+           v1,
+           (amark.overlay_filter("vcat", mark_idx) + "[v];") if mark_png else "[vcat]null[v];",
            bed_db, rate, layout, cover_sec, max(0.0, cover_sec - 0.06),
-           rate, layout)
+           a1)
     )
     cmd = [ffmpeg, "-y", "-hide_banner", "-loglevel", "warning",
            "-loop", "1", "-framerate", str(fps), "-t", "%.4f" % (cover_sec + 0.2), "-i", b_png,
@@ -578,6 +604,10 @@ def finish_with_cover(png, video, ass, out=None, frames=10, fps=None,
            "-i", "sine=frequency=%d:sample_rate=%s" % (int(bed_hz), rate)]
     if mark_png:
         cmd += amark.mark_args(os.path.basename(mark_png))
+    if overlay:
+        cmd += ["-i", b_overlay]
+    if audio:
+        cmd += ["-i", b_audio]
     cmd += ["-filter_complex", fc, "-map", "[v]", "-map", "[a]"]
     cmd += venc.delivery_venc(audio_copy=False, audio_bps=192000)
     cmd += ["-r", str(fps), "-g", str(fps * 2), "-profile:v", "high", "-level", "4.1",
@@ -604,8 +634,8 @@ def finish_with_cover(png, video, ass, out=None, frames=10, fps=None,
     if verify:
         kbps = venc.assert_delivery_bitrate(out, ffprobe)
         print("[finish_with_cover] 交付码率 %.0f kbps ≤ 1800 ✓" % kbps)
-        if mark:
-            print("[finish_with_cover] 右下角「%s」角标已常驻（含封面段）" % amark.load_author())
+        if mark_png:
+            print("[finish_with_cover] 右下角「%s」角标已常驻（含封面段）" % amark.mark_text())
     return out
 
 

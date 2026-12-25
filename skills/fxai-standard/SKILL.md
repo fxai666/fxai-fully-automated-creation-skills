@@ -1,6 +1,6 @@
 ---
 name: fxai-standard
-description: 凤希AI 技能包通用标准规范：文档铁律、产物落点、目录整洁、本地服务边界、字体白名单、客户端检测、浏览器运行时、规范体检。当用户要求「技能规范 / 规范体检 / 整改技能 / 字体授权 / 客户端没装 / 没登录 / 配置缺失 / 浏览器没装」，或新建、修改任何 fxai-* 技能前后使用。
+description: 凤希AI 技能包通用标准规范：文档铁律、产物落点、目录整洁、本地服务边界、字体白名单、客户端检测、浏览器运行时、规范体检、项目记忆清理。当用户要求「技能规范 / 规范体检 / 整改技能 / 字体授权 / 客户端没装 / 没登录 / 配置缺失 / 浏览器没装 / 清除记忆 / 记忆清除 / 清理记忆」，或新建、修改任何 fxai-* 技能前后使用。
 agent_created: true
 ---
 
@@ -13,21 +13,22 @@ scripts）前先读本册；改完跑 `scripts/check_standard.py` 体检，ERROR
 
 | 文件 | 什么时候读 |
 |---|---|
-| `references/01-产出铁律.md` | 产物落点、交付清单、画幅、配置、项目记忆、进度；**提交/中断视频前必读**（含 GPU 门禁） |
-| `references/02-文档写作规范.md` | 写改 SKILL.md / references / 脚本注释（过程叙述、句式、豁免） |
-| `references/03-技能结构规范.md` | 新建技能、拆 references、压 SKILL.md |
-| `references/04-规范体检.md` | 跑 check_standard.py、查判据与豁免标记 |
-| `references/05-工作区与全局配置.md` | 工作区、全局配置层级、数据目录 |
-| `references/06-字体与素材授权.md` | 上屏/上图字体的选择与交付记录 |
-| `references/07-本地环境边界.md` | 开工确认能力、查模型/节点/配置/安装目录 |
-| `references/08-客户端与登录检测.md` | 读客户端目录 / 登录身份 / 账号库（开工第一步） |
-| `references/09-会话记忆.md` | 开工读、收工写记忆、整理 `.workbuddy/memory/`、对齐记忆空间 |
-| `references/10-资源引用路径规范.md` | 填参考图 / 音频 / 视频、上传素材、产物接下一环节（路径与 rel） |
-| `references/11-浏览器运行时与自动安装.md` | 本机浏览器检测、Chrome 就绪、缺失自动安装 |
-| `references/12-交付视频编码规格.md` | 交付 MP4 编码与码率验收 |
-| `references/13-意图路由索引.md` | 提创作需求先查；新增技能必须登记 |
-| `references/14-创作任务链规范.md` | 跑/建任一创作管线的任务序列、阶段门禁、串行递进时 |
-| `references/15-任务链构建与验收手册.md` | 新建/改造/验收打分一条任务链时（构建标准+评分表） |
+| `scripts/load_std_spec.py 01` | 产物落点、交付清单、画幅、配置、项目记忆、进度；**提交/中断视频前必读**（含 GPU 门禁） |
+| `scripts/load_std_spec.py 02` | 写改 SKILL.md / references / 脚本注释（过程叙述、句式、豁免） |
+| `scripts/load_std_spec.py 03` | 新建技能、拆 references、压 SKILL.md |
+| `scripts/load_std_spec.py 04` | 跑 check_standard.py、查判据与豁免标记 |
+| `scripts/load_std_spec.py 05` | 工作区、全局配置层级、数据目录 |
+| `scripts/load_std_spec.py 06` | 上屏/上图字体的选择与交付记录 |
+| `scripts/load_std_spec.py 07` | 开工确认能力、查模型/节点/配置/安装目录 |
+| `scripts/load_std_spec.py 08` | 读客户端目录 / 登录身份 / 账号库（开工第一步） |
+| `scripts/load_std_spec.py 09` | 开工读、收工写记忆、整理 / 清除 `.workbuddy/memory/`、对齐记忆空间 |
+| `scripts/load_std_spec.py 10` | 填参考图 / 音频 / 视频、上传素材、产物接下一环节（路径与 rel） |
+| `scripts/load_std_spec.py 11` | 本机浏览器检测、Chrome 就绪、缺失自动安装 |
+| `scripts/load_std_spec.py 12` | 交付 MP4 编码与码率验收 |
+| `scripts/load_std_spec.py 13` | 提创作需求先查；新增技能必须登记 |
+| `scripts/load_std_spec.py 14` | 跑/建任一创作管线的任务序列、阶段门禁、串行递进时 |
+| `scripts/load_std_spec.py 15` | 新建/改造/验收打分一条任务链时（构建标准+评分表） |
+| `scripts/asset_registry.py` | 跨管线统一资产 CRUD（人物/场景/道具各一独立清单文件，见 14 册） |
 
 **确定本次要做什么之后，只读对应的那一册，其余一律不读。**
 
@@ -44,7 +45,7 @@ scripts）前先读本册；改完跑 `scripts/check_standard.py` 体检，ERROR
 2. 🔴 **只写「怎么做」，不写禁令清单**：禁令清单不落盘；表禁用用「不得 / 禁用」，不用弱化措辞（见 02 册）。<!-- std:allow -->
 3. 🔴 **SKILL.md ≤12KB**（按字节数），路由三要素齐全：文件清单表 + 什么时候读 + 只读对应册其余不读；细节进 references，只留指针与铁律速查。
 4. 🔴 **产物只落当前工作区** `<工作区>/<项目名>/`：无 projects_root 层；用户个人目录只作素材来源；运行时临时覆盖改内存、只在上屏生效，用户明说「改配置」才写 config.json。
-5. 🔴 **一件事一个固定目录，交付只留最终一版**：同一交付件的素材 / 生成 / 产物目录路径全程固定，测试 / 返修写回同名覆盖，不得按版本 / 轮次另建文件夹；版本对比记项目记忆。过程文件进 `_tmp/`；垃圾与孤儿脚本（现役入口零引用且文档未提及）零残留，不得留归档；历史版 / 变体不并存，改文件同名覆盖、不生成 `.bak` / 副本 / 归档目录，源在仓库与线上。交付前跑 `check_project_clean.py --strict`，「疑似历史版本」项须为 0。判据见 01 册「产物落点」。
+5. 🔴 **一件事一个固定目录，交付只留最终一版**：同一交付件的素材 / 生成 / 产物目录路径全程固定，测试 / 返修写回同名覆盖，按版本 / 轮次写回同一路径覆盖；版本对比记项目记忆。过程文件进 `_tmp/`；垃圾与孤儿脚本（现役入口零引用且文档未提及）零残留，只留现役入口；历史版 / 变体不并存，改文件同名覆盖、不生成 `.bak` / 副本 / 归档目录，源在仓库与线上。交付前跑 `check_project_clean.py --strict`，「疑似历史版本」项须为 0。判据见 01 册「产物落点」。
 6. 🔴 **本地服务只走接口，启停权在人**：技能只按地址发 HTTP，不拉起、不管理服务；探不通报错让人启动。
 7. 🔴 **能力只从技能包取，不探本地环境**：模型、节点、配置、安装目录、权重一律不读、不列举、不扫描；存在性判定走服务端接口（被 `queued` 即存在）。用户明说「去看一下 XX」才动，且只动他点名的那一样。见 07 册。
 8. 🔴 **技能包内不写本机盘符，项目记录只写本地盘符路径**：字体 / 浏览器 / node / 私钥按 `FXAI_FONT_DIR`、`PATH`、`FXAI_CRYPT_KEY` 解析；项目定位写本地规范路径（`<盘符>:\<路径>\<项目名>`，路径按实际填写，不固定 `workbuddy`），网络路径只作通道不入记录。判据见 03 / 05 册。
@@ -69,7 +70,7 @@ python scripts/check_standard.py <技能目录> [--junk] [--fix]   # 自身
 python scripts/check_standard.py --skills-root <技能根> [--fix] # 全包批量
 python scripts/check_project_clean.py <项目目录>            # 交付目录（判据全硬拦）
 python scripts/fxai_project.py check <项目目录>            # 清单结构
-python scripts/project_memory.py init|check|repair|audit   # 项目记忆空间 / 工作区错层审计
+python scripts/project_memory.py init|check|repair|audit|prune  # 项目记忆空间（参数见 09 册）
 python scripts/sync_categories.py --site <站点根> [--write] # 类别表 → 客户端页面
 python -B scripts/ensure_chrome.py --check-only --json  # 浏览器就绪自检
 python -B scripts/ensure_memory_link.py <工作区> [--apply]  # 工作区记忆别名对齐
@@ -79,8 +80,10 @@ python scripts/chain_audit.py <项目>  # 任务链验收打分（>=90 合格）
 ```
 
 清单与记忆的读写一律走 `scripts/fxai_project.py`（init / episode / deliver / stage / memory），
-调用见 `references/01-产出铁律.md`；契约受检范围 = `check_standard.py` 顶部 `PRODUCERS`
-字典（技能名 → category），新技能接入时在字典加一行。判据与豁免见 `04-规范体检.md`。
+调用见 `scripts/load_std_spec.py 01`；契约受检范围 = `check_standard.py` 顶部 `PRODUCERS`
+字典（技能名 → category），新技能接入时在字典加一行。判据与豁免见 `scripts/load_std_spec.py 04`。
+
+**执行层规范一律程序化（规范即程序，无 md 手册）**：规则 / 清单 / 模板内置 `scripts/*_data.py` 数据字典，经唯一 `load_*.py` 输出，SKILL.md 与任务链只留命令路牌；环节开工先加载并过 `--stamp` 指纹门禁，程序内不写注释。边界：项目产物 md 不动。完整规程见 02 册；数据公用归公共层、私有归技能、共用只存一份按需加载，见 02 册「数据归属与复用准则」。标准规范出口 `scripts/load_std_spec.py`（键 01~15，13 册由 `scripts/gen_route_index.py` 生成 `scripts/route_index_data.py`）；影视公共库出口 `scripts/load_film_spec.py`（键以 `--list` 为准，含镜头语言/表演/空间形体/动作描写/镜头描述/因果链/空场景/动作戏设计原理等，写提示词按环节挂载）；画面描述可拍规范出口 `scripts/load_shootable.py`（`public` 键，任何画面描述场景通用，门禁同此一份）。
 
 项目类别只在 `categories.json` 定义一处：`init` 的合法取值、体检的类别校验、客户端项目页的
-类型栏与默认阶段由它推导。加类别改这份 JSON + 跑 `sync_categories.py --write`，三步见 01 册。
+类型栏与默认阶段由它推导。加类别改这份 JSON + 跑 `sync_categories.py --write`，三步见 `scripts/load_std_spec.py 01`。

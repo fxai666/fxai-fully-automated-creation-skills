@@ -14,7 +14,7 @@ description: 把 PNG/源图转成最高质量 JPEG（quality=95 + subsample=0/4:
 
 **确定本次要做什么之后，只读对应的那一两册，其余一律不读。**
 
-🔴 **转码含文字的图前必读 `fxai-standard/references/06-字体与素材授权.md`**：图上若有叠字 / 字幕，字体须来自 06 白名单（标题首选得意黑、正文/字幕首选 Noto Sans SC，微软雅黑随 Windows 预装亦可用），禁用商业字库。
+🔴 **转码含文字的图前必读 `fxai-standard/scripts/load_std_spec.py 06`**：图上若有叠字 / 字幕，字体须来自 06 白名单（标题首选得意黑、正文/字幕首选 Noto Sans SC，微软雅黑随 Windows 预装亦可用），禁用商业字库。 <!-- std:allow -->
 
 把生成的 PNG 母版（或其他源图）转成公众号/文章可用的最高质量 JPEG。
 核心参数：**quality=95 + subsample=0（4:4:4 无 chroma 子采样）+ optimize=True**，

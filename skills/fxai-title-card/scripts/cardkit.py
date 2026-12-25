@@ -153,6 +153,14 @@ def text_center(draw, W, y, text, font, fill, stroke=0, stroke_fill=None):
               stroke_width=stroke, stroke_fill=stroke_fill)
 
 
+def text_right(draw, W, y, text, font, fill, stroke=0, stroke_fill=None, pad=96):
+    """横排靠右锚：文字右缘距画布右边 pad 像素。"""
+    bb = draw.textbbox((0, 0), text, font=font, stroke_width=stroke)
+    tw = bb[2] - bb[0]
+    draw.text((W - pad - tw - bb[0], y), text, font=font, fill=fill,
+              stroke_width=stroke, stroke_fill=stroke_fill)
+
+
 # ==================== 竖排（横版侧边标题卡） ====================
 # 竖版标题卡压顶部会挡横版人物面部，所以横版改走「画面左侧 / 右侧竖着排」。
 # 竖排规则：CJK 与全角标点逐字一行（从上到下），连续半角数字/字母成簇横排

@@ -15,6 +15,7 @@ set -uo pipefail
 CHECK_ONLY="${UPG_CHECK:-0}"
 NO_RESTART="${UPG_NO_RESTART:-0}"
 SKIP_COMFY="${UPG_SKIP_COMFY:-0}"
+UPG_COMFY_DIR="${UPG_COMFY_DIR:-}"   # set -u 下必须先声明，否则 detect_comfy 引用即报 unbound
 TK_MIRROR="${UPG_TOOLKIT_MIRROR:-https://www.modelscope.cn/fxai168/fxai-toolkit.git}"
 REPORT="${UPG_REPORT:-/tmp/comfy_upgrade.report}"
 BASE=/tmp/comfy_upgrade.before
@@ -24,8 +25,9 @@ step() { echo; echo "======== $* ========" | tee -a "$REPORT"; }
 ts()   { date '+%H:%M:%S'; }
 log()  { echo "[$(ts)] $*" | tee -a "$REPORT"; }
 err()  { echo "[$(ts)] [ERR] $*" | tee -a "$REPORT" >&2; }
-# 绕过本地回环代理；--noproxy='*' 单引号保护星号（变量展开会被 shell glob 污染）
-curl_local() { curl -s --noproxy='*' --max-time 20 "$@"; }
+# 绕过本地回环代理。注意：curl 7.81 不认 --noproxy='*'（等号形式报 unknown option），
+# 必须用「--noproxy "*"」空格形式；星号仍需引号保护避免 shell glob 展开。
+curl_local() { curl -s --noproxy "*" --max-time 20 "$@"; }
 
 ############################################################
 # 1) 定位 ComfyUI

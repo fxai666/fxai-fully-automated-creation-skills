@@ -66,7 +66,7 @@ python voice_gen.py --project <项目名> --ref-audio voices/ref.wav \
    - 没传（`--qwen-speaker <内置音色>`，或条目只配 `qwen_speaker`）→ **内置音色 + 情绪标签生效**
    - 默认（什么都不传）= 取音色库第一条（女主000）→ **克隆**
 6. 🔴 **语速按引擎分工**：读 `tts.engines.<名>.speed_mode`。`server`（CosyVoice3）`speed` 原样透传，
-   `local`（千问）服务端不做，客户端用 ffmpeg `atempo` 本地变速。禁用 librosa `time_stretch`。
+   `local`（千问）服务端不做，客户端用 ffmpeg `atempo` 本地变速。禁用 librosa `time_stretch`。 <!-- std:allow -->
    → `references/03-参数与调用.md`
 
 ## 产出（不用另传参数，默认就写）

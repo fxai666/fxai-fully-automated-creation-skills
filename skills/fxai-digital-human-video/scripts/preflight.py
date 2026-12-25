@@ -524,6 +524,24 @@ def main():
         if bind_bad or (prompts and _av is not None):
             rec("★12", "台词与音频只挂人物主体（场景不沾）", not bind_bad,
                 "；".join(bind_bad[:3]) or "%d 段全对" % len(prompts))
+
+        # ★13 公共 H3 六段式门禁（唯一事实源 fxai-h3-video-prompt/h3_format_gate.py）：
+        # 提交前硬验，规则只从公共件调用，不在数字人侧另立摘要/主体定义判据。
+        _six = [p for p in prompts if "主体定义:" in p or "subject_definitions:" in p]
+        if _six:
+            _h3dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+                os.path.abspath(__file__)))), "fxai-h3-video-prompt")
+            if _h3dir not in sys.path:
+                sys.path.insert(0, _h3dir)
+            try:
+                from h3_format_gate import enforce_h3_conversion
+                _gate_bad = enforce_h3_conversion(_six, profile="audio_driven", summary_action="talking",
+                                     require_review=False)
+                rec("★13", "公共 H3 六段式门禁（audio_driven）", not _gate_bad,
+                    "；".join(str(x)[:90] for x in _gate_bad[:3]) or "%d 段全对" % len(_six))
+            except Exception as _e:
+                rec("★13", "公共 H3 六段式门禁（audio_driven）", False,
+                    "门禁加载失败（fail-closed）：%s" % _e)
     elif not args.no_prompt:
         rows.append(("⚠️", "★5/★6", "提示词级检查", "未执行（导入失败，见上方提示）"))
 

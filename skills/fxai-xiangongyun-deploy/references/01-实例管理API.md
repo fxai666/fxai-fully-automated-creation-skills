@@ -54,7 +54,7 @@ python xgy_ssh_api.py shell <id>                             # 交互（打印 A
 - 绑定默认实例：改 `~/.workbuddy/fxai_global.json` 的 `xgy_instance_id`（和 `xgy_guard.py use` 同一个键）。
 - **paramiko 依赖**：run/put/get 的密码登录必须有 paramiko。当前解释器缺它时脚本自动
   `sys.executable -m pip install paramiko` 装到当前解释器、装完复核，装失败才给手动指引；
-  解释器路径一律动态取自当前进程，技能包内不得写死盘符。pip 源可经
+  解释器路径一律动态取自当前进程，技能包内不得写死盘符。pip 源可经 <!-- std:allow -->
   `FXAI_PIP_INDEX` / `FXAI_PIP_EXTRA` 覆盖。info 不需要 paramiko。
 - 库函数：`xgy_cfg.ssh_cred_from_api(iid, token=None)` → 返回 `{host,port,user,password,status,label}`；
   实例不在令牌名下 / 字段缺失 / 令牌失效都抛带指引的错。`xgy_cfg.current_instance_id()` 读默认实例。
@@ -163,7 +163,7 @@ V2.1 起 MV 底座是 **MiniMax H3 Singularity ref2va v1.3 int8** + **8 步加�
 
 | 你的情况 | 必须做的 |
 |---|---|
-| 停在 **V1.9（含更早）** | **用同一个镜像 ID 重新创建一台新实例**（`deploy-image`，内容已被覆盖为最新），不得沿用旧实例、不得只重启、不得只做「更新技能包」 |
+| 停在 **V1.9（含更早）** | **用同一个镜像 ID 重新创建一台新实例**（`deploy-image`，内容已被覆盖为最新），不得沿用旧实例、不得只重启、不得只做「更新技能包」 | <!-- std:allow -->
 | 已在 **V2.0 实例**上跑 | 按常规「更新技能包」即可，**不用重建**；若运行中报「模型不存在 / 找不到模型」，说明该实例里缺本版底座，按提示重建 |
 | 首次使用 | 直接按该镜像 ID 建实例即可 |
 | 本机整合包部署 | 不受重建约束，按 `assets/models.json` 补齐本版模型即可 |
@@ -177,7 +177,7 @@ V2.1 起 MV 底座是 **MiniMax H3 Singularity ref2va v1.3 int8** + **8 步加�
 
 **运行中怎么判**：提交任务返回「模型不存在 / 找不到模型 / `value_not_in_list` 且服务端连候选都没有」，
 即可判定仍连着旧镜像实例。`fxai-workflow/comfy_client.py` 的 `_fmt_model_fix()` 会自动打印
-「必须新建实例（镜像 ID 不变，内容已覆盖为 V1.9）」的指引 —— 照提示引导用户新建实例，勿在旧实例上补模型或改名绕过。
+「必须新建实例（镜像 ID 不变，内容已覆盖为 V1.9）」的指引 —— 照提示引导用户新建实例，勿在旧实例上补模型或改名绕过。 <!-- std:allow -->
 
 **创建新实例的正确顺序**（建实例实时扣费，先给用户看请求体、明确同意后才加 `--yes`）：
 
@@ -191,7 +191,7 @@ python xgy_guard.py use <新实例ID>                     # 写进全局配置�
 把本机 `~/.workbuddy/fxai_global.json` 的 `comfy_url` 指向**新实例**地址后再出片；
 旧实例按需 `release-gpu` 停机（不销毁，保留可回滚），确认新链路跑通再处理。
 
-🔴 **建实例会实时扣费**：技能只提示与给出入口，**绝不自动创建**；
+🔴 **建实例会实时扣费**：技能只提示与给出入口，**绝不自动创建**； <!-- std:allow -->
 `--yes` 必须由使用者明确点头，见 SKILL.md 铁律 2 / 13。
 
 ---

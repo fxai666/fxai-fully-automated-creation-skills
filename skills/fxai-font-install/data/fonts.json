@@ -1,0 +1,168 @@
+{
+  "schema": "fxai-font-registry-v1",
+  "updated": "2026-12-14",
+  "note": "白名单手写体字体资源清单。只登记 SIL OFL / 厂商免费声明字体的官方下载地址与校验值。分享后他人按本清单一键下载安装。协议口径以 fxai-standard/scripts/load_std_spec.py 06 为准。",
+  "fonts": [
+    {
+      "id": "lxgw-wenkai",
+      "name": "霞鹜文楷",
+      "family": "LXGW WenKai",
+      "license": "SIL OFL 1.1",
+      "license_url": "https://openfontlicense.org/open-font-license-official-text/",
+      "source": "https://github.com/lxgw/LxgwWenKai",
+      "version": "v1.520",
+      "release_page": "https://github.com/lxgw/LxgwWenKai/releases/tag/v1.520",
+      "style": "手写楷体风，正文/字幕可读，屏幕阅读友好",
+      "use": "动态叠层字幕正文、国风向叠层、诗词注释",
+      "weights": [
+        {
+          "weight": "Light",
+          "file": "LXGWWenKai-Light.ttf",
+          "url": "https://github.com/lxgw/LxgwWenKai/releases/download/v1.520/LXGWWenKai-Light.ttf",
+          "sha256": "01df736ef73a5399beb0c5168a85d132563171e3481c47a65c2db5b1cf03c088",
+          "size": 21020672
+        },
+        {
+          "weight": "Regular",
+          "file": "LXGWWenKai-Regular.ttf",
+          "url": "https://github.com/lxgw/LxgwWenKai/releases/download/v1.520/LXGWWenKai-Regular.ttf",
+          "sha256": "8d6ba638ac9553413354cfaab97637c1cd778444e259441ea1e5f8fb2c697fba",
+          "size": 24744500
+        },
+        {
+          "weight": "Medium",
+          "file": "LXGWWenKai-Medium.ttf",
+          "url": "https://github.com/lxgw/LxgwWenKai/releases/download/v1.520/LXGWWenKai-Medium.ttf",
+          "sha256": "d7a98ff8898087f019e5617d026c3f83158926ec9e657184920dc4bc7d7d97c8",
+          "size": 24289708
+        }
+      ]
+    },
+    {
+      "id": "yozai",
+      "name": "悠哉字体",
+      "family": "Yozai",
+      "license": "SIL OFL 1.1",
+      "license_url": "https://openfontlicense.org/open-font-license-official-text/",
+      "source": "https://github.com/lxgw/yozai-font",
+      "version": "v0.868",
+      "release_page": "https://github.com/lxgw/yozai-font/releases/tag/v0.868",
+      "style": "手写感标题字，温暖亲切，笔触自然",
+      "use": "动态叠层标题、手写感强调词",
+      "weights": [
+        {
+          "weight": "Light",
+          "file": "Yozai-Light.ttf",
+          "url": "https://github.com/lxgw/yozai-font/releases/download/v0.868/Yozai-Light.ttf",
+          "sha256": "0efc843308810c04ec394d8af27d0871ada3a9cc4860a226abde88a1bc67b3bd",
+          "size": 15204352
+        },
+        {
+          "weight": "Regular",
+          "file": "Yozai-Regular.ttf",
+          "url": "https://github.com/lxgw/yozai-font/releases/download/v0.868/Yozai-Regular.ttf",
+          "sha256": "25071998a0fe6a72f54c235e714986d259633e5ff670b1a2b5e264387f3316ac",
+          "size": 15623720
+        },
+        {
+          "weight": "Medium",
+          "file": "Yozai-Medium.ttf",
+          "url": "https://github.com/lxgw/yozai-font/releases/download/v0.868/Yozai-Medium.ttf",
+          "sha256": "05f50f252b45197d0d6148a4abc3e37c7cd4cfdf03c955b57c25d53d924f835f",
+          "size": 15204352
+        }
+      ]
+    },
+    {
+      "id": "google-brush",
+      "name": "Google 毛笔行书四款",
+      "family": "ZhiMang / LongCang / MaShan / LiuJian（@font-face 别名，见下）",
+      "license": "SIL OFL 1.1",
+      "license_url": "https://openfontlicense.org/open-font-license-official-text/",
+      "source": "https://github.com/google/fonts/tree/main/ofl",
+      "version": "main",
+      "release_page": "https://github.com/google/fonts",
+      "style": "毛笔书法：志莽行书飘逸、龙藏行书、马善政毛笔楷书、刘建毛草",
+      "use": "动态叠层题眼巨字（大字层），白名单待确认",
+      "weights": [
+        {
+          "weight": "ZhiMang 志莽行书",
+          "file": "ZhiMangXing-Regular.ttf",
+          "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/zhimangxing/ZhiMangXing-Regular.ttf",
+          "sha256": "644e0cae9b40f0b10ab729a01bd32032e3973bac22be3dccae01bf6ae7fde969",
+          "size": 4063532
+        },
+        {
+          "weight": "LongCang 龙藏",
+          "file": "LongCang-Regular.ttf",
+          "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/longcang/LongCang-Regular.ttf",
+          "sha256": "e5bf2c3f24ef2327c6f136d8f73e2f9dfdf44896fdbeb35a9515f44777bb91bc",
+          "size": 5162508
+        },
+        {
+          "weight": "MaShan 马善政毛笔楷书",
+          "file": "MaShanZheng-Regular.ttf",
+          "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/mashanzheng/MaShanZheng-Regular.ttf",
+          "sha256": "6d2546bb189c732a8ca29af9e22457b152387d158aa459e4ac2ce1e51788b7fb",
+          "size": 5857936
+        },
+        {
+          "weight": "LiuJian 刘建毛草",
+          "file": "LiuJianMaoCao-Regular.ttf",
+          "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/liujianmaocao/LiuJianMaoCao-Regular.ttf",
+          "sha256": "cab396b91a5b7c0b4005a35891180d06e6751f5ac261fe680aec65c1ae209033",
+          "size": 4951804
+        }
+      ]
+    },
+    {
+      "id": "maoken-yingbi",
+      "name": "猫啃硬笔楷书",
+      "family": "MaokenYingBiKaiShuJ",
+      "license": "SIL OFL 1.1",
+      "license_url": "https://github.com/maoken-fonts/MaokenYingBiKaiShuJ/blob/main/OFL.txt",
+      "source": "https://github.com/maoken-fonts/MaokenYingBiKaiShuJ",
+      "version": "v0.20",
+      "release_page": "https://github.com/maoken-fonts/MaokenYingBiKaiShuJ/releases/tag/0.20",
+      "style": "硬笔/钢笔楷书，笔画细而均匀，有硬笔尖感，适合纤细手写字幕",
+      "use": "动态叠层黄字小字、纤细手写强调",
+      "weights": [
+        {
+          "weight": "Regular",
+          "file": "MaokenYingBiKaiShuJ-Regular.ttf",
+          "url": "https://raw.githubusercontent.com/maoken-fonts/MaokenYingBiKaiShuJ/main/MaokenYingBiKaiShuJ_0.20.ttf",
+          "sha256": "68fb84b7a7eb2c1ffab59e7b75c90176c95bc1a078c4a1f66bd516c60ac75e1a",
+          "size": 6394236
+        }
+      ]
+    },
+    {
+      "id": "chenyu-thin",
+      "name": "辰宇落雁体 Thin",
+      "family": "ChenYuluoyan Thin",
+      "license": "SIL OFL 1.1",
+      "license_url": "http://scripts.sil.org/OFL",
+      "source": "https://github.com/Chenyu-otf/chenyuluoyan_thin",
+      "version": "v2.0",
+      "release_page": "https://github.com/Chenyu-otf/chenyuluoyan_thin/releases/tag/v2.0",
+      "style": "纤细手写体，笔画细而均匀，最接近钢笔细线；字形端正文青风",
+      "use": "动态叠层黄字小字（纤细钢笔感）",
+      "weights": [
+        {
+          "weight": "Thin 2.0 不等宽",
+          "file": "ChenYuluoyan-Thin.ttf",
+          "url": "https://github.com/Chenyu-otf/chenyuluoyan_thin/releases/download/v2.0/ChenYuluoyan-2.0-Thin.ttf",
+          "sha256": "1289e42a6d1ec995d0cb23aee89efc69fc95749fbd54a610057a3e992dc453db",
+          "size": 9522140
+        },
+        {
+          "weight": "Thin 等宽 v1.0",
+          "file": "ChenYuluoyan-Thin-Monospaced.ttf",
+          "url": "https://github.com/Chenyu-otf/chenyuluoyan_thin/releases/download/v1.0-monospaced/ChenYuluoyan-Thin-Monospaced.ttf",
+          "sha256": "d8ecd0598634c92f0b29f90aabef8f7916f17aef19b0350883ca7b46979a5373",
+          "size": 4515324
+        }
+      ]
+    }
+  ]
+}

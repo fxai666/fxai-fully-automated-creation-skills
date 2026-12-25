@@ -192,31 +192,40 @@ def main():
         if not a.out:
             raise SystemExit("seam 模式需要 --out")
         seams = [int(x) for x in a.seams.split(",") if x.strip()]
+        single_shot = False
         if a.manifest:
             mf = json.load(open(a.manifest, encoding="utf-8"))
             seams += [m["start_frame"] for m in mf if m["start_frame"] > 0]
+            # 单镜整片没有段间切点，镜起点 0 不是接缝：无接缝可查，门禁通过
+            if not seams and len(mf) == 1:
+                single_shot = True
         seams = sorted(set(seams))
-        if not seams:
+        if not seams and not single_shot:
             raise SystemExit("未给出接缝帧号：用 --seams 或 --manifest")
-        lo, hi = max(0, min(seams) - _CTX), max(seams) + _CTX
-        of = read_gray(a.out, lo, hi)
-        sf = read_gray(a.src, lo, hi)
-        rows = [check_seam(of, sf, n - lo) for n in seams]
-        # check_seam 收到的是相对序号，还原为绝对帧号
-        for r, n in zip(rows, seams):
-            r["frame"] = n
-        fails = [r for r in rows if r["status"] == "FAIL"]
-        warns = [r for r in rows if r["status"] == "WARN"]
-        ok = not fails
-        for r in rows:
-            print("接缝 %d: 源片构图差 %s / 成片构图差 %s -> %s  %s" % (
-                r["frame"], r.get("src_shift"), r.get("out_shift"),
-                r["status"], r.get("reason", "")))
-        print("接缝门禁: %d 处，通过 %d，告警 %d，失败 %d" % (
-            len(rows), sum(1 for r in rows if r["status"] == "PASS"),
-            len(warns), len(fails)))
-        if warns:
-            print("告警项须人工抽帧确认后再交付。")
+        if single_shot:
+            rows = []
+            ok = True
+            print("接缝门禁: 单镜整片无段间接缝，跳过（通过）")
+        else:
+            lo, hi = max(0, min(seams) - _CTX), max(seams) + _CTX
+            of = read_gray(a.out, lo, hi)
+            sf = read_gray(a.src, lo, hi)
+            rows = [check_seam(of, sf, n - lo) for n in seams]
+            # check_seam 收到的是相对序号，还原为绝对帧号
+            for r, n in zip(rows, seams):
+                r["frame"] = n
+            fails = [r for r in rows if r["status"] == "FAIL"]
+            warns = [r for r in rows if r["status"] == "WARN"]
+            ok = not fails
+            for r in rows:
+                print("接缝 %d: 源片构图差 %s / 成片构图差 %s -> %s  %s" % (
+                    r["frame"], r.get("src_shift"), r.get("out_shift"),
+                    r["status"], r.get("reason", "")))
+            print("接缝门禁: %d 处，通过 %d，告警 %d，失败 %d" % (
+                len(rows), sum(1 for r in rows if r["status"] == "PASS"),
+                len(warns), len(fails)))
+            if warns:
+                print("告警项须人工抽帧确认后再交付。")
 
     if a.report:
         d = os.path.dirname(os.path.abspath(a.report))

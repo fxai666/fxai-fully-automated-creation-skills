@@ -11,6 +11,7 @@ import os
 import re
 import sys
 import json
+import hashlib
 import tempfile
 from pathlib import Path
 
@@ -61,6 +62,29 @@ _COLOR_WORDS = (
 _DECO_WORDS = ("发簪", "银簪", "玉簪", "金簪", "簪", "发钗", "珠钗", "步摇", "珠花",
                "花钿", "发冠", "凤冠", "发带", "额饰", "绢花", "蝴蝶结", "发箍",
                "耳坠", "耳环", "耳饰", "珠链")
+
+# 服色词：提示词点名服色时，按服装区中位色核对
+_GARMENT_COLORS = (
+    ("dark_blue", ("靛蓝", "深蓝", "藏青", "靛青", "藏蓝", "深青")),
+    ("black", ("玄色", "黑色", "墨色", "黑衣")),
+    ("white", ("米白", "白色", "素白", "月白", "乳白")),
+    ("brown", ("褐色", "棕色", "麻色", "土黄")),
+    ("green", ("青色", "浅青", "草绿", "竹青")),
+    ("red", ("朱红", "红色", "绯色", "绛色")),
+    ("gray", ("灰色", "灰蓝", "青灰")),
+)
+
+# 题材词与禁用物：提示词声明古装题材时，现代物由视觉核对项硬门禁
+_ERA_WORDS = ("唐", "宋", "明", "汉", "古装", "古风", "汉服", "襦", "短褐", "粗布")
+_BAN_WORDS = ("眼镜", "墨镜", "牛仔", "西装", "领带", "卫衣", "运动鞋", "皮夹克", "拉杆箱")
+
+
+def _md5(path):
+    h = hashlib.md5()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def _imread(path):
@@ -137,6 +161,11 @@ def head_metrics(img, block):
     hsv = cv2.cvtColor(sub, cv2.COLOR_BGR2HSV)
     V, S = hsv[:, :, 2].astype(int), hsv[:, :, 1].astype(int)
     hair = ((V < 105) & (S < 140)).astype(np.uint8)
+    # 白发/银发识别：老年阶段头发是亮低饱和色，旧判据只认深色像素会把白发量成黑发
+    hair_w = ((V >= 150) & (V <= 246) & (S <= 55)).astype(np.uint8)
+    _topn0 = max(1, int(bh * 0.25))
+    if int(hair_w[:_topn0].sum()) > int(hair[:_topn0].sum()) * 1.2:
+        hair = hair_w
 
     # 发长：头中线带内自头顶向下连续的头发行
     cx0 = max(0, hcx - x0 - int(hw * 0.75))
@@ -181,7 +210,7 @@ def head_metrics(img, block):
 
 
 def expectations(prompt):
-    """从提示词抽期望：发长档、发色、头饰是否点名。"""
+    """从提示词抽期望：发长档、发色、头饰、服色、题材、禁用物。"""
     text = prompt or ""
     want_tier, tier_at = None, None
     for tier, words in _TIER_WORDS:
@@ -195,7 +224,14 @@ def expectations(prompt):
             want_color = name
             break
     deco = [w for w in _DECO_WORDS if w in text]
-    return {"want_tier": want_tier, "want_color": want_color, "deco_words": deco}
+    garment = []
+    for name, words in _GARMENT_COLORS:
+        if any(w in text for w in words):
+            garment.append(name)
+    banned = [w for w in _BAN_WORDS if w in text]
+    era = any(w in text for w in _ERA_WORDS)
+    return {"want_tier": want_tier, "want_color": want_color, "deco_words": deco,
+            "garment_colors": garment, "banned_words": banned, "era": era}
 
 
 def _color_name(rgb):
@@ -217,6 +253,48 @@ def _color_name(rgb):
     return "black"
 
 
+def _garment_name(rgb):
+    b, g, r = [int(v) for v in rgb]
+    px = np.array([[[b, g, r]]], dtype=np.uint8)
+    h, s, v = [int(x) for x in cv2.cvtColor(px, cv2.COLOR_BGR2HSV)[0, 0]]
+    if v > 190 and s < 50:
+        return "white"
+    if 95 <= h <= 140 and s > 25 and v < 185:
+        return "dark_blue"
+    if v < 75 and s < 75:
+        return "black"
+    if s > 35 and 35 <= h <= 95:
+        return "green"
+    if s > 35 and 5 <= h <= 30:
+        return "brown"
+    if s > 45 and (h < 10 or h > 165):
+        return "red"
+    if 80 <= v <= 190 and s < 45:
+        return "gray"
+    return "other"
+
+
+def garment_metrics(img, blocks):
+    """各格服装区中位色，供提示词点名服色时核对。"""
+    out = []
+    for b in blocks:
+        x0, x1, y0, y1 = b["x0"], b["x1"], b["y0"], b["y1"]
+        sub = img[y0:y1 + 1, x0:x1 + 1]
+        h, w = sub.shape[:2]
+        if h < 80:
+            continue
+        low = sub[int(h * 0.50):int(h * 0.94)]
+        hsv = cv2.cvtColor(low, cv2.COLOR_BGR2HSV)
+        H, S, V = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
+        mask = (V < 225) & ~((H < 25) & (S > 25) & (V > 90))
+        px = low[mask]
+        if len(px) < 50:
+            continue
+        med = [int(v) for v in np.median(px, axis=0)]
+        out.append({"color": _garment_name(med), "rgb": med})
+    return out
+
+
 def _ref_local(ref_rel, ref_local=None):
     """参考图的本地副本：给了本地路径就用；否则经下载接口取临时副本。"""
     if ref_local and os.path.isfile(ref_local):
@@ -225,18 +303,23 @@ def _ref_local(ref_rel, ref_local=None):
         return None, None
     tmp = os.path.join(tempfile.mkdtemp(prefix="fxai_qcref_"), "ref.png")
     try:
-        C._download(ref_rel, tmp)
+        parts = ref_rel.replace("\\", "/").split("/", 1)
+        token = ref_rel if ("|" in ref_rel or ref_rel.startswith("image/")) else (
+            "image/" + parts[0] + "|" + parts[1] if len(parts) == 2 else "image|" + ref_rel)
+        C._download(token, tmp)
         return tmp, os.path.dirname(tmp)
     except Exception:
         return None, None
 
 
-def audit(png, prompt, ref_rel=None, ref_local=None, panels=None):
-    """四视图头部一致性核定。返回 report（ok/issues/metrics/expect）。"""
+def audit(png, prompt, ref_rel=None, ref_local=None, panels=None,
+          visual_audit=None, require_visual_audit=False):
+    """四视图成图核定。返回 report（ok/issues/metrics/expect/garment）。"""
     img = _imread(png)
     want_panels = _TH["panels"] if panels is None else int(panels)
     blocks = split_blocks(img)
     metrics = [head_metrics(img, b) for b in blocks]
+    garment = garment_metrics(img, blocks)
     exp = expectations(prompt)
     issues, warns = [], []
 
@@ -328,11 +411,32 @@ def audit(png, prompt, ref_rel=None, ref_local=None, panels=None):
             issues.append("头饰缺失：提示词写了「%s」，四格均未检出装饰物"
                           % "/".join(exp["deco_words"][:3]))
 
+    # 服色：提示词点名服色时，各格服装区中位色至少一格命中
+    if exp["garment_colors"] and garment:
+        hit = [g for g in garment if g["color"] in exp["garment_colors"]]
+        if not hit:
+            issues.append("服装颜色与提示词不符：要求 %s，实测 %s"
+                          % ("/".join(exp["garment_colors"]),
+                             "/".join(sorted({g["color"] for g in garment}))))
+
+    # 题材禁用物 / 图文一致：视觉核对结论由看图人写入规格，程序硬门禁
+    if require_visual_audit:
+        va = visual_audit or {}
+        for k in ("prompt_match", "no_modern_items"):
+            if va.get(k) is not True:
+                issues.append("视觉核对项 %s 未确认为 true —— 成图与提示词一致性未生效"
+                              % k)
+        if not va.get("verified_by") or not va.get("verified_at"):
+            issues.append("视觉核对缺少 verified_by / verified_at —— 未落核对人与时间")
+        if va.get("image_md5") and va["image_md5"] != _md5(png):
+            issues.append("视觉核对绑定的图与本次成图不一致（md5=%s）" % va["image_md5"][:12])
+
     return {
         "ok": not issues, "png": png,
         "issues": issues, "warns": warns,
         "expect": exp,
         "metrics": metrics,
+        "garment": garment,
     }
 
 
@@ -343,6 +447,9 @@ def report_text(rep):
                      % (rep["metrics"].index(mt) + 1, mt["hair_ratio"],
                         mt["hair_tier_name"], mt["hair_rgb"], mt["deco_px"],
                         mt["closeup"]))
+    if rep.get("garment"):
+        lines.append("  服装区中位色：%s"
+                     % " / ".join("%s%s" % (g["color"], g["rgb"]) for g in rep["garment"]))
     for s in rep["issues"]:
         lines.append("  ✗ %s" % s)
     for s in rep["warns"]:

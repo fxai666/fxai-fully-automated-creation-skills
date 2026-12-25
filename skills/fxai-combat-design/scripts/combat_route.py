@@ -3,14 +3,19 @@
 """fxai-combat-design 资料库检索入口（明文版）。
 
 用法：
-    python combat_route.py <scenes|designs|moves|skills|scripts|glossary> --query "用户原文与关键词"
-    python combat_route.py --read <domain>/<id>
+    python combat_route.py <scenes|designs|moves|skills|scripts|glossary|rules> --query "用户原文与关键词"
+    python combat_route.py --read <domain>/<id>       # 带出 refs 引用链
     python combat_route.py --list <domain>
+    python combat_route.py --refs <domain>/<id>       # 单独展开引用链
+    python combat_route.py --dump <domain>            # 直读整域全文（供任务链喂模型）
+    python combat_route.py --dump rules --scope general    # 只取通用写作范式（全产线无条件）
+    python combat_route.py --dump rules --scope combat     # 只取打斗专用规则（按镜触发）
     python combat_route.py --terms [类别|关键词] [--tier high|mid|low]
     python combat_route.py --validate
     python combat_route.py --about
 
 资料全部是明文 JSON，放在 data/<domain>.json，可直接打开编辑维护。
+条目可用 refs（形如 "domain/id"）互相引用；--read 会展开引用链，--validate 校验引用有效。
 本脚本只做确定性检索：不联网、不写盘、无第三方依赖，Python 3.8+ 可跑。
 """
 
@@ -22,7 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
 
-# 六个资料域：短名 -> 中文显示名
+# 七个资料域：短名 -> 中文显示名
 DOMAINS = {
     "scenes": "场景库",
     "designs": "动作方案库",
@@ -30,7 +35,11 @@ DOMAINS = {
     "skills": "技能库",
     "scripts": "案例库",
     "glossary": "招式术语字典",
+    "rules": "打斗设计规则库",
 }
+
+# 引用链：refs 形如 "domain/id"，--read 时展开为可读的「引用名（域）」
+MAX_REF_DEPTH = 2  # 引用展开深度，防止环引用导致无限递归
 
 # 术语档位（glossary 专用）：频次越高响应越强
 TIER_NAME = {
@@ -142,8 +151,66 @@ def cmd_query(domain, query, top):
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
+def resolve_ref(ref):
+    """解析 "domain/id" -> 条目标题串；找不到返回 None。"""
+    if "/" not in ref:
+        return None
+    domain, eid = ref.split("/", 1)
+    if domain not in DOMAINS:
+        return None
+    path = DATA_DIR / (domain + ".json")
+    if not path.is_file():
+        return None
+    with path.open("r", encoding="utf-8") as f:
+        doc = json.load(f)
+    for e in doc.get("entries") or []:
+        if str(e.get("id")) == eid.strip():
+            return "%s（%s）" % (e.get("name") or eid, DOMAINS[domain])
+    return None
+
+
+def format_refs(entry, depth=0, seen=None):
+    """把条目的 refs 展开成可读行；深度受 MAX_REF_DEPTH 限制，见环即停。"""
+    refs = entry.get("refs") or []
+    if not refs:
+        return []
+    seen = set(seen or [])
+    lines = []
+    if depth >= MAX_REF_DEPTH:
+        return ["  （已达引用展开深度上限 %d）" % MAX_REF_DEPTH]
+    for ref in refs:
+        title = resolve_ref(ref)
+        if title is None:
+            lines.append("  - %s（未找到，可能已删除）" % ref)
+            continue
+        lines.append("  - %s → %s" % (ref, title))
+        if ref in seen:
+            continue
+        seen.add(ref)
+        # 展开被引条目自己的 refs（浅一层）
+        if "/" in ref:
+            d, eid = ref.split("/", 1)
+            doc = load_domain(d)
+            for be in doc.get("entries") or []:
+                if str(be.get("id")) == eid.strip() and be.get("refs"):
+                    sub = format_refs(be, depth + 1, seen)
+                    lines.extend("    " + s for s in sub)
+                    break
+    return lines
+
+
+def print_refs_block(entry):
+    """打印引用块；有 refs 才打印。"""
+    lines = format_refs(entry)
+    if lines:
+        print("")
+        print("## 引用规则/条目（refs，程序可解析）")
+        for ln in lines:
+            print(ln)
+
+
 def cmd_read(target):
-    """读取一条正文：<domain>/<id>。招式命中后附带推荐术语。"""
+    """读取一条正文：<domain>/<id>。招式带推荐术语；有 refs 则展开引用链。"""
     if "/" not in target:
         die("用法：--read <domain>/<id>")
     domain, eid = target.split("/", 1)
@@ -157,6 +224,26 @@ def cmd_read(target):
                 print("## 推荐术语（取自 glossary，可直接取用）")
                 for t in terms:
                     print("- %s" % t)
+            print_refs_block(e)
+            return
+    die("未找到条目：%s（域 %s）" % (eid, domain))
+
+
+def cmd_refs(target):
+    """只展开某条目的引用链，不打印正文。"""
+    if "/" not in target:
+        die("用法：--refs <domain>/<id>")
+    domain, eid = target.split("/", 1)
+    doc = load_domain(domain)
+    for e in doc.get("entries") or []:
+        if str(e.get("id")) == eid.strip():
+            print("%s/%s %s 的引用链：" % (domain, eid, e.get("name") or ""))
+            lines = format_refs(e)
+            if lines:
+                for ln in lines:
+                    print(ln)
+            else:
+                print("  （无 refs）")
             return
     die("未找到条目：%s（域 %s）" % (eid, domain))
 
@@ -250,6 +337,10 @@ def cmd_validate():
             for ph in ("TODO", "待补", "占位", "PLACEHOLDER", "xxx", "XXX"):
                 if ph in body:
                     problems.append("%s：正文含占位符「%s」" % (tag, ph))
+            # refs 引用必须指向已存在的 domain/id，否则程序展开时会断链
+            for ref in (e.get("refs") or []):
+                if resolve_ref(ref) is None:
+                    problems.append("%s：refs 指向不存在的条目 %s" % (tag, ref))
     if problems:
         print("校验未通过，共 %d 处：" % len(problems))
         for p in problems:
@@ -262,6 +353,41 @@ def cmd_validate():
     print("校验通过：%d 个资料域，共 %d 条。" % (len(DOMAINS), total))
 
 
+def cmd_dump(domain, scope=None):
+    """直读整域全文：按 id 顺序输出每条的 name/summary/body/refs，供任务链程序化喂模型。
+
+    与 --read 单条、--query 检索互补：这是"不加检索词、把整域资料灌进模型上下文"的入口。
+    scope 仅对 rules 域生效：general=通用写作范式（全产线无条件）、combat=打斗专用（按镜触发）、
+    meta=元信息（落地说明/吸收边界）；不传=全部。
+    """
+    doc = load_domain(domain)
+    entries = doc.get("entries") or []
+    if scope:
+        if domain != "rules":
+            die("--scope 只对 rules 域生效")
+        if scope not in ("general", "combat", "meta"):
+            die("--scope 只能是 general|combat|meta")
+        entries = [e for e in entries if e.get("scope") == scope]
+    print("# %s（%s，共 %d 条%s）" % (
+        domain, doc.get("display", DOMAINS[domain]), len(entries),
+        (" · scope=%s" % scope) if scope else ""))
+    for e in entries:
+        print("")
+        print("## %s · %s" % (e.get("id"), e.get("name") or ""))
+        if e.get("summary"):
+            print(e["summary"])
+        body = (e.get("body") or "").strip()
+        if body:
+            print(body)
+        if e.get("refs"):
+            lines = format_refs(e)
+            if lines:
+                print("")
+                print("引用：")
+                for ln in lines:
+                    print(ln)
+
+
 def cmd_about():
     for k in ("title", "skill", "author", "note"):
         print("%s：%s" % (k, ABOUT[k]))
@@ -271,7 +397,10 @@ def main():
     ap = argparse.ArgumentParser(add_help=True, description="fxai-combat-design 资料库检索")
     ap.add_argument("domain", nargs="?", help="scenes|designs|moves|skills|scripts|glossary")
     ap.add_argument("--query", "-q", help="检索词（用户原文与提炼关键词）")
-    ap.add_argument("--read", "-r", help="读取正文：<domain>/<id>")
+    ap.add_argument("--read", "-r", help="读取正文：<domain>/<id>（带出 refs 引用链）")
+    ap.add_argument("--refs", help="只展开引用链：<domain>/<id>")
+    ap.add_argument("--dump", help="直读整域全文（供任务链喂模型）：<domain>")
+    ap.add_argument("--scope", help="rules 域分类取数：general|combat|meta（配合 --dump rules）")
     ap.add_argument("--list", "-l", nargs="?", const="__all__", help="列出某域条目")
     ap.add_argument("--terms", "-t", nargs="?", const="",
                     help="术语取词：传类别或关键词；不传则列全部类别（glossary）")
@@ -287,6 +416,10 @@ def main():
         return cmd_validate()
     if args.read:
         return cmd_read(args.read)
+    if args.refs:
+        return cmd_refs(args.refs)
+    if args.dump:
+        return cmd_dump(args.dump, args.scope)
     if args.terms is not None:
         return cmd_terms(args.terms, args.tier)
     if args.list is not None:
@@ -305,4 +438,13 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except BrokenPipeError:
+        # 管道上游关闭（如 | head）时静默退出，不写 traceback
+        import os as _os
+        try:
+            _os.dup2(_os.open(_os.devnull, _os.O_WRONLY), 1)
+        except OSError:
+            pass
+        raise SystemExit(0)

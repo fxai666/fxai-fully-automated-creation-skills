@@ -83,6 +83,11 @@
       "id": "reaction",
       "name": "细节状态/受击反馈",
       "en": "fine state & impact feedback"
+    },
+    {
+      "id": "martial_school",
+      "name": "武术流派/劲力特性",
+      "en": "martial arts schools & force signatures"
     }
   ],
   "entries": [
@@ -2635,6 +2640,339 @@
       "medium": null,
       "avoid_when": [],
       "body": "**来源**：外部武侠打斗词表借鉴补充（无训练集频次，故标 `ref`）。**用法**：给**守方**写的受击反馈，专治「打中了却没事」的空心感；常用于硬接重兵器之后。**写法**：`硬接一记重刀 → 虎口发麻 → 后退半步重新握剑`。**边界**：属**局部感觉**，必须配一个可见的外在动作（退步 / 甩手 / 换握）承载它，不得只写感觉。"
+    },
+    {
+      "id": "reaction-04",
+      "name": "接触形变",
+      "category": "reaction",
+      "freq": 0,
+      "tier": "ref",
+      "pinyin": "",
+      "en": "contact deformation",
+      "summary": "每击五段受力反馈·接触形变（外部吸收，无训练集频次，标 ref）。",
+      "keywords": [
+        "接触形变",
+        "contact deformation"
+      ],
+      "weak_keywords": [],
+      "medium": null,
+      "avoid_when": [],
+      "body": "**来源**：吸收自《MINMAX-H3 高燃打斗合并版》22.3.2「每击五段受力反馈」（无训练集频次，标 ref）。**用法**：每一击五段受力反馈的第①段；写重击/命中时先落笔这一句。**写法**：发力点落在哪、该点怎么变形（壳缘内凹/裂片内崩/肘尖没入两厘米），写材料与形变量，不写『受到重击』。**自检**：写完一击，数 Contact/Transmission/Body/Recoil/Residual 五段是否都在，少一段回去补。",
+      "refs": [
+        "rules/R03"
+      ]
+    },
+    {
+      "id": "reaction-05",
+      "name": "力传导",
+      "category": "reaction",
+      "freq": 0,
+      "tier": "ref",
+      "pinyin": "",
+      "en": "force transmission",
+      "summary": "每击五段受力反馈·力传导（外部吸收，无训练集频次，标 ref）。",
+      "keywords": [
+        "力传导",
+        "force transmission"
+      ],
+      "weak_keywords": [],
+      "medium": null,
+      "avoid_when": [],
+      "body": "**来源**：吸收自《MINMAX-H3 高燃打斗合并版》22.3.2「每击五段受力反馈」（无训练集频次，标 ref）。**用法**：五段受力第②段；接在接触形变之后，让『打中』有内部反应。**写法**：力往哪走——颅骨整体下沉、颈肌束绷起、对侧壳纹扩散、眼脊开裂。**自检**：写完一击，数 Contact/Transmission/Body/Recoil/Residual 五段是否都在，少一段回去补。",
+      "refs": [
+        "rules/R03"
+      ]
+    },
+    {
+      "id": "reaction-06",
+      "name": "整体位移",
+      "category": "reaction",
+      "freq": 0,
+      "tier": "ref",
+      "pinyin": "",
+      "en": "body displacement",
+      "summary": "每击五段受力反馈·整体位移（外部吸收，无训练集频次，标 ref）。",
+      "keywords": [
+        "整体位移",
+        "body displacement"
+      ],
+      "weak_keywords": [],
+      "medium": null,
+      "avoid_when": [],
+      "body": "**来源**：吸收自《MINMAX-H3 高燃打斗合并版》22.3.2「每击五段受力反馈」（无训练集频次，标 ref）。**用法**：五段受力第③段；把受力写到可全身可见的位移。**写法**：受力方身体怎么动——兽首下坠、双前肢弯折滑地、整具身体下沉、地面裂开尘环扩。**自检**：写完一击，数 Contact/Transmission/Body/Recoil/Residual 五段是否都在，少一段回去补。",
+      "refs": [
+        "rules/R03"
+      ]
+    },
+    {
+      "id": "reaction-07",
+      "name": "攻击者反震",
+      "category": "reaction",
+      "freq": 0,
+      "tier": "ref",
+      "pinyin": "",
+      "en": "attacker recoil",
+      "summary": "每击五段受力反馈·攻击者反震（外部吸收，无训练集频次，标 ref）。",
+      "keywords": [
+        "攻击者反震",
+        "attacker recoil"
+      ],
+      "weak_keywords": [],
+      "medium": null,
+      "avoid_when": [],
+      "body": "**来源**：吸收自《MINMAX-H3 高燃打斗合并版》22.3.2「每击五段受力反馈」（无训练集频次，标 ref）。**用法**：五段受力第④段；最容易漏，漏了打击就没有重量。**写法**：打人的人自己也有反应——掌根撕裂、拳峰破皮、指根错位、旧伤崩开、血被压成放射状。**自检**：写完一击，数 Contact/Transmission/Body/Recoil/Residual 五段是否都在，少一段回去补。",
+      "refs": [
+        "rules/R03"
+      ]
+    },
+    {
+      "id": "reaction-08",
+      "name": "残留形变",
+      "category": "reaction",
+      "freq": 0,
+      "tier": "ref",
+      "pinyin": "",
+      "en": "residual deformation",
+      "summary": "每击五段受力反馈·残留形变（外部吸收，无训练集频次，标 ref）。",
+      "keywords": [
+        "残留形变",
+        "residual deformation"
+      ],
+      "weak_keywords": [],
+      "medium": null,
+      "avoid_when": [],
+      "body": "**来源**：吸收自《MINMAX-H3 高燃打斗合并版》22.3.2「每击五段受力反馈」（无训练集频次，标 ref）。**用法**：五段受力第⑤段；与状态跨镜延续呼应，『打过』才立得住。**写法**：这一击留下永久可见痕迹——凹痕留形、裂口扩三分之一、贯穿孔、掀开缺口露出内部，保留到本镜结束、下一镜承接。**自检**：写完一击，数 Contact/Transmission/Body/Recoil/Residual 五段是否都在，少一段回去补。",
+      "refs": [
+        "rules/R03"
+      ]
+    },
+    {
+      "id": "martial-01",
+      "name": "八极寸劲",
+      "category": "martial_school",
+      "freq": 0,
+      "tier": "ref",
+      "pinyin": "",
+      "en": "八极贴身寸劲",
+      "summary": "武术流派/兵器特性（八极）·外部吸收。",
+      "keywords": [
+        "八极",
+        "八极寸劲",
+        "八极"
+      ],
+      "weak_keywords": [],
+      "medium": null,
+      "avoid_when": [],
+      "body": "**来源**：吸收自《MINMAX-H3 高燃打斗合并版》第六章第四层「动作流派与兵器特性」（无训练集频次，标 ref）。**劲力/特性**：贴身短打、以肘膝肩靠发寸劲，爆发在极近距离。**用法**：定角色打法时按流派取劲力signature，写进动作描述；与招式库配合——流派定「怎么发力」，招式库定「走什么身体路径」。**边界**：只给风格倾向，不替用户锁定角色流派，用户已给流派则原样保留。"
+    },
+    {
+      "id": "martial-02",
+      "name": "太极引化",
+      "category": "martial_school",
+      "freq": 0,
+      "tier": "ref",
+      "pinyin": "",
+      "en": "太极引化发圆转",
+      "summary": "武术流派/兵器特性（太极）·外部吸收。",
+      "keywords": [
+        "太极",
+        "太极引化",
+        "太极"
+      ],
+      "weak_keywords": [],
+      "medium": null,
+      "avoid_when": [],
+      "body": "**来源**：吸收自《MINMAX-H3 高燃打斗合并版》第六章第四层「动作流派与兵器特性」（无训练集频次，标 ref）。**劲力/特性**：不硬接、顺势引开对方力道再圆转回击，以柔化刚。**用法**：定角色打法时按流派取劲力signature，写进动作描述；与招式库配合——流派定「怎么发力」，招式库定「走什么身体路径」。**边界**：只给风格倾向，不替用户锁定角色流派，用户已给流派则原样保留。"
+    },
+    {
+      "id": "martial-03",
+      "name": "咏春中线",
+      "category": "martial_school",
+      "freq": 0,
+      "tier": "ref",
+      "pinyin": "",
+      "en": "咏春守中线连消带打",
+      "summary": "武术流派/兵器特性（咏春）·外部吸收。",
+      "keywords": [
+        "咏春",
+        "咏春中线",
+        "咏春"
+      ],
+      "weak_keywords": [],
+      "medium": null,
+      "avoid_when": [],
+      "body": "**来源**：吸收自《MINMAX-H3 高燃打斗合并版》第六章第四层「动作流派与兵器特性」（无训练集频次，标 ref）。**劲力/特性**：守中线、连消带打，双手一攻一守密集短促。**用法**：定角色打法时按流派取劲力signature，写进动作描述；与招式库配合——流派定「怎么发力」，招式库定「走什么身体路径」。**边界**：只给风格倾向，不替用户锁定角色流派，用户已给流派则原样保留。"
+    },
+    {
+      "id": "martial-04",
+      "name": "形意直进",
+      "category": "martial_school",
+      "freq": 0,
+      "tier": "ref",
+      "pinyin": "",
+      "en": "形意直进整劲",
+      "summary": "武术流派/兵器特性（形意）·外部吸收。",
+      "keywords": [
+        "形意",
+        "形意直进",
+        "形意"
+      ],
+      "weak_keywords": [],
+      "medium": null,
+      "avoid_when": [],
+      "body": "**来源**：吸收自《MINMAX-H3 高燃打斗合并版》第六章第四层「动作流派与兵器特性」（无训练集频次，标 ref）。**劲力/特性**：直进不退、整劲穿透，一步一拳直线压入。**用法**：定角色打法时按流派取劲力signature，写进动作描述；与招式库配合——流派定「怎么发力」，招式库定「走什么身体路径」。**边界**：只给风格倾向，不替用户锁定角色流派，用户已给流派则原样保留。"
+    },
+    {
+      "id": "martial-05",
+      "name": "八卦走转",
+      "category": "martial_school",
+      "freq": 0,
+      "tier": "ref",
+      "pinyin": "",
+      "en": "八卦趟泥步走转",
+      "summary": "武术流派/兵器特性（八卦）·外部吸收。",
+      "keywords": [
+        "八卦",
+        "八卦走转",
+        "八卦"
+      ],
+      "weak_keywords": [],
+      "medium": null,
+      "avoid_when": [],
+      "body": "**来源**：吸收自《MINMAX-H3 高燃打斗合并版》第六章第四层「动作流派与兵器特性」（无训练集频次，标 ref）。**劲力/特性**：绕圈走转、侧身换位的步法，从侧面斜切入。**用法**：定角色打法时按流派取劲力signature，写进动作描述；与招式库配合——流派定「怎么发力」，招式库定「走什么身体路径」。**边界**：只给风格倾向，不替用户锁定角色流派，用户已给流派则原样保留。"
+    },
+    {
+      "id": "martial-06",
+      "name": "少林刚猛",
+      "category": "martial_school",
+      "freq": 0,
+      "tier": "ref",
+      "pinyin": "",
+      "en": "少林马步刚猛",
+      "summary": "武术流派/兵器特性（少林）·外部吸收。",
+      "keywords": [
+        "少林",
+        "少林刚猛",
+        "少林"
+      ],
+      "weak_keywords": [],
+      "medium": null,
+      "avoid_when": [],
+      "body": "**来源**：吸收自《MINMAX-H3 高燃打斗合并版》第六章第四层「动作流派与兵器特性」（无训练集频次，标 ref）。**劲力/特性**：马步扎根、大开大合的刚猛打法，正面硬碰。**用法**：定角色打法时按流派取劲力signature，写进动作描述；与招式库配合——流派定「怎么发力」，招式库定「走什么身体路径」。**边界**：只给风格倾向，不替用户锁定角色流派，用户已给流派则原样保留。"
+    },
+    {
+      "id": "martial-07",
+      "name": "擒拿摔法",
+      "category": "martial_school",
+      "freq": 0,
+      "tier": "ref",
+      "pinyin": "",
+      "en": "擒拿摔法借力破重心",
+      "summary": "武术流派/兵器特性（擒拿）·外部吸收。",
+      "keywords": [
+        "擒拿",
+        "擒拿摔法",
+        "擒拿"
+      ],
+      "weak_keywords": [],
+      "medium": null,
+      "avoid_when": [],
+      "body": "**来源**：吸收自《MINMAX-H3 高燃打斗合并版》第六章第四层「动作流派与兵器特性」（无训练集频次，标 ref）。**劲力/特性**：拿关节、破重心、借力摔倒，靠杠杆不靠蛮力。**用法**：定角色打法时按流派取劲力signature，写进动作描述；与招式库配合——流派定「怎么发力」，招式库定「走什么身体路径」。**边界**：只给风格倾向，不替用户锁定角色流派，用户已给流派则原样保留。"
+    },
+    {
+      "id": "martial-08",
+      "name": "长剑重距离",
+      "category": "martial_school",
+      "freq": 0,
+      "tier": "ref",
+      "pinyin": "",
+      "en": "长剑控距",
+      "summary": "武术流派/兵器特性（兵器特性）·外部吸收。",
+      "keywords": [
+        "长剑",
+        "长剑重距离",
+        "兵器特性"
+      ],
+      "weak_keywords": [],
+      "medium": null,
+      "avoid_when": [],
+      "body": "**来源**：吸收自《MINMAX-H3 高燃打斗合并版》第六章第四层「动作流派与兵器特性」（无训练集频次，标 ref）。**劲力/特性**：长剑靠长度控距离、刺与划为主，维持一臂到两步间距。**用法**：定角色打法时按流派取劲力signature，写进动作描述；与招式库配合——流派定「怎么发力」，招式库定「走什么身体路径」。**边界**：只给风格倾向，不替用户锁定角色流派，用户已给流派则原样保留。"
+    },
+    {
+      "id": "martial-09",
+      "name": "短刃重贴身",
+      "category": "martial_school",
+      "freq": 0,
+      "tier": "ref",
+      "pinyin": "",
+      "en": "短刃贴身",
+      "summary": "武术流派/兵器特性（兵器特性）·外部吸收。",
+      "keywords": [
+        "短刃",
+        "短刃重贴身",
+        "兵器特性"
+      ],
+      "weak_keywords": [],
+      "medium": null,
+      "avoid_when": [],
+      "body": "**来源**：吸收自《MINMAX-H3 高燃打斗合并版》第六章第四层「动作流派与兵器特性」（无训练集频次，标 ref）。**劲力/特性**：短刃靠贴身高频绞杀，进入半步到一臂内。**用法**：定角色打法时按流派取劲力signature，写进动作描述；与招式库配合——流派定「怎么发力」，招式库定「走什么身体路径」。**边界**：只给风格倾向，不替用户锁定角色流派，用户已给流派则原样保留。"
+    },
+    {
+      "id": "martial-10",
+      "name": "枪棍控远距",
+      "category": "martial_school",
+      "freq": 0,
+      "tier": "ref",
+      "pinyin": "",
+      "en": "枪棍控远",
+      "summary": "武术流派/兵器特性（兵器特性）·外部吸收。",
+      "keywords": [
+        "枪棍",
+        "枪棍控远距",
+        "兵器特性"
+      ],
+      "weak_keywords": [],
+      "medium": null,
+      "avoid_when": [],
+      "body": "**来源**：吸收自《MINMAX-H3 高燃打斗合并版》第六章第四层「动作流派与兵器特性」（无训练集频次，标 ref）。**劲力/特性**：枪棍以长度控远距、抢中线与变线，两步外压制。**用法**：定角色打法时按流派取劲力signature，写进动作描述；与招式库配合——流派定「怎么发力」，招式库定「走什么身体路径」。**边界**：只给风格倾向，不替用户锁定角色流派，用户已给流派则原样保留。"
+    },
+    {
+      "id": "martial-11",
+      "name": "双兵左右交替",
+      "category": "martial_school",
+      "freq": 0,
+      "tier": "ref",
+      "pinyin": "",
+      "en": "双兵交替",
+      "summary": "武术流派/兵器特性（兵器特性）·外部吸收。",
+      "keywords": [
+        "双兵",
+        "双兵左右交替",
+        "兵器特性"
+      ],
+      "weak_keywords": [],
+      "medium": null,
+      "avoid_when": [],
+      "body": "**来源**：吸收自《MINMAX-H3 高燃打斗合并版》第六章第四层「动作流派与兵器特性」（无训练集频次，标 ref）。**劲力/特性**：双兵器左右交替攻防，一手攻一手守连续转换。**用法**：定角色打法时按流派取劲力signature，写进动作描述；与招式库配合——流派定「怎么发力」，招式库定「走什么身体路径」。**边界**：只给风格倾向，不替用户锁定角色流派，用户已给流派则原样保留。"
+    },
+    {
+      "id": "martial-12",
+      "name": "软兵弧线变向",
+      "category": "martial_school",
+      "freq": 0,
+      "tier": "ref",
+      "pinyin": "",
+      "en": "软兵弧线",
+      "summary": "武术流派/兵器特性（兵器特性）·外部吸收。",
+      "keywords": [
+        "软兵",
+        "软兵弧线变向",
+        "兵器特性"
+      ],
+      "weak_keywords": [],
+      "medium": null,
+      "avoid_when": [],
+      "body": "**来源**：吸收自《MINMAX-H3 高燃打斗合并版》第六章第四层「动作流派与兵器特性」（无训练集频次，标 ref）。**劲力/特性**：软兵器（链/鞭/绸）走弧线变向、绕开正面格挡。**用法**：定角色打法时按流派取劲力signature，写进动作描述；与招式库配合——流派定「怎么发力」，招式库定「走什么身体路径」。**边界**：只给风格倾向，不替用户锁定角色流派，用户已给流派则原样保留。"
     }
   ]
 }

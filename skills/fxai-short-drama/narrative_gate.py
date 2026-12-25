@@ -217,30 +217,34 @@ _ENTRANCE_RE = re.compile(
     r"|走进画面"
     r"|推门(?:而入)?"
     r"|(?:登场|入场|进场)"
-    r"|(?:enter|walk in|come in)", re.I)
+    r"|(?:enters?|walks? in|comes? in|steps? in|steps? into)", re.I)
 
 
 def audit_entrance(shots):
-    """新人物入场必有走进来动作（2026-12-13 用户定）。
+    """首次出场的人物必有走进来动作（2026-12-13 用户定）。
 
-    判据：相邻两镜同场景（_scene_key 相同）、本镜 cast 比上一镜多出人物图（新角色），
-    则本镜提示词须含该人物的入场动作（_ENTRANCE_RE）。跨场景 / 首镜 / 人物已在场不判。
+    判据：同一连续场景段内，本镜 cast 比上一镜多出、且本段此前从未出场的人物（首次出场），
+    本镜提示词须含入场动作（_ENTRANCE_RE）。跨场景 / 首镜 / 本段已出场过的人物（切回机位）不判。
     """
     out = []
-    for i in range(1, len(shots)):
-        prev, cur = shots[i - 1], shots[i]
-        k0, k1 = _scene_key(prev), _scene_key(cur)
-        if not k0 or k0 != k1:
-            continue                              # 换场景：新镜头由场景切换交代，不算凭空冒出
-        added = [p for p in _cast(cur) if p not in set(_cast(prev))]
-        if not added:
-            continue                              # 没有新人物
-        if _ENTRANCE_RE.search(_prompt_text(cur)):
-            continue                              # 写了入场动作
-        out.append(
-            "镜%d→镜%d 同场景(%s)新出现人物 %s，本镜「详细描述」必须写ta从画面外走进来的动作——"
-            "上一镜没有、本镜直接站着就是凭空冒出来；按规范 0.5 节写「从画面右侧走过来、停在…身侧」"
-            % (i, i + 1, k0, "/".join(added)))
+    seen = set()
+    prev_key = None
+    for i, cur in enumerate(shots):
+        k = _scene_key(cur)
+        cast_cur = set(_cast(cur))
+        if i == 0 or k != prev_key:
+            seen = set(cast_cur)
+        else:
+            prev = shots[i - 1]
+            added = [p for p in _cast(cur) if p not in set(_cast(prev))]
+            first_time = [p for p in added if p not in seen]
+            if first_time and not _ENTRANCE_RE.search(_prompt_text(cur)):
+                out.append(
+                    "镜%d→镜%d 同场景(%s)首次出场人物 %s，本镜「详细描述」必须写ta从画面外走进来的动作——"
+                    "按规范 0.5 节写「从画面右侧走过来、停在…身侧」"
+                    % (i, i + 1, k, "/".join(first_time)))
+            seen |= cast_cur
+        prev_key = k
     return out
 
 
@@ -336,13 +340,13 @@ def audit_named_present(shots):
     return out
 
 
-# ---- 死规矩三（2026-12-09 EP09 镜13 定）：同镜多人不许挤在同一方位锚点。
+# ---- 死规矩三（2026-12-09 EP09 镜13 定）：同镜多人分列不同方位锚点。
 # 镜13 原写法「<Subject 1>（陆）站在画面正中大班台前 + <Subject 2>（林母）站在画面正中大班台后」
 # → 正面平视时陆正好把林母挡住。修法：多人分列画面左/中/右，错开成三角形、彼此不遮挡。
 def audit_staging_overlap(shots):
     """同镜多个出镜主体若都锚在「画面正中」**同一侧**（同在台前或同在台后）→ 重叠遮挡。
 
-    判据（只报机器能确证的，宁漏勿误）：
+    判据（只报机器能确证的，按实测下结论）：
     - 扫建场句里逐个 <Subject N> 的「画面Z + 家具 + 前/后」站位；
     - 两个及以上不同的人，**Z=正中且前后侧相同**（都台前 / 都台后）→ 报；
     - 「台前一 + 台后一」是标准对话构图（EP09 镜10），合法，不报；
@@ -475,15 +479,146 @@ def audit_causal(shots, role_functions=None, cast_map=None):
     return out
 
 
+# ---- 死规矩五（2026-12-20 定）：场景段内人物调度连续性。 ----
+# 判据：同场景段内已出场人物持续在场、退场写明去向；固定站位归属跨镜一致。
+# 数据约定（run 脚本按 shot 挂字段，程序据此判）：
+#   shot["scene_cast"]   = 本镜画内应出现的角色名列表（取自场次表/剧本）。
+#   shot["fixed_seats"]  = {站位名: 角色名} 固定站位归属；同场景段内跨镜一致。
+#   shot["ref_identity"] = {图路径: 角色名}，把画内参考图翻成角色名。
+# 判据只报机器能确证的：scene_cast 缺失的镜跳过（老集不追溯），有声明才严格比对。
+
+def _scene_role_seq(shot):
+    """本镜画内角色名序列：images 经 ref_identity 翻成角色名（去重、保序）。"""
+    ident = shot.get("ref_identity") or {}
+    pairs = []
+    for k, v in ident.items():
+        ks, vs = str(k), str(v)
+        pairs.append((ks, vs) if (".png" in ks.lower() or ".jpg" in ks.lower()) else (vs, ks))
+    seq = []
+    for im in (shot.get("images") or []):
+        for pic, name in pairs:
+            if (pic in str(im) or str(im) in pic) and name and name not in seq:
+                seq.append(name)
+                break
+    return seq
+
+
+def _declared_cast(shot):
+    raw = shot.get("scene_cast")
+    if not isinstance(raw, (list, tuple, set)):
+        return []
+    return [str(x) for x in raw if str(x).strip()]
+
+
+# 退场动作的肯定写法：写明人物向画面外走/被带离/转身离开，画面交代清楚人的去向。
+_EXIT_RE = re.compile(
+    r"从画面(?:左|右)?侧?(?:过道)?走(?:出|开|向画面外)"
+    r"|(?:被.{0,8})?(?:架起|带走|拖出|扶出|领出|请出)"
+    r"|(?:转身|侧身)(?:朝|向)?画面(?:左|右)?外?(?:走|离)"
+    r"|离开画面|走出画面|退出画面|离场"
+    r"|(?:exit|leave|walk out)", re.I)
+
+
+def audit_cast_presence(shots):
+    """同场景段内人物调度连续性（硬门禁）。
+
+    判据：
+      ① 出场即留守：前镜 scene_cast 声明在场的人，后镜仍在同场景段内却从画内消失，
+         且前镜没写该人退场动作 → 报。人物去向在画面里交代清楚。
+      ② 固定站位归属：fixed_seats 声明的站位在同一场景段内跨镜归属不变，
+         后镜把该站位换给另一个人 → 报。换人写明交接动作或另起一场。
+    """
+    out = []
+    for i in range(1, len(shots)):
+        prev, cur = shots[i - 1], shots[i]
+        k0, k1 = _scene_key(prev), _scene_key(cur)
+        if not k0 or k0 != k1:
+            continue
+        prev_declared = _declared_cast(prev)
+        cur_declared = _declared_cast(cur)
+        if not prev_declared and not cur_declared:
+            continue                                  # 未声明场次的镜跳过（老集不追溯）
+        prev_on, cur_on = set(_scene_role_seq(prev)), set(_scene_role_seq(cur))
+        prev_text = _prompt_text(prev)
+        # ① 出场即留守
+        for name in prev_declared:
+            if name in cur_on:
+                continue
+            if name in cur_declared:
+                continue                              # 本镜声明里还在，只是参考图没绑→交给点名门禁
+            if _EXIT_RE.search(prev_text):
+                continue                              # 前镜已写明退场动作
+            out.append(
+                "镜%d→镜%d 同场景段(%s)：「%s」前镜在场、后镜从画内消失，且前镜未写退场动作——"
+                "把该人保留在画内，或在退场镜写明「从画面左侧走出画面/被架起带走」，"
+                "让人物去向在画面里交代清楚"
+                % (i, i + 1, k0, name))
+        # ② 固定站位归属
+        seats = prev.get("fixed_seats") or {}
+        cur_seats = cur.get("fixed_seats") or {}
+        if not isinstance(seats, dict):
+            continue
+        for seat, owner in seats.items():
+            if not isinstance(owner, str) or not owner:
+                continue
+            if owner in cur_on:
+                continue                              # 归属人仍在画内
+            new_owner = cur_seats.get(seat)
+            if not new_owner or new_owner == owner:
+                continue
+            out.append(
+                "镜%d→镜%d 同场景段(%s)：固定站位「%s」前镜归属「%s」，后镜换成「%s」——"
+                "保持该站位归属不变，或写明两人交接站位的动作后再换"
+                % (i, i + 1, k0, seat, owner, new_owner))
+    return out
+
+
+# 无交互站桩镜：两人以上同场、整镜无台词，且描述里没有任何交互或位移动作——
+# 人物只会「站在 / 看着 / 站着不动」，画面停在一张静态摆拍，观众不知道他在做什么。
+# 判据只报机器能确证的：台词为零 + 画内人物≥2 + 交互/位移动词命中为零。
+_INTERACT_RE = re.compile(
+    r"(递给|接过|拿起|放下|推开|拉住|拽住|端起|捧起|扶住|搀住|拍了|碰到|摸到|指着|塞进|"
+    r"别住|按住|压住|扯住|揪住|提起|拎起|搬起|抬起|举起|擦|刷洗|冲洗|拧开|掀开|盖住|翻开|"
+    r"撕掉|写下|挪动|蹲下|坐下|跪下|弯腰|俯身|起身|转身|走|跑|追|退|倚靠|探身|伸手|缩回|"
+    r"点头|摇头|低头|抬头|瞥了|扫了|盯住|抿住|咬住|皱眉|耸肩|哼了|喘了|咽了|嚼|扒饭|挑出|捡起)"
+    )
+_SPEECH_RE = re.compile(r"<d>\[[^\]]+\][^<]*</d>")
+
+
+def audit_idle_shot(shots):
+    """无交互站桩镜门禁：多人同场无台词镜必须有一拍可拍的交互或位移动作。"""
+    bad = []
+    for idx, sh in enumerate(shots, 1):
+        if not isinstance(sh, dict):
+            continue
+        txt = _prompt_text(sh)
+        if _SPEECH_RE.search(txt):
+            continue
+        people = _cast(sh)
+        if len(people) < 2:
+            continue
+        detail = re.search(r"详细描述([\s\S]*?)(?=整体音效|非叙事音乐|$)", txt)
+        body = detail.group(1) if detail else txt
+        if _INTERACT_RE.search(body):
+            continue
+        bad.append("镜%d 多人同场（%d 人）整镜无台词，详细描述无任何交互或位移动作"
+                   "（站定 + 看着不算）——给这一镜至少一拍可拍的动作：递接、转身走、蹲下、擦洗，"
+                   "或删掉这段无交互占位镜"
+                   % (idx, len(people)))
+    return bad
+
+
 def audit_episode(shots, series_root=None, storyboard_path=None, role_functions=None,
                   cast_map=None, skip_causal=False):
     """整集连贯性门禁一次跑完。返回违规字符串列表，空=通过。"""
     if not shots:
         return []
     out = []
+    out += audit_idle_shot(shots)
     out += audit_relay(shots)
     out += audit_relay_open(shots)
     out += audit_entrance(shots)
+    out += audit_cast_presence(shots)
     out += audit_physical(shots)
     out += audit_named_present(shots)
     out += audit_staging_overlap(shots)
@@ -498,7 +633,7 @@ def audit_episode(shots, series_root=None, storyboard_path=None, role_functions=
 # 单镜/点名多镜返修时 build_workflow 跳过整集 audit_episode（历史欠账不挡返修），
 # 但返修镜必须与它前、后两镜接得上。本模块把这条变成流程 + 门禁：
 #   1) rework_context_report：强制导出每个返修镜的「前镜→本镜→后镜」人物/场景/续接对照，
-#      提交时必打印——逼着执行者按用户要求「结合前后两个镜头」核对，杜绝只看本镜。
+#      提交时必打印——执行者按用户要求结合前后两个镜头核对。
 #   2) audit_rework_continuity：复用全部成熟判据、只留返修镜及其接缝的项——之前返修整段跳过，
 #      现在能确证的衔接违规（无据断接/道具突变/点名缺席/站位重叠/视线错人/因果串位）一律硬拦。
 #
@@ -568,8 +703,11 @@ def audit_rework_continuity(shots, rework_nums, series_root=None, storyboard_pat
     changed = {int(x) for x in rework_nums}
     out = []
     checks = [
+        audit_idle_shot(shots),
         audit_relay(shots),
         audit_relay_open(shots),
+        audit_entrance(shots),
+        audit_cast_presence(shots),
         audit_physical(shots),
         audit_named_present(shots),
         audit_staging_overlap(shots),

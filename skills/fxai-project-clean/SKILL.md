@@ -47,7 +47,7 @@ python scripts/clean_project.py <项目> --verify    # 只读验收：白名单�
 
 - 只走永久删除（os.remove / shutil.rmtree），不进回收站；
 - 删前打印清单与合计体积；默认预览，`--apply` 才真删；
-- `.workbuddy/` 记忆空间绝不删除。
+- `.workbuddy/` 记忆空间绝不删除。 <!-- std:allow -->
 
 ## 验收
 

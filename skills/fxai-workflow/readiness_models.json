@@ -1,0 +1,831 @@
+{
+  "schema": 1,
+  "generated_by": "build_readiness_models.py",
+  "sources": {
+    "identity_maps": "<ComfyUI根>/.workbuddy-ai/memory/model_maps",
+    "download_table": "fxai-xiangongyun-deploy/assets/models.json"
+  },
+  "note": "工作流就绪探测统一登记表。alias/aliases=工作流里写的统一名(改名后的逻辑名)；actual=服务端落盘真名；sha256+size+identity=真实身份指纹，核身份只看指纹不看名字；ms_repo/source_url=魔搭安装地址。由 build_readiness_models.py 从 model_maps + models.json 自动合并，两个源表不动。新增模型先登记到源表再重新生成。",
+  "models": [
+    {
+      "alias": "minimax_h3_singularity_ref2va_int8.safetensors",
+      "aliases": [
+        "minimax_h3_hybrid_fl2va_ref2va_b25-49_unpruned_int8.safetensors",
+        "minimax_h3_singularity_ref2va_int8.safetensors",
+        "minimax-h3_singularity_ref2va_v1.3_int8.safetensors"
+      ],
+      "actual": "minimax_h3_singularity_ref2va_int8.safetensors",
+      "folder": "diffusion_models",
+      "identity": "MiniMax-H3 Hybrid FL2VA/REF2VA b25-49（全量版、非剪枝、INT8 ConvRot）",
+      "sha256": "c0c028f2e26fe0018ea730abfa2fae91b11704ae8bd93065fed3f43a043a6417",
+      "size": 34038892614,
+      "arch": {
+        "hybrid_base": "minimax_h3_fl2va_int8_convrot.safetensors",
+        "hybrid_overlay": "minimax_h3_ref2va_int8_convrot.safetensors",
+        "hybrid_preset": "block_range_adaln_25-49",
+        "hybrid_note": "FL2VA base + Ref2VA blocks.N.adaln_proj.linear.{weight,bias} for N in [25,49]; quant siblings co-travel",
+        "num_layers": 50,
+        "hidden_size": 5376,
+        "tensors": 1035
+      },
+      "source": "ms",
+      "ms_repo": "WarmBloodAban/Minimax-h3_Singularity",
+      "source_url": "https://www.modelscope.cn/models/WarmBloodAban/Minimax-h3_Singularity/resolve/master/Minimax-h3_Singularity_ref2va_v1.3_int8.safetensors",
+      "min_bytes": 34000000000,
+      "dl_id": "h3_singularity",
+      "sources_all": [
+        {
+          "source": "ms",
+          "ms_repo": "WarmBloodAban/Minimax-h3_Singularity",
+          "source_url": "https://www.modelscope.cn/models/WarmBloodAban/Minimax-h3_Singularity/resolve/master/Minimax-h3_Singularity_ref2va_v1.3_int8.safetensors",
+          "min_bytes": 34000000000,
+          "dl_id": "h3_singularity"
+        }
+      ]
+    },
+    {
+      "alias": "minimax_h3_singularity_ref2va_int8_v1.3.safetensors",
+      "aliases": [
+        "minimax_h3_singularity_ref2va_int8_v1.3.safetensors"
+      ],
+      "actual": "minimax_h3_singularity_ref2va_int8_v1.3.safetensors",
+      "folder": "diffusion_models",
+      "identity": "Singularity ref2va INT8 v1.3（非 hybrid_preset，metadata 为空）",
+      "sha256": "551915097b8727537a82f3a2c5acec965165ec84e780b3e9a5f28ce867fddf08",
+      "size": 34004507622,
+      "arch": {
+        "tensors": 1035
+      },
+      "source": "",
+      "ms_repo": "",
+      "source_url": "",
+      "min_bytes": 0,
+      "dl_id": "",
+      "sources_all": []
+    },
+    {
+      "alias": "minimax_h3_ref2va_bf16.safetensors",
+      "aliases": [
+        "minimax_h3_ref2va_bf16.safetensors"
+      ],
+      "actual": "minimax_h3_ref2va_bf16.safetensors",
+      "folder": "diffusion_models",
+      "identity": "MiniMaxAI/MiniMax-H3 ref2va bf16 全量",
+      "sha256": "e32c54c1a7b4f5f397f195cea267ccb18806303bb665678c4bee60953bdf3026",
+      "size": 66280487368,
+      "arch": {
+        "tensors": 535,
+        "num_layers": 50,
+        "hidden_size": 5376
+      },
+      "source": "",
+      "ms_repo": "",
+      "source_url": "",
+      "min_bytes": 0,
+      "dl_id": "",
+      "sources_all": []
+    },
+    {
+      "alias": "minimax_h3_ref2va_pruned_bf16.safetensors",
+      "aliases": [
+        "minimax_h3_ref2va_pruned_bf16.safetensors"
+      ],
+      "actual": "minimax_h3_ref2va_pruned_bf16.safetensors",
+      "folder": "diffusion_models",
+      "identity": "MiniMax-H3 ref2va pruned bf16",
+      "sha256": "",
+      "size": 40225724176,
+      "arch": {
+        "tensors": 532
+      },
+      "source": "",
+      "ms_repo": "",
+      "source_url": "",
+      "min_bytes": 0,
+      "dl_id": "",
+      "sources_all": []
+    },
+    {
+      "alias": "MiniMax-H3-Pruned-Ref-Delta-Fused-r1024-comfy-int8.safetensors",
+      "aliases": [
+        "minimax-h3-pruned-ref-delta-fused-r1024-comfy-int8.safetensors",
+        "prism_dmad_pdmd_int8.safetensors"
+      ],
+      "actual": "MiniMax-H3-Pruned-Ref-Delta-Fused-r1024-comfy-int8.safetensors",
+      "folder": "diffusion_models",
+      "identity": "PRISM DMAD/PDMD 蒸馏增强版 INT8（11-12 曾改名全小写，磁盘现名又回到上游长名）",
+      "sha256": "b1aa96041103165fe18fffa4c6e6f9d6a23a090527762cbf6e9f607caac54321",
+      "size": 20967885624,
+      "arch": {
+        "quantization_source": "MiniMax-H3-Pruned-Ref-Delta-Fused-r1024-comfy.safetensors",
+        "quantization_format": "int8_tensorwise",
+        "tensors": 932
+      },
+      "source": "",
+      "ms_repo": "",
+      "source_url": "",
+      "min_bytes": 0,
+      "dl_id": "",
+      "sources_all": []
+    },
+    {
+      "alias": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+      "aliases": [
+        "minimax_h3_fl2va_pruned_int8_convrot.safetensors"
+      ],
+      "actual": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+      "folder": "diffusion_models",
+      "identity": "MiniMax-H3 fl2va pruned INT8 ConvRot",
+      "sha256": "",
+      "size": 20970379616,
+      "arch": {
+        "tensors": 932
+      },
+      "source": "",
+      "ms_repo": "",
+      "source_url": "",
+      "min_bytes": 0,
+      "dl_id": "",
+      "sources_all": []
+    },
+    {
+      "alias": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+      "aliases": [
+        "minimax_h3_ref2va_pruned_int8_convrot.safetensors"
+      ],
+      "actual": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+      "folder": "diffusion_models",
+      "identity": "MiniMax-H3 ref2va pruned INT8 ConvRot",
+      "sha256": "",
+      "size": 20970379616,
+      "arch": {
+        "tensors": 932
+      },
+      "source": "",
+      "ms_repo": "",
+      "source_url": "",
+      "min_bytes": 0,
+      "dl_id": "",
+      "sources_all": []
+    },
+    {
+      "alias": "minimax_h3_fl2va_pruned_fp8_scaled.safetensors",
+      "aliases": [
+        "minimax_h3_fl2va_pruned_fp8_scaled.safetensors"
+      ],
+      "actual": "minimax_h3_fl2va_pruned_fp8_scaled.safetensors",
+      "folder": "diffusion_models",
+      "identity": "MiniMax-H3 fl2va pruned fp8 scaled",
+      "sha256": "",
+      "size": 20958205608,
+      "arch": {
+        "tensors": 1082
+      },
+      "source": "",
+      "ms_repo": "",
+      "source_url": "",
+      "min_bytes": 0,
+      "dl_id": "",
+      "sources_all": []
+    },
+    {
+      "alias": "minimax_h3_ref2va_pruned_fp8_scaled.safetensors",
+      "aliases": [
+        "minimax_h3_ref2va_pruned_fp8_scaled.safetensors"
+      ],
+      "actual": "minimax_h3_ref2va_pruned_fp8_scaled.safetensors",
+      "folder": "diffusion_models",
+      "identity": "MiniMax-H3 ref2va pruned fp8 scaled",
+      "sha256": "",
+      "size": 20958205608,
+      "arch": {
+        "tensors": 1082
+      },
+      "source": "",
+      "ms_repo": "",
+      "source_url": "",
+      "min_bytes": 0,
+      "dl_id": "",
+      "sources_all": []
+    },
+    {
+      "alias": "ace_music_flash_int8_convrot.safetensors",
+      "aliases": [
+        "ace_music_flash_int8_convrot.safetensors",
+        "ace_music_v1_flash_int8_convrot.safetensors"
+      ],
+      "actual": "ace_music_flash_int8_convrot.safetensors",
+      "folder": "checkpoints",
+      "identity": "ACE Music v1 Flash - ConvRot INT8（TimeDomain, Inc. 官方 ACE Music v1 Flash，Transformer 权重 INT8 ConvRot 量化，供 ComfyUI 使用）",
+      "sha256": "488199ccb20e60b094a89b4f0a1e3a1d490a474e82eafe81ccb7c8baaa7fa71f",
+      "size": 6916029163,
+      "arch": {
+        "model_type": "audio_model",
+        "audio_model": "ace_music_flash",
+        "source": "TimeDomain, Inc. (https://acemusic.ai)",
+        "quantization": "int8_convrot",
+        "tensors": 2603,
+        "bundle": "整包：text_encoders 1866（lm/lyrics_encoder/prompt_encoder）+ model.diffusion_model 661 + vae 76",
+        "key_prefix": "model.diffusion_model.layers.N.{linear_attn.in_proj_qkv,in_proj_z,out_proj / mlp.down_proj,gate_proj,up_proj}"
+      },
+      "source": "",
+      "ms_repo": "",
+      "source_url": "",
+      "min_bytes": 0,
+      "dl_id": "",
+      "sources_all": []
+    },
+    {
+      "alias": "minimax_h3_bf16_conservative.safetensors",
+      "aliases": [
+        "minimax_h3_bf16_conservative.safetensors",
+        "minimax_h3_bf16_conservative_v5.safetensors"
+      ],
+      "actual": "minimax_h3_bf16_conservative.safetensors",
+      "folder": "latent_upscale_models",
+      "identity": "KENIC-1 conservative v5，fp32 重转混合精度，专治 soap/闪烁",
+      "sha256": "3238947b064f6b7ae65d997cfec2645cbea05fe2086c725f3f595f0064de02d5",
+      "size": 690593160,
+      "arch": {
+        "tensors": 322,
+        "params": "345M"
+      },
+      "source": "hf",
+      "ms_repo": "",
+      "source_url": "https://huggingface.co/Asirus/Minimax-H3-Latent-Upscaler-BF16-MAXQUALITY/resolve/main/minimax_h3_bf16_CONSERVATIVE_v5.safetensors",
+      "min_bytes": 658000000,
+      "dl_id": "h3_latent_upscaler",
+      "sources_all": [
+        {
+          "source": "hf",
+          "ms_repo": "",
+          "source_url": "https://huggingface.co/Asirus/Minimax-H3-Latent-Upscaler-BF16-MAXQUALITY/resolve/main/minimax_h3_bf16_CONSERVATIVE_v5.safetensors",
+          "min_bytes": 658000000,
+          "dl_id": "h3_latent_upscaler"
+        }
+      ]
+    },
+    {
+      "alias": "minimax_h3_latent_upscaler_3d_bf16.safetensors",
+      "aliases": [
+        "minimax_h3_latent_upscaler_3d_bf16.safetensors"
+      ],
+      "actual": "minimax_h3_latent_upscaler_3d_bf16.safetensors",
+      "folder": "latent_upscale_models",
+      "identity": "",
+      "sha256": "",
+      "size": 690592992,
+      "arch": {
+        "tensors": 322
+      },
+      "source": "",
+      "ms_repo": "",
+      "source_url": "",
+      "min_bytes": 0,
+      "dl_id": "",
+      "sources_all": []
+    },
+    {
+      "alias": "minimax_h3_latent_upscaler_3d_fp16.safetensors",
+      "aliases": [
+        "minimax_h3_latent_upscaler_3d_fp16.safetensors"
+      ],
+      "actual": "minimax_h3_latent_upscaler_3d_fp16.safetensors",
+      "folder": "latent_upscale_models",
+      "identity": "",
+      "sha256": "",
+      "size": 690592672,
+      "arch": {
+        "tensors": 322
+      },
+      "source": "",
+      "ms_repo": "",
+      "source_url": "",
+      "min_bytes": 0,
+      "dl_id": "",
+      "sources_all": []
+    },
+    {
+      "alias": "qwen_image_2.1_bf16.safetensors",
+      "aliases": [
+        "qwen_image_2.1_bf16.safetensors"
+      ],
+      "actual": "qwen_image_2.1_bf16.safetensors",
+      "folder": "diffusion_models",
+      "identity": "千问2.1 扩散模型 UNet/UNETLoader 槽位",
+      "sha256": "",
+      "size": 13250000000,
+      "arch": {},
+      "source": "ms",
+      "ms_repo": "Comfy-Org/Qwen-Image-2.1",
+      "source_url": "https://www.modelscope.cn/models/Comfy-Org/Qwen-Image-2.1/resolve/master/diffusion_models/qwen_image_2.1_bf16.safetensors",
+      "min_bytes": 13250000000,
+      "dl_id": "qwen21_unet",
+      "sources_all": [
+        {
+          "source": "ms",
+          "ms_repo": "Comfy-Org/Qwen-Image-2.1",
+          "source_url": "https://www.modelscope.cn/models/Comfy-Org/Qwen-Image-2.1/resolve/master/diffusion_models/qwen_image_2.1_bf16.safetensors",
+          "min_bytes": 13250000000,
+          "dl_id": "qwen21_unet"
+        }
+      ]
+    },
+    {
+      "alias": "qwen3vl_8b_int8_convrot.safetensors",
+      "aliases": [
+        "qwen3vl_8b_int8_convrot.safetensors"
+      ],
+      "actual": "qwen3vl_8b_int8_convrot.safetensors",
+      "folder": "text_encoders",
+      "identity": "Qwen3-VL 8B int8 文本编码器 / CLIPLoader 槽位",
+      "sha256": "",
+      "size": 8710000000,
+      "arch": {},
+      "source": "ms",
+      "ms_repo": "Comfy-Org/Qwen-Image-2.1",
+      "source_url": "https://www.modelscope.cn/models/Comfy-Org/Qwen-Image-2.1/resolve/master/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+      "min_bytes": 8710000000,
+      "dl_id": "qwen21_clip",
+      "sources_all": [
+        {
+          "source": "ms",
+          "ms_repo": "Comfy-Org/Qwen-Image-2.1",
+          "source_url": "https://www.modelscope.cn/models/Comfy-Org/Qwen-Image-2.1/resolve/master/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+          "min_bytes": 8710000000,
+          "dl_id": "qwen21_clip"
+        }
+      ]
+    },
+    {
+      "alias": "qwen_image_2.1_vae_bf16.safetensors",
+      "aliases": [
+        "qwen_image_2.1_vae_bf16.safetensors"
+      ],
+      "actual": "qwen_image_2.1_vae_bf16.safetensors",
+      "folder": "vae",
+      "identity": "千问2.1 VAE / VAELoader 槽位",
+      "sha256": "",
+      "size": 630000000,
+      "arch": {},
+      "source": "ms",
+      "ms_repo": "Comfy-Org/Qwen-Image-2.1",
+      "source_url": "https://www.modelscope.cn/models/Comfy-Org/Qwen-Image-2.1/resolve/master/vae/qwen_image_2.1_vae_bf16.safetensors",
+      "min_bytes": 630000000,
+      "dl_id": "qwen21_vae",
+      "sources_all": [
+        {
+          "source": "ms",
+          "ms_repo": "Comfy-Org/Qwen-Image-2.1",
+          "source_url": "https://www.modelscope.cn/models/Comfy-Org/Qwen-Image-2.1/resolve/master/vae/qwen_image_2.1_vae_bf16.safetensors",
+          "min_bytes": 630000000,
+          "dl_id": "qwen21_vae"
+        }
+      ]
+    },
+    {
+      "alias": "yue2_3b_bf16.safetensors",
+      "aliases": [
+        "yue2_3b_bf16.safetensors"
+      ],
+      "actual": "yue2_3b_bf16.safetensors",
+      "folder": "checkpoints",
+      "identity": "YuE2 3B / CheckpointLoaderSimple 槽位",
+      "sha256": "",
+      "size": 7800000000,
+      "arch": {},
+      "source": "ms",
+      "ms_repo": "Comfy-Org/YuE2",
+      "source_url": "https://www.modelscope.cn/models/Comfy-Org/YuE2/resolve/master/checkpoints/yue2_3b_bf16.safetensors",
+      "min_bytes": 7800000000,
+      "dl_id": "yue2_ckpt",
+      "sources_all": [
+        {
+          "source": "ms",
+          "ms_repo": "Comfy-Org/YuE2",
+          "source_url": "https://www.modelscope.cn/models/Comfy-Org/YuE2/resolve/master/checkpoints/yue2_3b_bf16.safetensors",
+          "min_bytes": 7800000000,
+          "dl_id": "yue2_ckpt"
+        }
+      ]
+    },
+    {
+      "alias": "sheetsage2_bf16.safetensors",
+      "aliases": [
+        "sheetsage2_bf16.safetensors"
+      ],
+      "actual": "sheetsage2_bf16.safetensors",
+      "folder": "audio_encoders",
+      "identity": "音乐翻唱 SheetSage2AudioToABC / AudioEncoderLoader 槽位",
+      "sha256": "",
+      "size": 1380000000,
+      "arch": {},
+      "source": "ms",
+      "ms_repo": "Comfy-Org/YuE2",
+      "source_url": "https://www.modelscope.cn/models/Comfy-Org/YuE2/resolve/master/audio_encoders/sheetsage2_bf16.safetensors",
+      "min_bytes": 1380000000,
+      "dl_id": "sheetsage2",
+      "sources_all": [
+        {
+          "source": "ms",
+          "ms_repo": "Comfy-Org/YuE2",
+          "source_url": "https://www.modelscope.cn/models/Comfy-Org/YuE2/resolve/master/audio_encoders/sheetsage2_bf16.safetensors",
+          "min_bytes": 1380000000,
+          "dl_id": "sheetsage2"
+        }
+      ]
+    },
+    {
+      "alias": "MelBandRoformer_fp32.safetensors",
+      "aliases": [
+        "melbandroformer_fp32.safetensors"
+      ],
+      "actual": "MelBandRoformer_fp32.safetensors",
+      "folder": "diffusion_models",
+      "identity": "Mel-Band RoFormer fp32 人声分离权重，由 fxai-toolkit 的 FxAiMelRoformerLoader 加载",
+      "sha256": "",
+      "size": 913000000,
+      "arch": {},
+      "source": "ms",
+      "ms_repo": "Kijai/MelBandRoFormer_comfy",
+      "source_url": "https://www.modelscope.cn/models/Kijai/MelBandRoFormer_comfy/resolve/master/MelBandRoformer_fp32.safetensors",
+      "min_bytes": 913000000,
+      "dl_id": "melband_fp32",
+      "sources_all": [
+        {
+          "source": "ms",
+          "ms_repo": "Kijai/MelBandRoFormer_comfy",
+          "source_url": "https://www.modelscope.cn/models/Kijai/MelBandRoFormer_comfy/resolve/master/MelBandRoformer_fp32.safetensors",
+          "min_bytes": 913000000,
+          "dl_id": "melband_fp32"
+        }
+      ]
+    },
+    {
+      "alias": "minimax_h3_ref2v_turbo_8step_768p_bf16.safetensors",
+      "aliases": [
+        "minimax_h3_ref2v_turbo_8step_768p_bf16.safetensors",
+        "minimax_h3_ref2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors"
+      ],
+      "actual": "minimax_h3_ref2v_turbo_8step_768p_bf16.safetensors",
+      "folder": "loras",
+      "identity": "Ref2V 8 步 768p 加速 LoRA。全部 H3 工作流（MV / 短剧 / 换人）默认挂它、强度 1.0 常开；缺这条会退化成几十步慢采样。",
+      "sha256": "",
+      "size": 1960000000,
+      "arch": {},
+      "source": "ms",
+      "ms_repo": "lightx2v/Minimax-h3-Turbo",
+      "source_url": "https://www.modelscope.cn/models/lightx2v/Minimax-h3-Turbo/resolve/master/minimax_h3_ref2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors",
+      "min_bytes": 1960000000,
+      "dl_id": "h3_turbo_lora",
+      "sources_all": [
+        {
+          "source": "ms",
+          "ms_repo": "lightx2v/Minimax-h3-Turbo",
+          "source_url": "https://www.modelscope.cn/models/lightx2v/Minimax-h3-Turbo/resolve/master/minimax_h3_ref2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors",
+          "min_bytes": 1960000000,
+          "dl_id": "h3_turbo_lora"
+        }
+      ]
+    },
+    {
+      "alias": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "aliases": [
+        "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
+      ],
+      "actual": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "folder": "text_encoders",
+      "identity": "Qwen3-VL 32B nvfp4_awq 文本编码器 / CLIPLoader 槽位（Blackwell 非必需）",
+      "sha256": "",
+      "size": 17000000000,
+      "arch": {},
+      "source": "ms",
+      "ms_repo": "Comfy-Org/MiniMax-H3",
+      "source_url": "https://www.modelscope.cn/models/Comfy-Org/MiniMax-H3/resolve/master/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "min_bytes": 17000000000,
+      "dl_id": "h3_text_encoder",
+      "sources_all": [
+        {
+          "source": "ms",
+          "ms_repo": "Comfy-Org/MiniMax-H3",
+          "source_url": "https://www.modelscope.cn/models/Comfy-Org/MiniMax-H3/resolve/master/text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+          "min_bytes": 17000000000,
+          "dl_id": "h3_text_encoder"
+        }
+      ]
+    },
+    {
+      "alias": "minimax_h3_video_vae_fp16.safetensors",
+      "aliases": [
+        "minimax_h3_video_vae_fp16.safetensors"
+      ],
+      "actual": "minimax_h3_video_vae_fp16.safetensors",
+      "folder": "vae",
+      "identity": "H3 视频 VAE",
+      "sha256": "",
+      "size": 300000000,
+      "arch": {},
+      "source": "ms",
+      "ms_repo": "Comfy-Org/MiniMax-H3",
+      "source_url": "https://www.modelscope.cn/models/Comfy-Org/MiniMax-H3/resolve/master/vae/minimax_h3_video_vae_fp16.safetensors",
+      "min_bytes": 300000000,
+      "dl_id": "h3_video_vae",
+      "sources_all": [
+        {
+          "source": "ms",
+          "ms_repo": "Comfy-Org/MiniMax-H3",
+          "source_url": "https://www.modelscope.cn/models/Comfy-Org/MiniMax-H3/resolve/master/vae/minimax_h3_video_vae_fp16.safetensors",
+          "min_bytes": 300000000,
+          "dl_id": "h3_video_vae"
+        }
+      ]
+    },
+    {
+      "alias": "minimax_h3_audio_vae_fp32.safetensors",
+      "aliases": [
+        "minimax_h3_audio_vae_fp32.safetensors"
+      ],
+      "actual": "minimax_h3_audio_vae_fp32.safetensors",
+      "folder": "vae",
+      "identity": "H3 音频 VAE",
+      "sha256": "",
+      "size": 100000000,
+      "arch": {},
+      "source": "ms",
+      "ms_repo": "Comfy-Org/MiniMax-H3",
+      "source_url": "https://www.modelscope.cn/models/Comfy-Org/MiniMax-H3/resolve/master/vae/minimax_h3_audio_vae_fp32.safetensors",
+      "min_bytes": 100000000,
+      "dl_id": "h3_audio_vae",
+      "sources_all": [
+        {
+          "source": "ms",
+          "ms_repo": "Comfy-Org/MiniMax-H3",
+          "source_url": "https://www.modelscope.cn/models/Comfy-Org/MiniMax-H3/resolve/master/vae/minimax_h3_audio_vae_fp32.safetensors",
+          "min_bytes": 100000000,
+          "dl_id": "h3_audio_vae"
+        }
+      ]
+    },
+    {
+      "alias": "relayvsr_x2_lightx2v_int8_convrot.safetensors",
+      "aliases": [
+        "relayvsr_x2_lightx2v_int8_convrot.safetensors"
+      ],
+      "actual": "relayvsr_x2_lightx2v_int8_convrot.safetensors",
+      "folder": "diffusion_models",
+      "identity": "RelayVSR x2 主模型（int8 repack，不是 lightx2v/RelayVSR_X2 里那个 10.1GB 官方 bf16 wan_x2）。魔搭文件在 diffusion_models/ 子目录，拼仓库根路径会拿到 145 字节的假成功 JSON。",
+      "sha256": "",
+      "size": 5163200000,
+      "arch": {},
+      "source": "ms",
+      "ms_repo": "Comfy-Org/RelayVSR",
+      "source_url": "https://www.modelscope.cn/models/Comfy-Org/RelayVSR/resolve/master/diffusion_models/relayvsr_x2_lightx2v_int8_convrot.safetensors",
+      "min_bytes": 5163200000,
+      "dl_id": "relayvsr_unet",
+      "sources_all": [
+        {
+          "source": "ms",
+          "ms_repo": "Comfy-Org/RelayVSR",
+          "source_url": "https://www.modelscope.cn/models/Comfy-Org/RelayVSR/resolve/master/diffusion_models/relayvsr_x2_lightx2v_int8_convrot.safetensors",
+          "min_bytes": 5163200000,
+          "dl_id": "relayvsr_unet"
+        }
+      ]
+    },
+    {
+      "alias": "relayvsr_flash_vae_x2_fp32.safetensors",
+      "aliases": [
+        "relayvsr_flash_vae_x2_fp32.safetensors"
+      ],
+      "actual": "relayvsr_flash_vae_x2_fp32.safetensors",
+      "folder": "vae",
+      "identity": "RelayVSR x2 专用 VAE，配 VSRDecode 使用；其它 VAE 与它不兼容。",
+      "sha256": "",
+      "size": 127700000,
+      "arch": {},
+      "source": "ms",
+      "ms_repo": "Comfy-Org/RelayVSR",
+      "source_url": "https://www.modelscope.cn/models/Comfy-Org/RelayVSR/resolve/master/vae/relayvsr_flash_vae_x2_fp32.safetensors",
+      "min_bytes": 127700000,
+      "dl_id": "relayvsr_vae",
+      "sources_all": [
+        {
+          "source": "ms",
+          "ms_repo": "Comfy-Org/RelayVSR",
+          "source_url": "https://www.modelscope.cn/models/Comfy-Org/RelayVSR/resolve/master/vae/relayvsr_flash_vae_x2_fp32.safetensors",
+          "min_bytes": 127700000,
+          "dl_id": "relayvsr_vae"
+        }
+      ]
+    },
+    {
+      "alias": "flux2-vae.safetensors",
+      "aliases": [
+        "flux2-vae.safetensors"
+      ],
+      "actual": "flux2-vae.safetensors",
+      "folder": "",
+      "identity": "",
+      "sha256": "",
+      "size": 0,
+      "arch": {},
+      "source": "",
+      "ms_repo": "",
+      "source_url": "",
+      "min_bytes": 0,
+      "dl_id": "",
+      "sources_all": [],
+      "note": "工作流引用但两源未登记——需补 model_maps 或魔搭表"
+    },
+    {
+      "alias": "minimax_h3_image_pruned_int8_convrot.safetensors",
+      "aliases": [
+        "minimax_h3_image_pruned_int8_convrot.safetensors"
+      ],
+      "actual": "minimax_h3_image_pruned_int8_convrot.safetensors",
+      "folder": "",
+      "identity": "",
+      "sha256": "",
+      "size": 0,
+      "arch": {},
+      "source": "",
+      "ms_repo": "",
+      "source_url": "",
+      "min_bytes": 0,
+      "dl_id": "",
+      "sources_all": [],
+      "note": "工作流引用但两源未登记——需补 model_maps 或魔搭表"
+    },
+    {
+      "alias": "minimax_h3_image_vae_fp16.safetensors",
+      "aliases": [
+        "minimax_h3_image_vae_fp16.safetensors"
+      ],
+      "actual": "minimax_h3_image_vae_fp16.safetensors",
+      "folder": "",
+      "identity": "",
+      "sha256": "",
+      "size": 0,
+      "arch": {},
+      "source": "",
+      "ms_repo": "",
+      "source_url": "",
+      "min_bytes": 0,
+      "dl_id": "",
+      "sources_all": [],
+      "note": "工作流引用但两源未登记——需补 model_maps 或魔搭表"
+    },
+    {
+      "alias": "minimax_music3_dav.safetensors",
+      "aliases": [
+        "minimax_music3_dav.safetensors"
+      ],
+      "actual": "minimax_music3_dav.safetensors",
+      "folder": "",
+      "identity": "",
+      "sha256": "",
+      "size": 0,
+      "arch": {},
+      "source": "",
+      "ms_repo": "",
+      "source_url": "",
+      "min_bytes": 0,
+      "dl_id": "",
+      "sources_all": [],
+      "note": "工作流引用但两源未登记——需补 model_maps 或魔搭表"
+    },
+    {
+      "alias": "minimax_music3_dit_fp32.safetensors",
+      "aliases": [
+        "minimax_music3_dit_fp32.safetensors"
+      ],
+      "actual": "minimax_music3_dit_fp32.safetensors",
+      "folder": "",
+      "identity": "",
+      "sha256": "",
+      "size": 0,
+      "arch": {},
+      "source": "",
+      "ms_repo": "",
+      "source_url": "",
+      "min_bytes": 0,
+      "dl_id": "",
+      "sources_all": [],
+      "note": "工作流引用但两源未登记——需补 model_maps 或魔搭表"
+    },
+    {
+      "alias": "minimax_music3_text_encoder_pruned_int8_convrot.safetensors",
+      "aliases": [
+        "minimax_music3_text_encoder_pruned_int8_convrot.safetensors"
+      ],
+      "actual": "minimax_music3_text_encoder_pruned_int8_convrot.safetensors",
+      "folder": "",
+      "identity": "",
+      "sha256": "",
+      "size": 0,
+      "arch": {},
+      "source": "",
+      "ms_repo": "",
+      "source_url": "",
+      "min_bytes": 0,
+      "dl_id": "",
+      "sources_all": [],
+      "note": "工作流引用但两源未登记——需补 model_maps 或魔搭表"
+    },
+    {
+      "alias": "moss_image_edit_lora_rank_64_bf16.safetensors",
+      "aliases": [
+        "moss_image_edit_lora_rank_64_bf16.safetensors"
+      ],
+      "actual": "moss_image_edit_lora_rank_64_bf16.safetensors",
+      "folder": "",
+      "identity": "",
+      "sha256": "",
+      "size": 0,
+      "arch": {},
+      "source": "",
+      "ms_repo": "",
+      "source_url": "",
+      "min_bytes": 0,
+      "dl_id": "",
+      "sources_all": [],
+      "note": "工作流引用但两源未登记——需补 model_maps 或魔搭表"
+    },
+    {
+      "alias": "moss_image_sft_bf16.safetensors",
+      "aliases": [
+        "moss_image_sft_bf16.safetensors"
+      ],
+      "actual": "moss_image_sft_bf16.safetensors",
+      "folder": "",
+      "identity": "",
+      "sha256": "",
+      "size": 0,
+      "arch": {},
+      "source": "",
+      "ms_repo": "",
+      "source_url": "",
+      "min_bytes": 0,
+      "dl_id": "",
+      "sources_all": [],
+      "note": "工作流引用但两源未登记——需补 model_maps 或魔搭表"
+    },
+    {
+      "alias": "qwen3.5_9b_int8_convrot.safetensors",
+      "aliases": [
+        "qwen3.5_9b_int8_convrot.safetensors"
+      ],
+      "actual": "qwen3.5_9b_int8_convrot.safetensors",
+      "folder": "",
+      "identity": "",
+      "sha256": "",
+      "size": 0,
+      "arch": {},
+      "source": "",
+      "ms_repo": "",
+      "source_url": "",
+      "min_bytes": 0,
+      "dl_id": "",
+      "sources_all": [],
+      "note": "工作流引用但两源未登记——需补 model_maps 或魔搭表"
+    },
+    {
+      "alias": "stable_audio_3_medium.safetensors",
+      "aliases": [
+        "stable_audio_3_medium.safetensors"
+      ],
+      "actual": "stable_audio_3_medium.safetensors",
+      "folder": "",
+      "identity": "",
+      "sha256": "",
+      "size": 0,
+      "arch": {},
+      "source": "",
+      "ms_repo": "",
+      "source_url": "",
+      "min_bytes": 0,
+      "dl_id": "",
+      "sources_all": [],
+      "note": "工作流引用但两源未登记——需补 model_maps 或魔搭表"
+    },
+    {
+      "alias": "t5gemma_b_b_ul2.safetensors",
+      "aliases": [
+        "t5gemma_b_b_ul2.safetensors"
+      ],
+      "actual": "t5gemma_b_b_ul2.safetensors",
+      "folder": "",
+      "identity": "",
+      "sha256": "",
+      "size": 0,
+      "arch": {},
+      "source": "",
+      "ms_repo": "",
+      "source_url": "",
+      "min_bytes": 0,
+      "dl_id": "",
+      "sources_all": [],
+      "note": "工作流引用但两源未登记——需补 model_maps 或魔搭表"
+    }
+  ]
+}

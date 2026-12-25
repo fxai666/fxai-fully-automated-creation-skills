@@ -11,7 +11,7 @@
   LYR-SPEC 词稿规格单 ─┐
   ARR-SPEC 编曲规格单 ─┼─→ 下游各层自选，各自独立消费：
                        │    · fxai-yue2           独唱默认（YuE2）
-                       │    · fxai-mv-pipeline    对唱默认（MiniMax Music 3）
+                       │    · fxai-singing-mv    M3（独唱/对唱均可，看 music_model）
                        │    · ACE-Step / Suno / Stable Audio  其它后端
                        └─→ 生成音频后 → 04 册做 AI 味诊断
 ```
@@ -26,14 +26,14 @@
 
 | | **YuE2** | **MiniMax Music 3** | ACE-Step | Suno | Stable Audio | 符号 |
 |---|---|---|---|---|---|---|
-| 适用 | **独唱默认** | **对唱默认**，可控男女声 | 通用 | 通用 | 纯器乐 / 氛围 | 乐谱 |
+| 适用 | 独唱/对唱均可 | 独唱/对唱均可，可控男女声 | 通用 | 通用 | 纯器乐 / 氛围 | 乐谱 |
 | 输入 | 风格 + 词 + 可选 ABC | `caption` + `lyrics` 两块 | 标签 + 散文 | 散文 + 段落标签 | 散文 | 乐谱 |
 | 调性 / 和声 | ★ 精确（ABC） | 提示 | 提示 | 只能提示 | — | 精确 |
 | 曲式 / 小节数 | ★ 精确 | 提示 | 提示 | 说不动 | — | 精确 |
 | 人声 | 有 | 有（**唯一可控对唱**） | 有 | 有 | **无** | **无** |
 | 可复现 | seed + best-of-8 | seed | seed | 弱 | seed | 完全 |
 | 音色成品度 | 高 | 高 | 中 | 最高 | 高 | 看音源 |
-| 商用 | ★ 权重 CC-BY-NC，不可商用 | 待核 | 看许可 | 看订阅档 | 看许可 | 可 |
+| 商用 | ★ 权重 CC-BY-NC，不可商用 | 待核 | 看许可 | 看订阅档 | 看许可 | 可 | <!-- std:allow -->
 
 本体系的实际落点：
 
@@ -41,7 +41,7 @@
 |---|---|---|
 | 独唱写歌 | `fxai-yue2` | Style + Lyrics（+ ABC），见 §3 |
 | 参考曲翻唱填词 | `fxai-yue2-cover` | 参考音频 + Style + 字数对齐的新词 |
-| 男女对唱 | `fxai-mv-pipeline` 的 MiniMax Music 3 册 | 先落成 `歌曲.md`（§4.4），再转 `caption` 三段式 + `lyrics` 段落标签，见 §4 |
+| 男女对唱 | `fxai-singing-mv` 的 MiniMax Music 3 册 | 先落成 `歌曲.md`（§4.4），再转 `caption` 三段式 + `lyrics` 段落标签，见 §4 |
 | 其它后端 | 按各自 accepts | 见 §5 honors |
 
 选择判据：验证规格是否被执行选 YuE2；对唱选 MiniMax Music 3；要成品质感选 Suno；完全可复现选符号路径；出街商用先解决许可（YuE2 权重 CC-BY-NC-4.0）。
@@ -86,7 +86,7 @@
 
 三条硬规则：
 
-1. 禁用无信息形容词：`epic` / `emotional` / `beautiful` / `amazing` / `masterpiece` / `perfect`
+1. 禁用无信息形容词：`epic` / `emotional` / `beautiful` / `amazing` / `masterpiece` / `perfect` <!-- std:allow -->
 2. 数值转成可听的描述：`bass −12ms` → `bass playing slightly ahead of the beat`
 3. 每个词都要能指向一个 roster 项或一个规格字段。自检：逐词圈一遍，圈不出来源的删掉
 
@@ -98,7 +98,7 @@ exclude 从「这首歌不是什么」来写，★ 排除 `fade out ending`—�
 |---|---|
 | Intro / Verse / Pre-Chorus / Chorus / Bridge / Instrumental / Outro | `[Intro]` / `[Verse]` / `[Pre-Chorus]` / `[Chorus]` / `[Bridge]` / `[Instrumental]` / `[Outro]` |
 
-两个陷阱：大サビ 映射成 `[Bridge]` 不是 `[Chorus]`；落ちサビ 仍映射成 `[Chorus]`，稀薄要求写进 style_prompt，不得靠改标签表达。段落标签数量 == `form` 段落数。
+两个陷阱：大サビ 映射成 `[Bridge]` 不是 `[Chorus]`；落ちサビ 仍映射成 `[Chorus]`，稀薄要求写进 style_prompt，不得靠改标签表达。段落标签数量 == `form` 段落数。 <!-- std:allow -->
 
 ### 3.4 歌词分块
 
@@ -106,11 +106,11 @@ exclude 从「这首歌不是什么」来写，★ 排除 `fade out ending`—�
 
 ### 3.5 YuE2 的关键接法
 
-YuE2 分两步：符号规划（模型自己写 ABC）→ 从 ABC 合成音频。★ 把第一步旁路掉，把编译出的 ABC 直接送进第二步——规格在这里从提示变为被执行。官方仓库自带音乐不变量检查，不得重写，只写规格单 → ABC 的适配器。
+YuE2 分两步：符号规划（模型自己写 ABC）→ 从 ABC 合成音频。★ 把第一步旁路掉，把编译出的 ABC 直接送进第二步——规格在这里从提示变为被执行。官方仓库自带音乐不变量检查，不得重写，只写规格单 → ABC 的适配器。 <!-- std:allow -->
 
-## 4. MiniMax Music 3 交接（对唱默认）
+## 4. MiniMax Music 3 交接
 
-对唱走 `fxai-mv-pipeline` 的 MiniMax Music 3 产线，本层只负责把上游规格单整理成它要的两块输入。细节与门禁以那条产线的册为准，本节只给对齐判据。
+对唱走 `fxai-singing-mv` 的 MiniMax Music 3 产线，本层只负责把上游规格单整理成它要的两块输入。细节与门禁以那条产线的册为准，本节只给对齐判据。
 
 ### 4.1 两个输入不混写
 
@@ -131,7 +131,7 @@ YuE2 分两步：符号规划（模型自己写 ABC）→ 从 ABC 合成音频�
 ### 4.2 对唱三条硬规则
 
 1. 标签必须单独占一行——`[Verse] 你画远山` 会静默丢弃同一行的歌词
-2. 歌词正文只负责内容与情绪，不得写「（男）」「（女）」——会被当歌词唱出来；分工只进 Vocal Details
+2. 歌词正文只负责内容与情绪，不得写「（男）」「（女）」——会被当歌词唱出来；分工只进 Vocal Details <!-- std:allow -->
 3. 想让副歌重复就再写一遍歌词，只重复标签不重复歌词无效
 
 ### 4.3 提交前门禁
@@ -140,7 +140,7 @@ YuE2 分两步：符号规划（模型自己写 ABC）→ 从 ABC 合成音频�
 
 ### 4.4 落成歌曲.md（进 MV 产线的必经接口）
 
-对唱走 `fxai-mv-pipeline` 时，规格单先落成项目目录的 `歌曲.md`，下游 `produce_song.py` 从它读 `## 歌词` + `## 曲风`（+ 可选 `## 音乐描述`），**不直接读 LYR-SPEC / ARR-SPEC**。这是链式传输在两层之间的实际接口。
+对唱走 `fxai-singing-mv` 时，规格单先落成项目目录的 `歌曲.md`，下游 `produce_song.py` 从它读 `## 歌词` + `## 曲风`（+ 可选 `## 音乐描述`），**不直接读 LYR-SPEC / ARR-SPEC**。这是链式传输在两层之间的实际接口。
 
 | 歌曲.md 段 | 读它的下游 | 从哪份规格单取 |
 |---|---|---|
@@ -151,6 +151,8 @@ YuE2 分两步：符号规划（模型自己写 ABC）→ 从 ABC 合成音频�
 | `## 穿搭` | 人物四视图 / MV 提示词 | 不属于词 / 曲规格，由项目另定 |
 
 落盘规则：一段一段对表填，`## 歌词` 只放唱词（注释、歌名、括号说明都会进模型）；`## 音乐描述` 缺省时删段即可，下游自动回退。填完交给下游 `produce_song.py --phase music`，音乐之后的对齐 / 生图 / MV 步骤归下游产线，本技能不介入。
+
+音乐生成前的交接规范（BPM / 结构段 / 时长三项硬字段）程序内置于演唱式 MV 与剧情 MV 各自的规范加载器与交接门禁，由任务链节点加载、门禁校验，不在此复述。
 
 ## 5. honors 契约（各层通用）
 
@@ -204,7 +206,7 @@ none 必须排除而不是给 0：一个诚实声明「我做不到声像」的�
 - [ ] 03 册 20 条过了一遍，不过的写了理由
 - [ ] 选定下游层，按其 honors 检查：`none` 字段没有进提示词
 - [ ] `mood` 在提示词靠前；style_prompt / caption 里每个词都指向一个规格字段
-- [ ] 没有 epic / emotional / beautiful 这类空词；毫秒不得写进提示词
+- [ ] 没有 epic / emotional / beautiful 这类空词；毫秒不得写进提示词 <!-- std:allow -->
 - [ ] 段落标签数量 == `form` 段落数；歌词栏无注释
 - [ ] 对唱场景：caption 三段式齐备、四子项齐备、性别绑定、跑过 `music3_duet_gate.py`
 - [ ] `exclude` 排除了淡出结尾（除非确实要淡出）

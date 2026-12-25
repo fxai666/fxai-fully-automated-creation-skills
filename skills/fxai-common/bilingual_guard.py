@@ -6,7 +6,7 @@
   · 同一首歌的封面必须同时出现中文标题与该语种标题；
   · 译文由项目提供（歌曲.md 的「## 中文对照」），管线不擅自翻译、不静默跳过。
 
-调用方：fxai-mv-pipeline（歌词/字幕门禁）、fxai-poster（封面门禁）、
+调用方：fxai-singing-mv（歌词/字幕门禁）、fxai-poster（封面门禁）、
         fxai-common/deliver_check.py（交付门禁）。
 """
 import json

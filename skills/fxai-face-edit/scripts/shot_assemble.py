@@ -22,6 +22,23 @@ def run(cmd, label):
         raise SystemExit("%s失败: %s" % (label, r.stderr[-400:]))
 
 
+def probe_fps(path):
+    """实测源片帧率；读不到回退 25。拼装帧率必须跟随源片，不能用死值。"""
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                        "-show_entries", "stream=avg_frame_rate",
+                        "-of", "default=noprint_wrappers=1:nokey=1", path],
+                       capture_output=True, text=True)
+    if r.returncode == 0:
+        try:
+            num, den = (r.stdout or "").strip().split("/")
+            fps = float(num) / float(den)
+            if fps > 0:
+                return fps
+        except (ValueError, ZeroDivisionError):
+            pass
+    return 25.0
+
+
 def find_seg(seg_dir, k):
     for name in ("镜%02d.mp4" % k, "shot_%02d.mp4" % k, "shot%02d.mp4" % k):
         p = os.path.join(seg_dir, name)
@@ -43,7 +60,7 @@ def main():
     with open(a.manifest, encoding="utf-8") as f:
         manifest = json.load(f)
     swap = set(int(x) for x in a.swap.split(",") if x.strip())
-    fps = a.fps or 30.0
+    fps = a.fps or probe_fps(a.src)
     total = sum(m["frames"] for m in manifest)
     base = os.path.dirname(os.path.abspath(a.manifest))
     work = os.path.join(base, "_assemble")

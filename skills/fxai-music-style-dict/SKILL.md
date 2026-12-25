@@ -1,6 +1,6 @@
 ---
 name: fxai-music-style-dict
-description: 音乐风格词库（用户级公共能力）。内置 1000 张官方风格卡片与完整 Structured Caption 模板，按曲风族 / 人声类型（独唱·对唱·合唱）/ BPM / 情绪检索，取到可直接复用的三段九子项描述。当用户要「写歌 / 生成音乐 / 配乐 / 找曲风参考 / 要音乐风格模板 / 对唱怎么写 / 这歌该用什么乐器」或任何音乐生成前的风格选型时使用。只做词库检索与模板取用，不生成音频（生成走 fxai-mv-pipeline / fxai-yue2）。
+description: 音乐风格词库（用户级公共能力）。内置 1000 张官方风格卡片与完整 Structured Caption 模板，按曲风族 / 人声类型（独唱·对唱·合唱）/ BPM / 情绪检索，取到可直接复用的三段九子项描述。当用户要「写歌 / 生成音乐 / 配乐 / 找曲风参考 / 要音乐风格模板 / 对唱怎么写 / 这歌该用什么乐器」或任何音乐生成前的风格选型时使用。只做词库检索与模板取用，不生成音频（生成走 fxai-singing-mv / fxai-yue2）。
 ---
 
 # 音乐风格词库
@@ -52,7 +52,7 @@ python scripts/style_dict.py alias 华语流行      # 中文词归到哪个曲�
 1. **模板是参考不是成品**：取到模板后按本曲改词——BPM/调/乐器/情绪可换，四子项结构照留。
 2. **对唱查 `--vocal duet`**（81 条）：模板里已用 `Singer A (Male)` / `Singer B (Female)` 绑定性别，分工写在 Vocal Style 自然语言里，照此改写即可。
 3. **中文词先 `alias` 归一**：`华语流行`→Mandopop、`国风`→East Asian pop 等，再 `find`。
-4. **只做检索与取用**：不生成音频、不写歌词、不做混音。生成走 `fxai-mv-pipeline`（MV/对唱）或 `fxai-yue2`（独唱）。
+4. **只做检索与取用**：不生成音频、不写歌词、不做混音。生成走 `fxai-singing-mv`（MV/对唱）或 `fxai-yue2`（独唱）。
 5. **模板来源是官方仓库**，改动模板要同步 `build_dict.py` 重新生成 `styles.jsonl`。
 
 ## 与其他能力的分工
@@ -60,9 +60,9 @@ python scripts/style_dict.py alias 华语流行      # 中文词归到哪个曲�
 | 想做的 | 归谁 |
 |---|---|
 | 找曲风参考、取音乐描述模板 | 本技能 |
-| 出歌（对唱/MV） | `fxai-mv-pipeline` |
+| 出歌（对唱/MV） | `fxai-singing-mv` |
 | 出歌（独唱翻唱） | `fxai-yue2` |
-| 对唱歌词单门禁 | `fxai-mv-pipeline/music3_duet_gate.py` |
+| 对唱歌词单门禁 | `fxai-singing-mv/music3_duet_gate.py` |
 
 ## 重建字典
 

@@ -124,7 +124,7 @@ def _vert_title_texts(t, side, w, h):
         % p["deco"],
         '文字区只垫一层极淡的深蓝黑半透明色带，黑色浓度约 %.2f（约七成透明、能清楚看见'
         '背后的景物细节），靠米白字的清晰度而非压黑背景来保证可读，'
-        '%s，不遮住人物；' % (CL.TEXT_MASK_ALPHA, p["band"]),
+        '%s，人物完整清晰呈现；' % (CL.TEXT_MASK_ALPHA, p["band"]),
     ]
     if t["badge"]:
         lines.append('画面%s一枚小字眉标，金色粗黑体横排一行写"%s"，'
@@ -235,8 +235,10 @@ def build_prompt(cfg, size_key, side="right", no_text=False, role=None):
     p = _side_words(side)
 
     subject = str(brief.get("subject", "")).strip()
-    if role and subject:
-        subject = "<image1> 是画面中的人物，" + subject
+    if role and subject and "<image" not in subject:
+        # 有参考图但主体段未自带标签：门禁会拦，这里给出明确的程序化提示而非静默兜底。
+        raise SystemExit("封面.json gen_brief.subject 未写 <imageN> 标签：多图必须按参考图顺序"
+                         "逐个用 <image1>..<imageN> 指图锚定身份，禁止文字描述角色身份/长相")
 
     s1 = ["%s，%s" % (RATIO_WORD[size_key],
                       str(brief.get("texture", "写实摄影质感，电影级细腻胶片颗粒")).strip())]
@@ -272,16 +274,19 @@ def prompt_tag(prompt, title, kind="cover", size_key=""):
     return "%s_%s_%s" % (title, kind, fp)
 
 
-def qc_prompt(text, has_role=False, need_text=True, role=None, bilingual=False):
+def qc_prompt(text, has_role=False, need_text=True, role=None, bilingual=False,
+              outfit_in_ref=False):
     """过 `qc.py` 的提示词门。返回 (verdict, 失败项, 摘要)。
 
     role = 逗号分隔的参考图相对路径；按张数硬校验 <imageN> 绑定与多人禁剪影。
     bilingual=True 时按多语种封面口径查「中文 + 外语」两条文案。
+    outfit_in_ref=True：参考图已含穿搭（四视图/全身图），不强制提示词再写着装。
     """
     import qc
     n_refs = len([x for x in str(role or "").split(",") if x.strip()]) or None
     r = qc.check_prompt(text, has_role=has_role, need_text=need_text,
-                        role_count=n_refs, bilingual=bilingual)
+                        role_count=n_refs, bilingual=bilingual,
+                        outfit_in_ref=outfit_in_ref)
     fails = [c["item"] + "：" + c["expect"] for c in r["checks"]
              if not c["ok"] and c["level"] == "fail"]
     return r["verdict"], fails, r["summary"]
@@ -320,7 +325,8 @@ def main() -> int:
     print(prompt)
     verdict, fails, summary = qc_prompt(prompt, has_role=bool(a.role),
                                         need_text=not a.no_text, role=a.role,
-                                        bilingual=bool(foreign))
+                                        bilingual=bool(foreign),
+                                        outfit_in_ref=bool(cfg.get("outfit_in_ref")))
     print("\n--- 提示词质检：%s（%s）---" % (verdict, summary), file=sys.stderr)
     for f in fails:
         print("  FAIL " + f, file=sys.stderr)

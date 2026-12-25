@@ -22,7 +22,7 @@
     `[rework] 返修模式：只重渲第 N 段`
     `[rework] 只改了第 N 镜 → 自动降级为单镜返修（整片不重跑）`
 """
-# >>> 交付码率统一出口（fxai-standard/references/12-交付视频编码规格.md）>>>
+# >>> 交付码率统一出口（fxai-standard/scripts/load_std_spec.py 12）>>>
 import os as _os
 import sys as _sys
 _VC_ROOT = _os.path.normpath(_os.path.join(
@@ -304,17 +304,40 @@ def refix_command(proj, shots, python=None):
                               for s in shots))
 
 
+def rework_kind(changed):
+    """返修类型（唯一口径）：0 镜＝无返修；1 镜＝单镜返修（一次只修一个镜头）；
+    ≥2 镜＝多镜头返修（一次提交多个镜头，逐镜串行生成，全部渲完才继续）。
+    N>1 一律是多镜头返修，不降级成单镜、也不借机整片重跑。"""
+    n = len(changed or [])
+    if n == 0:
+        return "无返修"
+    if n == 1:
+        return "单镜返修"
+    return "多镜头返修"
+
+
+def assert_coverage(changed, planned):
+    """返修覆盖判据：改动镜必须全部进入返修计划，缺一即命中失败。
+    多镜头返修尤其要挡住「只修了其中一镜」的偷跑。"""
+    changed = set(changed or [])
+    planned = set(planned or [])
+    missing = sorted(changed - planned)
+    return (not missing), missing
+
+
 def explain(proj, sb_path, whole_run=True):
-    """打印「你其实只需要返修这几镜」。返回改动镜号列表（1 起）。"""
+    """打印返修类型与应修镜号。返回改动镜号列表（1 起）。
+    单镜返修与多镜头返修是两种明确类型；多镜头返修务必逐镜命中。"""
     changed = changed_shots(proj, sb_path)
     if not changed:
         return []
-    if len(changed) > AUTO_REWORK_MAX:
-        print("[rework] 分镜改动 %d 镜（>%d），整片重渲更快，放行"
-              % (len(changed), AUTO_REWORK_MAX), flush=True)
-        return changed
-    print("[rework] 只改了第 %s 镜 → 本来只需要单段返修，不必整片重跑"
-          % "、".join(map(str, changed)), flush=True)
+    kind = rework_kind(changed)
+    if kind == "多镜头返修":
+        print("[rework] %s：第 %s 镜（共 %d 镜）——一次提交多个镜头，逐镜串行生成、"
+              "全部渲完才继续；不降级成单镜、也不整片重跑"
+              % (kind, "、".join(map(str, changed)), len(changed)), flush=True)
+    else:
+        print("[rework] 单镜返修：只修第 %d 镜，一次只修这一个镜头" % changed[0], flush=True)
     print("[rework] 建议：%s" % refix_command(proj, changed), flush=True)
     return changed
 

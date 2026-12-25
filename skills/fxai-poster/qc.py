@@ -187,12 +187,16 @@ SILHOUETTE_EVADE = re.compile(
     "\u907f\u514d" r".{0,6}张脸|第二张脸")
 
 
-def check_prompt(text, has_role=False, need_text=True, role_count=None, bilingual=False):
+def check_prompt(text, has_role=False, need_text=True, role_count=None, bilingual=False,
+                 outfit_in_ref=False):
     """提示词要素检查：缺哪类补哪类。need_text=True 时按文案生在图上查文字区。
 
     role_count = 本次生成实际传入的参考图张数（>0 时启用数量硬门禁）。
     画面里有几个人就必须传几张参考图、写几个 <imageN>；少一张那位人物就会被
     模型自由发挥（2026-11-27《风过长椅》封面男主用剪影规避，与正片完全对不上）。
+    outfit_in_ref=True 表示所挂参考图已含穿搭（如四视图/全身视图），此时不强制在
+    提示词里再写着装——重复描写会与参考图冲突，出图易变形、油腻；只有头像参考图
+    （肩部以上、无上衣）才必须写着装。
     """
     checks = []
     t = text or ""
@@ -227,8 +231,9 @@ def check_prompt(text, has_role=False, need_text=True, role_count=None, bilingua
             value=f"最长 {max((len(q) for q in quoted), default=0)} 字")
 
     if has_role:
-        add("人物着装", bool(OUTFIT.search(t)), "挂角色参考图时必须写着装",
-            "补服装描写（衬衫 / 西装 / 演出服 / 透明薄纱）；参考图肩部以上无上衣，漏写直接出问题")
+        if not outfit_in_ref:
+            add("人物着装", bool(OUTFIT.search(t)), "挂角色参考图时必须写着装",
+                "补服装描写（衬衫 / 西装 / 演出服 / 透明薄纱）；参考图肩部以上无上衣，漏写直接出问题")
         add("着装红线", not EXPOSE_RISK.search(t), "胸部与私密部位不裸露",
             "改成「透而不露」：透明薄纱、贴身礼服、演出服，遮住胸部与私密部位")
         add("参考图绑定", bool(re.search(r"<image\d+>", t)), "每张参考图写一个 <imageN> 标签",
@@ -736,6 +741,8 @@ def main():
     p3.add_argument("--role", action="store_true")
     p3.add_argument("--role-count", type=int, default=0,
                     help="实际传入的参考图张数；>0 时硬校验 <imageN> 逐一绑定、多人禁剪影")
+    p3.add_argument("--outfit-in-ref", action="store_true",
+                    help="参考图已含穿搭（四视图/全身图），不强制提示词再写着装")
     p3.add_argument("--no-text", action="store_true", help="纯画面提示词，不查文字区")
     p3.add_argument("--json", action="store_true")
 
@@ -797,7 +804,8 @@ def main():
         rep = preflight(spec)
     elif a.cmd == "prompt":
         rep = check_prompt(a.text, a.role, not a.no_text,
-                           role_count=a.role_count or None)
+                           role_count=a.role_count or None,
+                           outfit_in_ref=a.outfit_in_ref)
     else:
         target = None
         if a.target:

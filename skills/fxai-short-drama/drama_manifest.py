@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """短剧任务链「环节交付物清单」生成器：单一职责——只登记每环节的产物与出口门禁结果。
 
-🔴 提示词不改格式：`镜头六段式提示词.md` 由 `export_shot_prompts.py` 按 H3 六段式
+🔴 提示词不改格式：`六段式提示词.md` 由 `export_shot_prompts.py` 按 H3 六段式
    生成保存，格式事实源在该脚本；本生成器只把它登记为 prompt 环节的产物，
    不生成、不改写其任何内容。
 
@@ -135,7 +135,7 @@ def _prompt_note(tid):
     if tid != "prompt":
         return ""
     return (
-        "\n> 🔴 **提示词格式不变**：`镜头六段式提示词.md` 由 `%s` 按 H3 六段式"
+        "\n> 🔴 **提示词格式不变**：`六段式提示词.md` 由 `%s` 按 H3 六段式"
         "生成保存，段内标签/代码块/触发词行等格式事实源在该脚本。本清单只登记"
         "产物路径、不生成也不改写提示词内容。\n" % PROMPT_SRC
     )
@@ -187,7 +187,7 @@ def write_manifest(project, gate_id, gate_passed=False, gate_verified=False):
 
     L = []
     L.append("# 环节交付物清单 · %s（%s）\n" % (task.get("name") or gate_id, gate_id))
-    L.append("> 由 `drama_manifest.py` 自动生成，登记本环节产物与出口门禁结果；规范见 `references/07-任务链与门禁.md`。\n")
+    L.append("> 由 `drama_manifest.py` 自动生成，登记本环节产物与出口门禁结果；规范见 `load_drama_spec.py 07`（任务链与门禁）。\n")
     L.append("- 集目录：`%s`" % ep)
     L.append("- 环节序号：%d / %d" % (seq, len(data.get("tasks") or [])))
     L.append("- 来源：`%s`" % (task.get("source") or ""))

@@ -101,7 +101,7 @@ $PY "<技能目录>/fxai-whisper-transcribe/whisper_client.py" out.wav --lang zh
 
 ## 字幕 / 对齐类技能的统一调法
 
-下游（`fxai-lyric-subtitle`、`fxai-mv-pipeline`、`fxai-slide-video`、`fxai-short-drama`）**一律走 `whisper_client`**：
+下游（`fxai-lyric-subtitle`、`fxai-singing-mv`、`fxai-slide-video`、`fxai-short-drama`）**一律走 `whisper_client`**：
 
 ```python
 from whisper_client import write_transcript, transcribe_passes

@@ -238,6 +238,28 @@ if [ "$BEFORE_FXAI" -gt 0 ] 2>/dev/null && [ "$AFTER_FXAI" -lt "$BEFORE_FXAI" ] 
   err "  FxAi* 节点数比升级前少了（${BEFORE_FXAI} → ${AFTER_FXAI}），检查 soundfile/日志"; FAIL=1
 fi
 
+############################################################
+# 7.5) 启动脚本自愈 + 判断验证（每次升级后必做）
+#   升级 pull 前端包 / 重装节点会冲掉默认图兜底和前端扩展；
+#   重启走 xgy_restart_comfy.sh 不经过 start.d，自愈不会自己触发，故显式补跑。
+############################################################
+step "启动脚本自愈 + 判断验证"
+if [ -f /scripts/start.d/99-fxai-default-wf.sh ]; then
+  bash /scripts/start.d/99-fxai-default-wf.sh 2>&1 | tail -n 12 | sed "s/^/    /" | tee -a "$REPORT"
+else
+  err "  找不到 /scripts/start.d/99-fxai-default-wf.sh，跳过自愈"; FAIL=1
+fi
+PYCK=/root/miniconda3/envs/comfyui/bin/python
+if [ -x "$PYCK" ] && [ -f /root/xgyscripts/fxai_default_workflow.py ]; then
+  CHK=$("$PYCK" /root/xgyscripts/fxai_default_workflow.py --check 2>&1)
+  echo "$CHK" | tail -n 12 | sed "s/^/    /" | tee -a "$REPORT"
+  if echo "$CHK" | grep -qE 'FAIL|叠加'; then
+    err "  默认图 --check 报 FAIL/叠加"; FAIL=1
+  fi
+else
+  err "  找不到 fxai_default_workflow.py 或 python，跳过判断"; FAIL=1
+fi
+
 # 验收通过才清 zip 装留下的 .bak（确认无脏改动，失败保留供回滚）
 if [ "$FAIL" = "0" ] && [ -f /tmp/xgy_upgrade.bakpath ]; then
   BAK=$(cat /tmp/xgy_upgrade.bakpath)

@@ -72,7 +72,7 @@ def build_shots(manifest):
 
 详细描述
 目标视频是场景，自然光，氛围轻松。
-[Shot 1] 中景镜头，固定机位，<Subject 1> 站在画面正中，<Subject 2> 在身后铺开。<Subject 1> 转头看向画面左侧。
+[Shot 1] 中景镜头，固定机位，<Subject 1> 站在画面正中，<Subject 2> 站在画面右侧面向左侧。<Subject 1> 转头看向画面左侧。
 At 00:00.200, <Subject 1> (S1)说：<d>[Chinese] 第一句台词。</d>。
 At 00:03.500, <Subject 1> 下颌微收、目光落回原处。
 At 00:03.700, <Subject 1> (S1)说：<d>[Chinese] 第二句台词。</d>。
@@ -119,7 +119,7 @@ if __name__ == "__main__":
     if missing:
         print("⚠️ 以下 rel 本地备份缺失（服务端已生成则不影响；如需恢复请先下载）：", missing)
 
-    # 台词真值对齐硬门禁（铁律：台词一字不删；一句装不下拆成独立一镜，禁用精简）
+    # 台词真值对齐硬门禁（铁律：台词一字不删；一句装不下拆成独立一镜，台词原文保留）
     # 分镜脚本约定放集目录、名为「完整分镜脚本.md」
     story_md = os.path.join(project_root, "完整分镜脚本.md")
     if os.path.isfile(story_md):
@@ -127,7 +127,7 @@ if __name__ == "__main__":
         from check_lines_against_storyboard import check_shots_against_storyboard
         ok, problems, rn, sn = check_shots_against_storyboard(shots, story_md)
         if not ok:
-            print("✗ 台词真值对齐失败（须拆分镜，禁用精简）—— 问题 %d 条：" % len(problems))
+            print("✗ 台词真值对齐失败（须拆分镜，台词原文保留）—— 问题 %d 条：" % len(problems))
             for p in problems:
                 print("  -", p)
             sys.exit(1)

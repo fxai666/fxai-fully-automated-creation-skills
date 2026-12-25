@@ -1,0 +1,17 @@
+{
+  "name": "仙宫云三段式循环引导卡",
+  "key": "xiangongyun-loop-card",
+  "steps": [
+    {
+      "title": "仙宫云",
+      "sub": "凤希AI全自动化创作",
+      "sub_by_kind": {
+        "replace": "凤希AI角色替换",
+        "general": "凤希AI全自动化创作"
+      },
+      "foot": ""
+    },
+    {"title": "镜像广场", "sub": "搜凤希AI", "foot": ""},
+    {"title": "全自动镜像", "sub": "一键部署", "foot": ""}
+  ]
+}

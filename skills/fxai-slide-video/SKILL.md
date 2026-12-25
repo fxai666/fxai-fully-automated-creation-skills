@@ -1,6 +1,6 @@
 ---
 name: fxai-slide-video
-description: 幻灯片口播视频（别名：配图视频 / PPT 视频）。把口播文案做成「幻灯片式讲解」视频：画面一张张切换，像在放 PPT（步骤逐步展开、清单逐项点亮、对比表、流程图），声音是配音，不是数字人出镜。当用户要求「幻灯片视频 / PPT 视频 / 配图视频 / 图文讲解视频 / 教程视频 / 知识口播 / 不用数字人的口播 / 配图版教程 / 用幻灯片做一版教程」时使用；**写口播文案 / 写口播稿 / 写视频文案 / 给文案分段 / 改 `segments.json`** 同样命中本技能（文案规范见 fxai-voiceover-script 的 03/04 两册）。链路：文案 → 配音 → HTML 精确绘制配图 → 拼接 → 按音频时长排字幕 → 铺首帧封面（可选）→ 混 BGM（最后一道）→ 出片。纯 CPU，**不依赖 ComfyUI / 不吃 GPU**，几分钟出片，中文零错字。不做：数字人出镜（→fxai-digital-human-video）、唱歌 MV（→fxai-mv-pipeline）、短剧（→fxai-short-drama）。
+description: 幻灯片口播视频（别名：配图视频 / PPT 视频）。把口播文案做成「幻灯片式讲解」视频：画面一张张切换，像在放 PPT（步骤逐步展开、清单逐项点亮、对比表、流程图），声音是配音，不是数字人出镜。当用户要求「幻灯片视频 / PPT 视频 / 配图视频 / 图文讲解视频 / 教程视频 / 知识口播 / 不用数字人的口播 / 配图版教程 / 用幻灯片做一版教程」时使用；**写口播文案 / 写口播稿 / 写视频文案 / 给文案分段 / 改 `segments.json`** 同样命中本技能（文案规范见 fxai-voiceover-script 的 03/04 两册）。链路：文案 → 配音 → HTML 精确绘制配图 → 拼接 → 按音频时长排字幕 → 铺首帧封面（可选）→ 混 BGM（最后一道）→ 出片。纯 CPU，**不依赖 ComfyUI / 不吃 GPU**，几分钟出片，中文零错字。不做：数字人出镜（→fxai-digital-human-video）、唱歌 MV（→fxai-singing-mv）、短剧（→fxai-short-drama）。
 agent_created: true
 ---
 
@@ -38,7 +38,7 @@ agent_created: true
 配图版式与可读性按 `fxai-poster` 06 / 07 册，出图后跑 `qc.py post`。
 
 🔴 **出字前必读 `fxai-standard` 06 册**：配图 HTML / 字幕字体只从白名单选（标题得意黑、正文 Noto Sans SC；
-微软雅黑随 Windows 预装可用），禁用商业字库。
+微软雅黑随 Windows 预装可用），禁用商业字库。 <!-- std:allow -->
 
 ## 直接开跑
 
@@ -93,6 +93,8 @@ python sv_media.py --project <项目名> --segs <段落画面映射.json> --size
 文案 → 配音 → 配图 → 拼接 → 字幕 → **铺首帧封面（`--cover`）** → **混 BGM（最后一道，从第一帧铺满）** → 出片；落位见 05 册，BGM 口径见 04 册。
 
 渲染中问进度：`shot_query.py <pid>`，判据见 01 册。
+
+字幕配色取公共色系集 `fxai-common/subtitle_style_set.py`（`sv_media.SUB_THEME`，缺省薄荷青，与 ASS 同色），字号仍走 `subtitle_style.py` 离散档。
 
 
 ## 项目清单

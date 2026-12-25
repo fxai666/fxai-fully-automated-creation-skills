@@ -15,6 +15,14 @@
         "音乐翻唱"
       ]
     },
+    "fxai_prompt_list": {
+      "type": "string",
+      "default": "[\"\"]",
+      "description": "循环提示词列表(JSON数组字符串，每行一条；配合千问图片循环生成)。缺省[\"\"]=单图，自动回退用fxai_prompt通用词跑1轮",
+      "used_in": [
+        "千问图片"
+      ]
+    },
     "fxai_imageinput": {
       "type": "string",
       "default": "",
@@ -227,6 +235,22 @@
       "used_in": [
         "H3角色替换"
       ]
+    },
+    "fxai_指定序号": {
+      "type": "string",
+      "default": "-1",
+      "description": "指定只生成第几张(1基逗号串，如 2,5,6；-1=连续)",
+      "used_in": [
+        "千问图片"
+      ]
+    },
+    "fxai_face_prompt": {
+      "type": "string",
+      "default": "",
+      "description": "锚脸特写节点追加提示词(角色妆容/唇色描述，追加到系统默认之后，不覆盖默认)",
+      "used_in": [
+        "千问四视图"
+      ]
     }
   },
   "non_string_placeholders": [
@@ -243,5 +267,5 @@
     "fxai_duration",
     "fxai_music_duration"
   ],
-  "updated": "2026-12-03"
+  "updated": "2026-12-19"
 }

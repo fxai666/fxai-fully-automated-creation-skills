@@ -1,6 +1,6 @@
 ---
 name: fxai-scene-gen
-description: 生成场景图（可选把角色主体直接放进场景）。跨项目通用的「场景图」技能——抽象出两种模式：无主角场景图（role=None，不注入角色参考图，主角由多参考阶段注入；群演 / NPC / 其他非主角角色/路人/生活气息人物允许）与含主角场景（role="woman"/"man" 或自定义参考图，把主角画进场景，供 single/multi MV、短剧用）。不依赖 fxai-mv-pipeline，依赖共享客户端 fxai-workflow/comfy_client.py 与 fxai-workflow/img-qwen21-process.json。
+description: 生成场景图（可选把角色主体直接放进场景）。跨项目通用的「场景图」技能——抽象出两种模式：无主角场景图（role=None，不注入角色参考图，主角由多参考阶段注入；群演 / NPC / 其他非主角角色/路人/生活气息人物允许）与含主角场景（role="woman"/"man" 或自定义参考图，把主角画进场景，供 single/multi MV、短剧用）。不依赖 fxai-singing-mv，依赖共享客户端 fxai-workflow/comfy_client.py 与 fxai-workflow/img-qwen21-process.json。
 ---
 
 # fxai-scene-gen —— 场景图生成
@@ -10,18 +10,24 @@ description: 生成场景图（可选把角色主体直接放进场景）。跨�
 | 文件 | 什么时候读 |
 |------|-----------|
 | `SKILL.md` | 本文件：服务端模式铁律/开工前读经验库/何时调用/调用方式/参数/无主角场景铁律/等任务 |
-| `scene_gen.py` | generate_scene() 实现；按 SKILL.md 调，改行为才读 |
+| `scene_gen.py` | `gen_scene_image()` 单张 + `gen_scene_batch()` 批量；按 SKILL.md 调，改行为才读 |
+| `gen_scene.py` / `gen_prop.py` | 场景 / 道具生成环节入口（MV 任务链调用处）；已改走批量 |
 
 **确定要做什么后只读对应那一两册，其余按需取用。**
 
 
-独立的「场景图」技能，不依赖 fxai-mv-pipeline，任何项目都能直接调。底层复用公共目录 `fxai-workflow/` 的共享 ComfyUI 客户端 `comfy_client.py` 与工作流 `img-qwen21-process.json`。
+独立的「场景图」技能，不依赖 fxai-singing-mv，任何项目都能直接调。底层复用公共目录 `fxai-workflow/` 的共享 ComfyUI 客户端 `comfy_client.py` 与工作流 `img-qwen21-process.json`。
 
 ## 🚨 开工前置（先读，再动手）
 
 🔴 **第一步：读 `fxai-workflow/SKILL.md` 的「🚨 ComfyUI 服务端模式铁律」**——铁律在被依赖件的 SKILL.md 里，不在 `comfy_client.py`（只取函数必漏）。要点：ComfyUI 由「凤希本地AI控制台」／启动器启停，本技能只按地址发 HTTP；本机 8188 探不通 → 走云或提示人启动。
 
 - 🔴 资源有无只认服务端接口：本机磁盘扫到的「有/无」不代表服务端。确认方式：① 直接提交工作流，被服务端 `queued` 即证明已读到参考图；② 或 `GET /fxai/down/file?url=<category/subdir|file>` 探测。
+
+## 道具图规范（程序即规范，出道具图前必读）
+
+- 🔴 道具参考图的规范正文、动态尺寸表、挂 H3 的槽位模板**只在程序数据里**：`python load_prop_spec.py` 输出全文；`python load_prop_spec.py --size <道具名>` 查该道具该出的尺寸（长兵器横长条 / 短兵器竖条 / 圆物方图，按形态动态算）；`--stamp <项目根>` / `--check-stamp <项目根>` 写验加载凭据。SKILL.md 不复述正文。
+- 🔴 出图后**必须登记资产**：`python <fxai-standard>/scripts/asset_registry.py add --root <项目根> --kind prop --json '<道具条目>'`（查 `get` / 改 `update` / 删 `delete` / 列 `refs`）；人物 / 场景 / 道具按 kind 各落一份独立清单 `assets/人物清单.json`、`assets/场景清单.json`、`assets/道具清单.json`，其他环节与门禁从这里读。`scripts/prop_need_gate.py` 按 scope 分流：单场景道具随场景图生成，跨场景/整集通用道具才必须单独出图——门禁自动查这项。
 
 ## 开工前：先读「素材」领域的经验库
 
@@ -51,6 +57,32 @@ p, rel = gen_scene_image("现代开放式办公室，明亮忙碌，女子立于
  w=1280, h=768, tag="office", subdir="场景图")
 ```
 
+### 🔴 批量出图（默认走这条，快得多）
+
+底座 `img-qwen21-process.json` 已升级为循环工作流（2026-12-19）：一次 `/prompt`
+提交 `fxai_prompt_list`（提示词数组），ForLoop 逐条生成、`FxAiImageSaveV1` 按序号
+连续落盘，省掉 N-1 次排队与模型重载。**场景图 / 道具图的 MV 任务链已默认走批量**
+（`gen_scene.py`、`render_tools.resolve_prop_rels`），单张 `gen_scene_image` 保留作回退。
+
+直接批量调用（多张独立提示词一次出）：
+```python
+from scene_gen import gen_scene_batch
+items = [
+ {"prompt": "雪夜长街，湿石板路反着路灯，无人", "tag": "scene1", "num": 0, "role": None},
+ {"prompt": "清晨菜园，竹篱与露水，暖光",       "tag": "scene2", "num": 1, "role": None},
+ {"prompt": "黄昏长椅，风吹落叶，安静",         "tag": "scene3", "num": 2, "role": None},
+]
+pairs = gen_scene_batch(items, w=1920, h=1080, subdir="song_ref_scene")
+# pairs == [(本地png路径, 服务端相对路径), ...]，与 items 同序
+```
+
+批量约束（门禁硬校验，不满足会直接抛错或回退）：
+- **num 必须连续且与 items 顺序一致**（服务端按 `filename_index + 循环序号` 连续落盘，
+  子集不连续会让新图与缓存图串位）；
+- **同一批 role 必须一致**（单次提交的 `fxai_imageinput` 是全局单值），不同角色分组多批；
+- **缓存整批原子**：全部命中本地同名图且未强制 → 零提交全复用；否则整批一次性全生成；
+- 每张图仍逐条过单张同款门禁（穿搭 / 图片设计 / 参考图引用标签 / 提示词质检）。
+
 ## 参数说明
 - `prompt`：场景 / 环境描述（场景、氛围、光线、构图；无主角场景可写不抢戏的群演 / NPC / 其他非主角角色与生活气息；含主角时再写主角在做什么与穿搭）。**不追加任何后缀**。
 - `role`：
@@ -59,7 +91,7 @@ p, rel = gen_scene_image("现代开放式办公室，明亮忙碌，女子立于
  - 自定义相对路径字符串 → **原样作为参考图传入**：可以是角色三视图、四视图的相对路径，或单张五官参考图（如 `avatar/000_facial.png`、`charview/角色A.png`）。场景生成阶段据此把主角画进场景。
 - `w`, `h`：**独立标准画幅**——竖屏 1080×1920、横屏 1920×1080（9:16 / 16:9）。
   🔴 场景图与成片尺寸彻底解耦（2026-12-12 定）：成片是 1280×768 还是 768×432 都不参与场景图，
-  一律按项目横竖屏取标准画幅；**不得用成片比例出图**（如 1302×678 → 实测 1296×672），
+  一律按项目横竖屏取标准画幅；**不得用成片比例出图**（如 1302×678 → 实测 1296×672）， <!-- std:allow -->
   否则人物与地面关系错位、站立悬空。MV 链由 `mv_config.normalize_scene_size()` 强制归一。
 - `subdir`：ComfyUI 端保存子目录（MV 用 `mv_scene`，短剧可自定义）。
 - `num`：固定文件序号（配合节点「启用文件名覆盖=True」实现同名覆盖）。
@@ -74,8 +106,9 @@ p, rel = gen_scene_image("现代开放式办公室，明亮忙碌，女子立于
 
 每生成一张场景图，配一份 JSON 规格：`<系列根>/assets/场景规格/<server_index>.json`。登记图上实际存在的物件、画面绝对方位、景深、朝向、图上状态；`provenance.verified_at` 非空才算数（看过成图）。字段口径、核对方法、命令与门禁校验见 `references/01-场景规格说明.md`。
 
+- 场景「该怎么叙事」（风格即叙事重心、名词带风格定语、跨段破坏只增不减、固定地标与光位）由程序加载：出图前跑 `python <fxai-directing-design>/scripts/load_rules.py scene`，程序把场景叙事与地标光位规范加载输出，直接消费、不翻手册；本技能只管场景图生成与几何规格。
 - 脚本实现在 `fxai-short-drama/scene_spec.py`（通用能力，本技能与其它产线共用同一份）。
-- 🔴 **MV 链已自动验收**：`fxai-mv-pipeline/scene_audit.py` 在生图前后各跑一次——设计期查比例/视角冲突/落脚面/时段跳变，生成后查逐图比例/规格齐全/衔接耦合；语义项（透视、落脚、中央留白、是否混入主角 / 需绑定角色参考图的角色、承接）看图后写入规格 `image_audit`，渲染前 `require_verified=True` 硬门禁。
+- 🔴 **MV 链已自动验收**：`fxai-singing-mv/scene_audit.py` 在生图前后各跑一次——设计期查比例/视角冲突/落脚面/时段跳变，生成后查逐图比例/规格齐全/衔接耦合；语义项（透视、落脚、中央留白、是否混入主角 / 需绑定角色参考图的角色、承接）看图后写入规格 `image_audit`，渲染前 `require_verified=True` 硬门禁。
 
 ### 🔴 每件物件必须带归一化坐标 `bbox`
 

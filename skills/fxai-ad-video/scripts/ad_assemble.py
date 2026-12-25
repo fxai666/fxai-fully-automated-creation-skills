@@ -11,9 +11,9 @@
     endcard   品牌信息 → 片尾卡 PNG
     attach    正片 + 片尾卡 → 品牌信息版
 
-规范见 fxai-ad-video/references/03、04、06。
+规范见程序内置键 03/04/06（fxai-ad-video/scripts/load_ad_spec.py）。
 """
-# >>> 交付码率统一出口（fxai-standard/references/12-交付视频编码规格.md）>>>
+# >>> 交付码率统一出口（fxai-standard/scripts/load_std_spec.py 12）>>>
 import os as _os
 import sys as _sys
 _VC_ROOT = _os.path.normpath(_os.path.join(

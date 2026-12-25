@@ -7,7 +7,7 @@
 
 | 文件 | 作用 |
 |------|------|
-| `SKILL.md` | 总入口：六域资料库、创作流程、交付结构、铁律速查 |
+| `SKILL.md` | 总入口：七域资料库、创作流程、交付结构、铁律速查 |
 | `references/01-创作卡与检索.md` | 创作卡提炼 + 检索命令与结果解读 + 命中规则 |
 | `references/02-场景与空间.md` | 场景抽取、空间锚点/路线/可交互物设计 |
 | `references/03-动作方案与招式门禁.md` | 动作方案选择与确认、招式检索、合理性门禁 |
@@ -23,8 +23,9 @@
 | `data/moves.json` | 招式库（明文，含推荐术语 `terms`） |
 | `data/skills.json` | 技能库（明文） |
 | `data/scripts.json` | 案例库（明文） |
-| `data/glossary.json` | 招式术语字典（明文，138 条 / 16 类，含频次与档位） |
-| `scripts/combat_route.py` | 资料库检索入口（纯标准库，Python 3.8+） |
+| `data/glossary.json` | 招式术语字典（明文，155 条 / 17 类，含频次与档位） |
+| `data/rules.json` | 打斗设计规则库（明文，9 条）：跨产线通用规则，带 `refs` 指向六域条目与术语，程序可检索、可展开引用链 |
+| `scripts/combat_route.py` | 资料库检索入口（纯标准库，Python 3.8+），`--read` 展开 `refs` 引用链 |
 | `MEMORY.md` | 技能自有演化记忆（只记技能，不记单个项目） |
 
 ## 二、装到哪
@@ -59,12 +60,17 @@
 
 ```bash
 PY="python -X utf8"
-$PY scripts/combat_route.py --validate          # 改完必跑：编号唯一 / 正文非空 / 无占位符 / 类别已登记
+$PY scripts/combat_route.py --validate          # 改完必跑：编号唯一 / 正文非空 / 无占位符 / 类别已登记 / refs 指向有效
 $PY scripts/combat_route.py --list scenes       # 列出某域条目
 $PY scripts/combat_route.py scenes --query "雨夜 窄巷"   # 抽查检索排序
-$PY scripts/combat_route.py --terms             # 列出术语字典的 14 个类别
+$PY scripts/combat_route.py rules --query "五段受力"     # 检索跨产线通用设计规则
+$PY scripts/combat_route.py --dump rules --scope general  # 通用写作范式（全产线无条件）
+$PY scripts/combat_route.py --dump rules --scope combat   # 打斗专用规则（仅含打斗镜加载）
+$PY scripts/combat_route.py --dump rules                 # 直读全部规则全文（人工查阅）
+$PY scripts/combat_route.py --terms             # 列出术语字典的 17 个类别
 $PY scripts/combat_route.py --terms sword       # 按类别取词
-$PY scripts/combat_route.py --read moves/01     # 读招式，末尾自动带出推荐术语
+$PY scripts/combat_route.py --read moves/14     # 读招式，末尾带出推荐术语 + refs 引用链
+$PY scripts/combat_route.py --refs rules/R03    # 只展开引用链（不打印正文）
 $PY scripts/combat_route.py --about             # 技能信息
 ```
 
@@ -72,6 +78,8 @@ $PY scripts/combat_route.py --about             # 技能信息
 - 改检索词：改 `keywords`（强词，有区分度）/ `weak_keywords`（单字与高频词，只作回退）。
 - 单字词与高频通用词**必须**放 `weak_keywords`，放进 `keywords` 会污染召回。
 - 术语字典（`glossary`）：新增术语要挂到 `categories` 里已登记的类别；`freq` 越高响应越强。
+- 引用（`refs`）：字段值为 `"域/id"` 数组（如 `rules/R03`、`glossary/reaction-04`），`--read` 会自动展开，`--validate` 会校验指向是否有效——删条目时记得清掉别处的 refs。
+- 设计规则（`rules`）：跨产线通用的设计经验放这里——上层程序读的是 `data/*.json`，程序引用一律走 JSON。
 
 ## 五、依赖边界
 
@@ -81,6 +89,6 @@ $PY scripts/combat_route.py --about             # 技能信息
 
 ## 六、三条硬规则（开工先看）
 
-1. **用户锁定的事实最高优先**：人物、武器、顺序、胜负、时长、媒介一旦给定，不得为套资料而改。
+1. **用户锁定的事实最高优先**：人物、武器、顺序、胜负、时长、媒介一旦给定，不得为套资料而改。 <!-- std:allow -->
 2. **先路由、后读正文**：先检索拿候选，再按需读；零命中要明说「原创设计」，匹配状态按实际结果如实报。
 3. **一次只推进一个方案**：展示推荐 + 备选后必须等确认，确认前不读方案正文。

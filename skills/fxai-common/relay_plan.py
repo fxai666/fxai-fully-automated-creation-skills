@@ -103,16 +103,17 @@ def subject_key(item):
     return tuple(imgs[:-1])
 
 
-# 自动续接的三道门（2026-12-05 定，2026-12-13 按用户口径收紧）：
-#   ① 同场景；② 人物只进不出或只出不进（整批换人才断）；③ 连续续接次数 < 3。
-# 用户口径（2026-12-13）：一条续接链里的镜头数小于 4，即最多 3 个镜头串成一条、最多 2 次续接。
+# 自动续接的三道门（2026-12-05 定，2026-12-13 按用户口径收紧，2026-12-20 用户放宽链长）：
+#   ① 同场景；② 人物只进不出或只出不进（整批换人才断）；③ 连续续接次数 < RELAY_RUN_LIMIT。
+# 全局唯一真源：一条续接链最多 RELAY_RUN_LIMIT 个镜头（最长 4 镜成链、最多 3 次续接）。
+# 要调链长只改 RELAY_RUN_LIMIT 一处，所有调用方与门禁从它派生，不写死。
 # 显式 relay 永远优先；自动断开的接缝会被调用方打印原因，方便回分镜层改设计。
-RELAY_RUN_LIMIT = 3
+RELAY_RUN_LIMIT = 4
 MAX_RELAY_RUN = RELAY_RUN_LIMIT - 1   # 兼容旧名：连续续接次数上限（开区间）
 
 
 def _resolve_limit(relay_run_limit, max_run):
-    """兼容旧 max_run 参数；新口径一律用 relay_run_limit（连续次数 < 3，即 3 镜成链）。"""
+    """兼容旧 max_run 参数；新口径一律用 relay_run_limit（连续次数 < RELAY_RUN_LIMIT，即 4 镜成链）。"""
     if max_run is not None:
         return max(2, int(max_run) + 1)
     return max(2, int(relay_run_limit or RELAY_RUN_LIMIT))
@@ -124,7 +125,7 @@ def plan_ex(keys, explicit=None, auto=True, subjects=None,
 
     keys: 每段场景标识；subjects: 每段人物绑定序列（subject_key() 的输出，可缺省）。
     explicit: 与 keys 等长，True/False/None；None = 走自动。
-    relay_run_limit: 连续续接次数上限（开区间），默认 3 → 第 3 次不勾（最多 3 镜成链）。
+    relay_run_limit: 一条续接链的镜头数上限，默认 RELAY_RUN_LIMIT=4 → 最多 4 镜成链、3 次续接。
     reasons 取值：relay / scene_change / subject_change / run_limit / explicit / auto_off / last。
     """
     keys = list(keys or [])

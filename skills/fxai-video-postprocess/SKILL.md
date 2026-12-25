@@ -74,7 +74,7 @@ python "$F" 片.mp4 --size 1280x768 --cover 封面_1920x1080.png   # 同时贴�
 ```
 
 输入是**无字幕母版**（画面干净、没烧过字幕）+ 对齐后的 SRT；产物按模板命名（04 册）。
-脚本自带校验：上线模板目标分辨率不得超源片 2×；成片尺寸/码率/封面帧数/封面段垫音/隐式标识逐个回读，不过即停。
+脚本自带校验：上线模板目标分辨率不得超源片 2×；成片尺寸/码率/封面帧数/封面段垫音/隐式标识逐个回读，不过即停。 <!-- std:allow -->
 
 ## 铁律速查（常驻）
 
@@ -95,6 +95,7 @@ python "$F" 片.mp4 --size 1280x768 --cover 封面_1920x1080.png   # 同时贴�
     视频分辨率只有 ffprobe 实测这一个来源，配置里的 `mv_width/mv_height` 仅用于判横竖；
     要换尺寸必须显式给 `--size`/`--max-edge`，没有隐式裁切；封面不另生图，
     一张项目母版按目标尺寸派生片头卡（比例不同则填满 + 锚点裁）。
+14. 🔴 **样式只经字幕统一入口，本技能不内置实现**：`制作.json.huazi` 或 `--huazi` 给 `{"template":"glow-focus","theme":"mint"}`（解说用薄荷青色系）或 `{"template":"glow-focus","theme":"pink-purple",...}`（MV 用粉紫流光色系）时，只把模板名、色系名与排版参数传给 `subtitle_adapter.render_subtitle()`，由入口黑箱分发并按 `mode` 挂滤镜；其余封面/角标/编码/标识不变。色系取公共色系集 `fxai-common/subtitle_style_set.py`；`font` / `font_size` / `bottom` / `vertical` 等均可传参覆盖（缺省走模板默认值），色系与排版参数都与动效模板正交。配置缺省走默认 ASS 配色。
 
 
 ## 指针（跨技能依赖）
@@ -104,6 +105,7 @@ python "$F" 片.mp4 --size 1280x768 --cover 封面_1920x1080.png   # 同时贴�
 - 交付编码、码率口径、AIGC 标识、字体目录 → `fxai-common`（`video_encode` / `aigc_mark` / `global_config`）。
 - AI 角标文字口径（显式角标 + 隐式元数据同封装）→ `fxai-standard` `references/01-产出铁律.md`。
 - 字幕字号固定档 → `fxai-common/subtitle_style.py`（横屏按画面宽区间 ≤1400→32 / >1400→36、竖屏按画面宽区间 ≤960→32 / >960→40）。
+- 字幕生成唯一对外入口（样式名 → ASS / 花字黑箱分发）→ `fxai-lyric-subtitle/scripts/subtitle_adapter.py`；花字模板实现归 `fxai-huazi`，调用方不直连。
 
 ## 项目清单（页面按它显示进度）
 

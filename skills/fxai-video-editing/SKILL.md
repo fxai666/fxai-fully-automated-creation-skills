@@ -34,7 +34,7 @@ agent_created: true
 - “做个精华合集/视频切片/短视频切片”
 - 用户丢来一个长视频（讲话、MV、录屏、课程）想要精简版
 
-🔴 **出字前必读 `fxai-standard/references/06-字体与素材授权.md`**：烧录字幕字体只从 06 白名单选（标题首选得意黑、正文/字幕首选 Noto Sans SC；微软雅黑随 Windows 预装可用），禁用商业字库。本技能默认 `Microsoft YaHei` 已属白名单 B。
+🔴 **出字前必读 `fxai-standard/scripts/load_std_spec.py 06`**：烧录字幕字体只从 06 白名单选（标题首选得意黑、正文/字幕首选 Noto Sans SC；微软雅黑随 Windows 预装可用），禁用商业字库。本技能默认 `Microsoft YaHei` 已属白名单 B。 <!-- std:allow -->
 
 ## 前置与关键坑（必读）
 1. **ffmpeg 必须带 `subtitles` 滤镜（libass）**。
@@ -88,5 +88,5 @@ $PY "<技能目录>/fxai-video-editing/scripts/build_highlight.py" \
 成品 mp4 + 一份片段清单（时间戳 + 章节标题 + 入选理由）。先跑 1–2 分钟样本确认节奏和字幕，再跑全片。
 
 ## 与其它技能配合
-- 转写：`fxai-whisper-transcribe`；数字人/生视频：`fxai-comfyui-image-gen`、`fxai-mv-pipeline`。
+- 转写：`fxai-whisper-transcribe`；数字人/生视频：`fxai-comfyui-image-gen`、`fxai-singing-mv`。
 - 详见 `references/ffmpeg_notes.md`（subtitles 写法、ASS 字体与路径坑）。

@@ -393,6 +393,22 @@ def cmd_check(a):
     return 0
 
 
+def cloud_sync_hint():
+    """本机技能包更新后：判断是否仙宫云环境，是则提示同步升级一次云端。
+
+    判据与 xgy_entry.classify 同：comfy_url 含云端容器域名即仙宫云。
+    只提示不自动执行——云端升级会重启线上 ComfyUI，启停权在人。
+    没换镜像时，在线升级是保持技能与云端同步的唯一方式。
+    """
+    url = str((_global_cfg().get("comfy_url") or "")).lower()
+    if ".container.x-gpu.com" not in url:
+        return
+    print("\n[CLOUD-SYNC] 当前是仙宫云环境（comfy_url=%s）。" % url, flush=True)
+    print("[CLOUD-SYNC] 本机技能包已更新；没换镜像时，云端须跑一次在线升级才能与技能同步。", flush=True)
+    print("[CLOUD-SYNC] 请在 fxai-xiangongyun-deploy/scripts 下跑一次（已内置启动脚本自愈+判断验证）：", flush=True)
+    print("    python xgy_api.py upgrade", flush=True)
+
+
 def cmd_update(a):
     idx = fetch_index()
     st = load_state()
@@ -486,6 +502,7 @@ def cmd_update(a):
         st["updated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
         save_state(st)
         print("[UPDATE] 完成：落盘 %d、已一致 %d，版本 %s" % (done, same, idx["version"]), flush=True)
+        cloud_sync_hint()
     else:
         print("[UPDATE] 落盘 %d、已一致 %d、待合并 %d" % (done, same, pend), flush=True)
         print("[NEXT] python scripts/update.py tasks", flush=True)

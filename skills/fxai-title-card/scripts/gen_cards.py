@@ -33,16 +33,32 @@ SIDE_MAXW = 0.42      # 竖排块最多占画布宽度的比例，留出中间�
 V_GAP_IN = 0.50       # 同一组内换列：列间距 = 字号 × 该值
 V_GAP_OUT = 0.62      # 主标→副标→引语：列间距 = 相邻字号均值 × 该值
 V_DROP = 0.42         # 副标/引语列比主标顶低多少（× 主标字号），做出层次
-V_CAP_TITLE = 9       # 一列最多几个字（主标）：超过就分列，宁可两列也别顶天立地
-V_CAP_OTHER = 8       # 副标/引语一列最多几个字（一句话竖着排会占满屏高）
+V_CAP_TITLE = 9       # 主标一列最多几个字：超过就分列，宁可两列也别顶天立地
+# 副标/引语不设固定字数上限：按当前画布实际可容纳高度分列，单列放得下就排一列
 V_PUNCT = "、，。；：！？,.;:!?…—）】」』"
 
 
 # ---------------- 横排（竖版片） ----------------
-def _draw_horizontal(im, d, title, sub, foot, W, H, T, position):
+def _parse_color(s):
+    """#RRGGBB / #RRGGBBAA -> RGBA；None 返回 None（沿用默认）。"""
+    if not s:
+        return None
+    s = str(s).strip().lstrip("#")
+    if len(s) == 6:
+        return tuple(int(s[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
+    if len(s) == 8:
+        return tuple(int(s[i:i + 2], 16) for i in (0, 2, 4, 6))
+    raise ValueError("颜色格式须为 #RRGGBB 或 #RRGGBBAA：%r" % s)
+
+
+def _draw_horizontal(im, d, title, sub, foot, W, H, T, position,
+                     bottom_pad=None, top_pad=None, right_pad=None,
+                     right_align=False, color=None, stroke_color=None):
     ft = ImageFont.truetype(K.F_TITLE, T["title"] if len(title) <= 7 else T["title_long"])
     fs = ImageFont.truetype(K.F_NOTO_B, T["sub"])
     stroke = T["stroke"]
+    fill = color or K.GOLD
+    sfill = stroke_color or K.DARK
     tb = d.textbbox((0, 0), title, font=ft, stroke_width=stroke)
     sb = d.textbbox((0, 0), sub, font=fs) if sub else (0, 0, 0, 0)
 
@@ -50,22 +66,29 @@ def _draw_horizontal(im, d, title, sub, foot, W, H, T, position):
         block_h = tb[3] + (sb[3] + T["gap_sub"] if sub else 0)
         ty = int(H * 0.36 - block_h / 2)
     elif position == "bottom":
-        ty = H - T["bottom_pad"]
+        ty = H - (int(bottom_pad) if bottom_pad is not None else T["bottom_pad"])
     else:
-        ty = T["top_y"]
+        ty = int(top_pad) if top_pad is not None else T["top_y"]
+
+    def _put(y, text, font, col, sw=0, scol=None):
+        if right_align:
+            K.text_right(d, W, y, text, font, col, stroke=sw, stroke_fill=scol,
+                         pad=int(right_pad) if right_pad is not None else T["side_x"])
+        else:
+            K.text_center(d, W, y, text, font, col, stroke=sw, stroke_fill=scol)
 
     if title:
-        K.text_center(d, W, ty, title, ft, K.GOLD, stroke=stroke, stroke_fill=K.DARK)
+        _put(ty, title, ft, fill, stroke, sfill)
     if sub:
         sy = ty + tb[3] + T["gap_sub"]
-        K.text_center(d, W, sy, sub, fs, (255, 255, 255, 255))
+        _put(sy, sub, fs, (255, 255, 255, 255))
     else:
         sy = ty + tb[3]
 
     if foot:
         ff = ImageFont.truetype(K.F_NOTO, T["foot"])
         fy = sy + sb[3] + T["gap_foot"]
-        K.text_center(d, W, fy, foot, ff, (235, 235, 235, 220))
+        _put(fy, foot, ff, (235, 235, 235, 220))
 
 
 # ---------------- 竖排（横版片：贴左 / 贴右） ----------------
@@ -139,7 +162,7 @@ def _layout_vertical(parts, title, W, H, T, f):
         stroke = max(2, int(T["stroke"] * swr * f)) if swr else 0
         cell = K.vcell(font)
         fit = max(1, int((avail_h - (drop if gi else 0)) // cell))
-        cap = V_CAP_TITLE if gi == 0 else V_CAP_OTHER
+        cap = V_CAP_TITLE if gi == 0 else fit   # 副标/引语按实际可容纳高度，单列放得下就不分列
         for chunk in _split_even(K.vclusters(text), cap, fit):
             cw = font.size
             for c in chunk:
@@ -213,7 +236,9 @@ def resolve_side(position, W, H, seq=1):
     return "top"
 
 
-def make_cards(beats, W, H, out_dir, position="auto", prefix="title_"):
+def make_cards(beats, W, H, out_dir, position="auto", prefix="title_", bottom_pad=None,
+               top_pad=None, right_pad=None, right_align=False,
+               color=None, stroke_color=None):
     os.makedirs(out_dir, exist_ok=True)
     T = K.tier_for(W, H)             # 固定字号档，不按画布比例算
     n = 0
@@ -235,7 +260,11 @@ def make_cards(beats, W, H, out_dir, position="auto", prefix="title_"):
         if pos in ("left", "right"):
             _draw_vertical(im, d, title, sub, foot, W, H, T, pos)
         else:
-            _draw_horizontal(im, d, title, sub, foot, W, H, T, pos)
+            _draw_horizontal(im, d, title, sub, foot, W, H, T, pos,
+                             bottom_pad=bottom_pad, top_pad=top_pad,
+                             right_pad=right_pad, right_align=right_align,
+                             color=_parse_color(color),
+                             stroke_color=_parse_color(stroke_color))
 
         im.save(os.path.join(out_dir, "%s%02d.png" % (prefix, idx)))
         n += 1
@@ -257,11 +286,22 @@ def main():
                     choices=["auto", "alternate", "top", "center", "bottom", "left", "right"],
                     help="auto=竖版压顶/横版左右交替竖排；left/right 钉死一侧；alternate 同 auto")
     ap.add_argument("--out", required=True, help="PNG 输出目录")
+    ap.add_argument("--bottom-pad", type=int, default=None,
+                    help="横排 bottom 时块顶距画布底像素；缺省走字号档 bottom_pad")
+    ap.add_argument("--top-pad", type=int, default=None,
+                    help="横排 top 时块顶距画布顶像素；缺省走字号档 top_y")
+    ap.add_argument("--right-align", action="store_true", help="横排靠右锚（配合 --right-pad）")
+    ap.add_argument("--right-pad", type=int, default=None,
+                    help="右对齐时文字右缘距画布右边像素；缺省走字号档 side_x")
+    ap.add_argument("--color", default=None, help="主标色 #RRGGBB[AA]；缺省走金色")
+    ap.add_argument("--stroke-color", default=None, help="主标描边色 #RRGGBB[AA]；缺省走深棕")
     a = ap.parse_args()
 
     W, H = [int(x) for x in a.size.lower().split("x")]
     beats = K.load_timeline(a.timeline, a.cards)
-    make_cards(beats, W, H, a.out, a.position)
+    make_cards(beats, W, H, a.out, a.position, bottom_pad=a.bottom_pad,
+               top_pad=a.top_pad, right_pad=a.right_pad, right_align=a.right_align,
+               color=a.color, stroke_color=a.stroke_color)
 
 
 if __name__ == "__main__":

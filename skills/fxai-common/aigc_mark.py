@@ -2,7 +2,7 @@
 """跨技能共用的 AI 生成合成标识：写入（显式角标同封装）+ 回读验收。
 
 共用实现放在 fxai-common，产线按 ../fxai-common 相对路径 import，只调用不复写字段。
-规则正文见 fxai-standard/references/01-产出铁律.md「成片品牌标识」，字段按 GB 45438-2025 §6.1＋附录 E。
+规则正文见 fxai-standard/scripts/load_std_spec.py 01 GB 45438-2025 §6.1＋附录 E。
 所有最终交付视频必须同时具备显式画面角标与本模块写入的隐式 AIGC 元数据；
 写成后强制回读校验，验收不过即停在交付前。只写进中间产物的不算。
 
@@ -10,31 +10,103 @@
     embed(path, project, author=None)  写入并回读校验，返回 AIGC 字符串
     verify(path)                       只读回读校验，失败抛错，返回 tags
 
-对外函数（显式画面角标）：
+对外函数（显式画面角标：配置读写 + 叠加）：
+    mark_text()                        从全局配置读角标文案；未设置返回 ""（＝不叠加）
+    mark_enabled()                     全局配置已设角标文案则返回 True
+    set_mark_text(text)                把角标文案写入全局配置（覆盖写）；text 为空＝清除
+    clear_mark_text()                  从全局配置移除角标文案（关闭右下角叠加）
     make_mark_png(out_png=None, text=None, font_size=MARK_FONT_SIZE) -> (png, w, h)
+        未设置时返回 (None, 0, 0)，调用方据此跳过叠加
     overlay_filter(base_label, idx, margin=MARK_MARGIN) -> 滤镜串片段
     mark_args(png, fps=None) -> 追加到 ffmpeg 输入区的参数（角标 PNG 当第二路输入）
-文案唯一来源 `brand.ai_mark_text`，位置/样式见 fxai-standard/references/01「成片品牌标识」。
+文案唯一来源 `brand.ai_mark_text`，位置/样式见 fxai-standard/scripts/load_std_spec.py 01「成片品牌标识」；
+有配置才叠加、没配置就不叠加，由本模块程序判定，不做默认兜底。
 
-命令行（验收门，退出码 0=全过 / 1=有未过）：
-    python -B aigc_mark.py <视频> [<视频> ...]
+命令行：
+    python -B aigc_mark.py --get                 读取当前角标设置
+    python -B aigc_mark.py --set "凤希AI生成"     设置角标文案（写入全局配置）
+    python -B aigc_mark.py --clear               清除角标设置（关闭右下角叠加）
+    python -B aigc_mark.py <视频> [<视频> ...]    隐式标识验收门（0=全过 / 1=有未过）
 """
 import os, sys, re, json, subprocess, tempfile, datetime
 
-GLOBAL_CFG = os.path.join(os.path.expanduser("~"), ".workbuddy", "fxai_global.json")
+try:
+    import global_config as _gc
+    GLOBAL_CFG = _gc.config_path()
+except Exception:
+    _gc = None
+    GLOBAL_CFG = os.path.join(os.path.expanduser("~"), ".workbuddy", "fxai_global.json")
+MARK_TEXT_KEY = "brand.ai_mark_text"
+DEFAULT_AUTHOR = "凤希AI生成"
 LABEL = "1"
 _SUB_FIELDS = ("Label", "ContentProducer", "ProduceID", "ContentPropagator", "PropagateID")
 MARK_MARGIN = 24        # 距右 / 下各 24px
 MARK_FONT_SIZE = 26     # 角标字号基准（规范定的固定值，任何尺寸都用它；由调用方可显式覆盖）
 
 
-def load_author():
+def _load_cfg():
+    if _gc is not None:
+        return _gc.load()
     try:
-        with open(GLOBAL_CFG, encoding="utf-8") as fh:
-            g = json.load(fh)
-        return ((g.get("brand") or {}).get("ai_mark_text") or "凤希AI生成").strip() or "凤希AI生成"
+        with open(GLOBAL_CFG, encoding="utf-8-sig") as fh:
+            c = json.load(fh)
+        return c if isinstance(c, dict) else {}
     except Exception:
-        return "凤希AI生成"
+        return {}
+
+
+def _save_cfg(cfg):
+    if _gc is not None:
+        return _gc._save(cfg)
+    os.makedirs(os.path.dirname(GLOBAL_CFG), exist_ok=True)
+    with open(GLOBAL_CFG, "w", encoding="utf-8") as fh:
+        json.dump(cfg, fh, ensure_ascii=False, indent=2)
+        fh.write("\n")
+    return GLOBAL_CFG
+
+
+def mark_text(cfg=None):
+    """严格读显式角标文案：全局配置 brand.ai_mark_text 有值才返回，否则 ""（不叠加）。"""
+    c = cfg if cfg is not None else _load_cfg()
+    val = ((c.get("brand") or {}).get("ai_mark_text") or "")
+    return str(val).strip() if not isinstance(val, (int, float)) else str(val).strip()
+
+
+def mark_enabled(cfg=None):
+    """右下角叠加开关：全局配置设了角标文案才启用，不设就不叠。"""
+    return bool(mark_text(cfg))
+
+
+def set_mark_text(text):
+    """设置右下角角标文案并写入全局配置（覆盖写）。传空串 / None 等同清除。返回生效文案。"""
+    text = ("" if text is None else str(text)).strip()
+    if not text:
+        clear_mark_text()
+        return ""
+    cfg = _load_cfg()
+    brand = cfg.get("brand")
+    if not isinstance(brand, dict):
+        brand = {}
+        cfg["brand"] = brand
+    brand["ai_mark_text"] = text
+    _save_cfg(cfg)
+    return text
+
+
+def clear_mark_text():
+    """从全局配置移除 brand.ai_mark_text（关闭右下角叠加）。返回是否原本有值。"""
+    cfg = _load_cfg()
+    brand = cfg.get("brand")
+    if isinstance(brand, dict) and brand.get("ai_mark_text") not in ("", None):
+        del brand["ai_mark_text"]
+        _save_cfg(cfg)
+        return True
+    return False
+
+
+def load_author():
+    """隐式 AIGC 元数据的署名；缺配置时仍兜底品牌名，保证合规字段完整。"""
+    return mark_text() or DEFAULT_AUTHOR
 
 
 def _font_file():
@@ -55,12 +127,14 @@ def _font_file():
 def make_mark_png(out_png=None, text=None, font_size=None):
     """生成右下角品牌角标 PNG（圆角深底白字），返回 (png 路径, 宽, 高)。
 
-    - 文案默认取 `brand.ai_mark_text`（当前 `凤希AI生成`），不得传通用文案。
+    - 文案默认严格取 `brand.ai_mark_text`；未设置时返回 (None, 0, 0)，调用方跳过叠加。
     - 宽 = 实测量字宽 + 左右各 22px，高 = 字号 × 2.15，圆角 12，底 RGBA(12,14,20,175)。
     - 用带 PIL 的公共解释器起子进程生成（主解释器未必装 PIL）。
     - 不给 out_png 时落到系统临时目录，调用方负责用完删除。
     """
-    text = (text or load_author()).strip() or "凤希AI生成"
+    text = (mark_text() if text is None else str(text)).strip()
+    if not text:
+        return None, 0, 0
     fs = int(font_size or MARK_FONT_SIZE)
     if not out_png:
         fd, out_png = tempfile.mkstemp(prefix="ai_mark_", suffix=".png")
@@ -146,6 +220,24 @@ def verify(path):
     return tags
 
 
+def _replace_or_overwrite(src, dst):
+    """原子替换目标；目标被预览/索引进程占用（WinError 5/32）时退化为原地覆盖。
+
+    交付物路径不变、不产生备份/残留；占用方释放后内容即为新版。
+    """
+    try:
+        os.replace(src, dst)
+    except PermissionError:
+        with open(src, "rb") as fsrc, open(dst, "r+b") as fdst:
+            while True:
+                chunk = fsrc.read(1024 * 1024)
+                if not chunk:
+                    break
+                fdst.write(chunk)
+            fdst.truncate()
+        os.remove(src)
+
+
 def embed(path, project, author=None):
     """写入隐式标识并回读校验；已有合规 AIGC 键则跳过（幂等）。-c copy 不动画面。"""
     author = author or load_author()
@@ -179,7 +271,8 @@ def embed(path, project, author=None):
         if r.returncode:
             raise RuntimeError("写入元数据失败：%s" % (r.stderr or "")[-800:])
         verify(tmp)
-        os.replace(tmp, path)
+        _replace_or_overwrite(tmp, path)
+        verify(path)
     finally:
         if os.path.exists(tmp):
             os.remove(tmp)
@@ -187,9 +280,30 @@ def embed(path, project, author=None):
 
 
 def main(argv=None):
-    argv = argv if argv is not None else sys.argv[1:]
+    argv = list(argv if argv is not None else sys.argv[1:])
+    if argv:
+        cmd = argv[0]
+        if cmd == "--get":
+            t = mark_text()
+            print("AI 角标：%s" % ("已设置「%s」，右下角叠加" % t if t else "未设置，不叠加"))
+            print("配置：%s（%s）" % (GLOBAL_CFG, MARK_TEXT_KEY))
+            return 0
+        if cmd == "--set" or cmd.startswith("--set="):
+            text = cmd[6:] if cmd.startswith("--set=") else (argv[1] if len(argv) > 1 else "")
+            text = text.strip()
+            if not text:
+                print("用法：python -B aigc_mark.py --set <角标文案>；--clear 关闭叠加")
+                return 2
+            t = set_mark_text(text)
+            print("已设置 AI 角标「%s」→ %s（右下角叠加）" % (t, GLOBAL_CFG))
+            return 0
+        if cmd == "--clear":
+            old = mark_text()
+            clear_mark_text()
+            print("已清除 AI 角标设置%s，右下角不再叠加" % ("（原「%s」）" % old if old else ""))
+            return 0
     if not argv:
-        print("用法：python -B aigc_mark.py <视频> [<视频> ...]")
+        print("用法：python -B aigc_mark.py --get | --set <文案> | --clear | <视频> [<视频> ...]")
         return 2
     failed = 0
     for p in argv:

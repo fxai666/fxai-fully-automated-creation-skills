@@ -32,6 +32,22 @@ ROOT = resolve_hub()
 SITE_DIR = os.path.join(ROOT, "sites")
 
 
+def unified_client() -> tuple[int, int] | None:
+    """统一窗口基准：实例 config/window.json（win_preset.py 写入）。
+
+    所有站点发布共用同一客户区尺寸与原点。存在时它取代台账 client 作为
+    「当前应有尺寸」的判据；台账 client 仅保留为录制时的坐标缩放基准。
+    """
+    p = os.path.join(ROOT, "config", "window.json")
+    try:
+        with open(p, "r", encoding="utf-8") as f:
+            d = json.load(f)
+        w, h = int(d["client_w"]), int(d["client_h"])
+        return (w, h) if w > 0 and h > 0 else None
+    except Exception:
+        return None
+
+
 def _path(site: str) -> str:
     return os.path.join(SITE_DIR, "%s.json" % site)
 
@@ -178,7 +194,16 @@ def resolve(site: str, name: str, client_rect: tuple[int, int, int, int], strict
     cx, cy, cw, ch = client_rect
     rec = reg.get("client") or d.get("client")
     anchor = reg.get("anchor", "top")
-    if rec and strict:
+    uni = unified_client() if strict else None
+    if uni:
+        # 统一窗口基准存在：当前客户区必须等于基准尺寸，不再按各站旧台账尺寸拒绝。
+        # 偏差通常来自发布链未先跑 win_preset，属流程错误，必须拦。
+        if abs(cw - uni[0]) > 3 or abs(ch - uni[1]) > 3:
+            raise RuntimeError(
+                "窗口客户区 %dx%d 与统一基准 %dx%d 不符；请先跑 tools/win_preset.py 固定窗口。"
+                % (cw, ch, uni[0], uni[1])
+            )
+    elif rec and strict:
         rw, rh = float(rec[0]), float(rec[1])
         if rw > 0 and rh > 0:
             # 底部锚定只依赖视口底边，客户区高度变化不该成为拒绝理由；

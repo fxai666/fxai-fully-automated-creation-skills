@@ -50,7 +50,7 @@ CATEGORIES = ("家具", "陈设", "道具", "结构", "光源")
 # zone_covered 边缘擦边判据：非登记区重叠须达主区这个比例才算真横跨（106 大班台右侧 0.033/0.333=0.099 被拦；107 右侧 0.183/0.333=0.55 放行）
 DOMINANT_RATIO = 0.35
 
-# 家具/陈设名词表：用来在提示词里找「被提到的物件」。规范里不得臆造的都在这里。
+# 家具/陈设名词表：用来在提示词里找「被提到的物件」。规范里允许出现的物件都在这里。
 FURNITURE_NOUNS = (
     "大班台", "前台桌", "办公桌", "写字台", "餐桌", "圆桌", "方桌", "长桌", "桌子", "桌",
     "办公椅", "转椅", "餐椅", "椅子", "椅",
@@ -169,7 +169,7 @@ def make_element(name, zone, depth="中景", category="家具", aliases=None,
         "supports": list(supports or []),
         # 🔴 归一化坐标（2026-12-05 用户定）：看图读出，原点左上角，x 右增 y 下增，取值 0~1。
         # 用途是「算」不是「写」——H3 不吃坐标，坐标只给分镜作者与门禁做客观判断：
-        #   ① 自动反推 zone（bbox 中心 x 落在哪一侧），杜绝人工登记方位写反；
+        #   ① 自动反推 zone（bbox 中心 x 落在哪一侧），由 bbox 实测方位，与人工登记互相校验；
         #   ② 算占地比例与是否出画（判断该镜能否带全这件家具）；
         #   ③ 配合 occluded_by 判遮挡（透视场景里椅子下沿常被桌面挡掉，外接框≠真实轮廓）。
         "bbox": list(bbox) if bbox else None,
@@ -206,7 +206,7 @@ def zone_of_bbox(bbox, margin=0.08):
 
     🔴 用「横向区间与三分位重叠最多」判，不用中心点——横跨左中两区的大家具（大班台）
        中心点常落在 0.34 附近，用中心点会判成「正中」，与事实相反。
-    🔴 两区重叠差小于 margin 时判不出，返回空串：宁可不说，勿瞎判（台灯这类小物件常压线）。
+    🔴 两区重叠差小于 margin 时判不出，返回空串：判不出就留空（台灯这类小物件常压线）。
     """
     if not _valid_bbox(bbox):
         return ""
@@ -362,6 +362,15 @@ def validate_spec(spec):
     if not prov.get("verified_at"):
         bad.append("provenance.verified_at 为空——**没对着成图核对过的规格不算数**"
                    "（先跑 init 出草稿，再对着场景图 verify）")
+    vac = spec.get("vacant")
+    if vac is not None:
+        if not isinstance(vac, list):
+            bad.append("vacant 须为列表（每项 {name, say}：常空座位/空区与空置声明句）")
+        else:
+            for it in vac:
+                if not isinstance(it, dict) or not str(it.get("name") or "").strip() \
+                        or not str(it.get("say") or "").strip():
+                    bad.append("vacant 项须含 name 与 say（name=常空座位名，say=空置口径）")
     return bad
 
 
@@ -395,6 +404,30 @@ def audit_completeness(spec):
         for f in _DETAIL_ELEMENT_PRESENT:
             if f not in e:
                 bad.append("物件「%s」缺 %s 字段（背景物件可留空数组，但必须写）" % (name, f))
+    # 出入口登记：门 ingress 须写 on_image（场景图上是否可见）；on_image=true 时须写 swing（开合方向）
+    for it in (spec.get("ingress") or []):
+        if not _is_door_ingress(it):
+            continue
+        nm = it.get("name") or it.get("id") or "?"
+        if "on_image" not in it or not isinstance(it.get("on_image"), bool):
+            bad.append("门通道「%s」缺 on_image（布尔：场景图上是否可见）——对着场景图登记；图上不可见写 false，人物按画面外走进来写" % nm)
+        elif it.get("on_image") and not str(it.get("swing") or "").strip():
+            bad.append("门通道「%s」on_image=true 但缺 swing（开合方向）——对着场景图登记开合方向（如「向两侧平移滑开」「向画面内推开」）" % nm)
+    # 站位承托：where 写明坐在座椅/卡座上的站位，该方位须有座椅元素
+    els = spec.get("elements") or []
+    for st in (spec.get("stations") or []):
+        wh = str(st.get("where") or "")
+        if not any(k in wh for k in ("座椅上", "卡座上", "沙发上", "椅上")):
+            continue
+        zm = re.search(r"画面(左侧|右侧|正中)", wh)
+        zc = _zone_class("画面" + zm.group(1)) if zm else ""
+        has_seat = any(
+            any(w in str(e.get("name") or "") or any(w in str(a) for a in (e.get("aliases") or []))
+                for w in _SEAT_WORDS)
+            and (not zc or _zone_class(e.get("zone") or "") == zc)
+            for e in els)
+        if not has_seat:
+            bad.append("站位「%s」写明坐在%s，但该方位没有登记座椅元素——对着场景图补登记座椅" % (st.get("name") or "?", wh))
     return bad
 
 
@@ -436,7 +469,7 @@ def _clause_of(text, pos):
     """返回 pos 所在小句的 (start, end)。
 
     方位只在同一小句内生效：`画面右侧沙发旁，大班台后` 里「画面右侧」属于沙发，
-    不得因为挨得近就算到大班台头上——跨小句取方位会把方位判断搞反。
+    只按 bbox 归属判定，挨得近不算同类——跨小句取方位会把方位判断搞反。
     """
     start = 0
     for m in _CLAUSE_SPLIT.finditer(text):
@@ -631,7 +664,7 @@ def scene_whitelist_brief(spec):
         lines.append("  · %s → 合法方位 %s%s" % (name, zones, ("｜状态 " + st) if st else ""))
     empty = spec.get("empty_zones") or spec.get("empty_area") or []
     if empty:
-        lines.append("  · 空区（勿摆物件）：%s" % ("/".join(str(x) for x in empty)))
+        lines.append("  · 空区（摆放留白）：%s" % ("/".join(str(x) for x in empty)))
     return "\n".join(lines)
 
 
@@ -697,6 +730,130 @@ def audit_shot(shot, spec):
                 out.append({"code": "ingress_side", "section": "详细描述",
                             "msg": "「详细描述」段：写了从画面%s侧进场，场景规格 ingress 里没有登记%s侧通道——照 ingress 登记的通道写，该侧被家具挡住或无纵深就换另一侧"
                                    % (sd, sd)})
+    out += audit_door_action(body_all, spec)
+    out += audit_seat_support(body_all, spec)
+    out += audit_vacant_lock(secs.get("详细描述") or "", spec)
+    return out
+
+
+# ---- 出入口开合方向 / 坐姿承托物（2026-12-20 定，通用门禁）----
+# 范式：场景规格 ingress 登记门时，写清 on_image（场景图上是否可见）与 swing（开合方向）；
+# 提示词写门开合动作时，按登记的开合方向写；门在场景图外时，人物按「从画面外走进来」写。
+# 坐姿：提示词写「坐在画面X…」时，该方位在规格里登记有座椅（椅/座/沙发/卡座/凳）。
+_DOOR_ACT_RE = re.compile(
+    r"(?:大门|双开门|玻璃门|门)(?:从中间向两侧|向两侧|向内|向外|朝内|朝外|朝左|朝右|向左|向右)?(?:打开|推开|拉开|关上|合上|开启|关起)")
+_SEAT_WORDS = ("椅", "座", "沙发", "卡座", "凳", "座位")
+_SIT_RE = re.compile(r"坐在\s*(?:<Subject \d+>\s*的\s*)?画面(正中|左侧|右侧)")
+
+
+def _dir_tokens(s):
+    s = str(s or "")
+    toks = set()
+    if "两侧" in s:
+        toks.add("两侧")
+    if any(k in s for k in ("向内", "朝内", "向画面内", "朝画面内")):
+        toks.add("内")
+    if any(k in s for k in ("向外", "朝外", "向画面外", "朝画面外")):
+        toks.add("外")
+    if any(k in s for k in ("向左", "朝左", "向画面左", "朝画面左")):
+        toks.add("左")
+    if any(k in s for k in ("向右", "朝右", "向画面右", "朝画面右")):
+        toks.add("右")
+    return toks
+
+
+def _is_door_ingress(it):
+    return ("门" in str(it.get("name") or "")) or ("门" in str(it.get("id") or ""))
+
+
+def audit_door_action(text, spec):
+    """提示词里的门开合动作必须与 ingress 登记一致（通用门禁，返回 [{code,msg}]）。"""
+    out = []
+    m = _DOOR_ACT_RE.search(text or "")
+    if not m:
+        return out
+    ing = [it for it in (spec.get("ingress") or []) if _is_door_ingress(it)]
+    idx = spec.get("server_index") or spec.get("scene_id") or "?"
+    if not ing:
+        out.append({"code": "door_unregistered",
+                    "msg": "「详细描述」段：写了门开合动作「%s」，场景规格 %s 的 ingress 没有登记门通道——先对着场景图登记门的 on_image 与 swing，再写门动作"
+                           % (m.group(0), idx)})
+        return out
+    door = ing[0]
+    if door.get("on_image") is False:
+        out.append({"code": "door_off_image",
+                    "msg": "「详细描述」段：写了门开合动作「%s」，但场景规格 %s 登记该门 on_image=false（场景图上看不到这扇门）——人物按「从画面外走进来」写进场，门动作交给画外交代"
+                           % (m.group(0), idx)})
+        return out
+    swing = str(door.get("swing") or "")
+    if not swing:
+        out.append({"code": "door_no_swing",
+                    "msg": "「详细描述」段：写了门开合动作「%s」，场景规格 %s 的门 ingress 缺 swing（开合方向）——对着场景图登记 swing（如「向两侧平移滑开」「向画面内推开」）后再写"
+                           % (m.group(0), idx)})
+        return out
+    want, got = _dir_tokens(swing), _dir_tokens(m.group(0))
+    if want and got and not (want & got):
+        out.append({"code": "door_swing_mismatch",
+                    "msg": "「详细描述」段：门开合方向「%s」与场景规格 %s 登记的 swing「%s」不一致——照 swing 登记的方向写开门动作"
+                           % (m.group(0), idx, swing)})
+    return out
+
+
+def audit_seat_support(text, spec):
+    """提示词写「坐在画面X…」时，该方位规格里须登记座椅（通用门禁，返回 [{code,msg}]）。"""
+    out = []
+    els = (spec or {}).get("elements") or []
+    idx = spec.get("server_index") or spec.get("scene_id") or "?"
+    for m in _SIT_RE.finditer(text or ""):
+        zone = m.group(1)
+        ok = False
+        for e in els:
+            nm = str(e.get("name") or "")
+            al = " ".join(str(x) for x in (e.get("aliases") or []))
+            if not any(w in nm or w in al for w in _SEAT_WORDS):
+                continue
+            ez = _zone_class(e.get("zone") or "")
+            if not ez:
+                b = e.get("bbox")
+                if _valid_bbox(b):
+                    ez = _zone_class(zone_of_bbox(b))
+            if ez and ez == _zone_class("画面" + zone):
+                ok = True
+                break
+        if not ok:
+            out.append({"code": "seat_unregistered",
+                        "msg": "「详细描述」段：写了「坐在画面%s…」，场景规格 %s 该方位没有登记座椅——先对着场景图把座椅（椅/座/沙发/卡座/凳）登记进 elements，再写坐姿；没有座椅就改成站姿"
+                               % (zone, idx)})
+    return out
+
+
+# ---- 空位锁空（2026-12-21 定，通用门禁）----
+# 场景规格 `vacant` 登记常空座位/空区（{name, say}）；中景及以上建场句没写空置声明即拦——
+# 否则模型会自行给空座补人物入画。
+_VACANT_SAY_RE = re.compile(r"空着|空椅|空座|空位|无人|没人坐|没有人")
+_SIZE_WORD_RE = re.compile(r"大特写|特写|中近景|中全景|近景|中景|全景|远景")
+_WIDE_SIZES = ("中景", "中全景", "全景", "远景")
+
+
+def audit_vacant_lock(text, spec):
+    """中景及以上建场句须声明常空座位为空（返回 [{code,msg}]）。"""
+    out = []
+    vac = [it for it in (spec or {}).get("vacant") or []
+           if isinstance(it, dict) and str(it.get("name") or "").strip()]
+    if not vac:
+        return out
+    t = text or ""
+    m = _SIZE_WORD_RE.search(t)
+    if not m or m.group(0) not in _WIDE_SIZES:
+        return out
+    if _VACANT_SAY_RE.search(t):
+        return out
+    idx = spec.get("server_index") or spec.get("scene_id") or "?"
+    say = "，".join(str(it.get("say") or "") for it in vac)
+    out.append({"code": "vacant_unlocked",
+                "msg": "「详细描述」段：本镜是%s，场景规格 %s 登记了常空座位（%s），建场句没写空置声明——"
+                       "模型会自行给空座补人物入画。按 vacant 登记的 say 口径写明本镜这些座位空着（%s）"
+                       % (m.group(0), idx, "、".join(str(it.get("name")) for it in vac), say)})
     return out
 
 
@@ -708,7 +865,7 @@ def gate_design_from_specs(shots, series_root, verbose=True):
 
     程序做的三件硬事：
       1. 逐镜按 `shot['scene']` 强制 load 规格（读清单这个动作由程序执行，无法跳过）；
-      2. 规格不存在 / `verified_at` 为空（没对着成图核对过）→ 硬拦，不许设计这一镜；
+      2. 规格不存在 / `verified_at` 为空（没对着成图核对过）→ 硬拦，核对成图并补齐 `verified_at` 后再设计这一镜；
       3. 把清单元素+方位作为唯一合法集，逐镜跑 audit_shot（臆造/错方位/擦边/无锚点全拦）。
 
     返回 `problems` 列表，空=合规。每镜的 `scene_spec` / `scene_elements` 回填到 shot，

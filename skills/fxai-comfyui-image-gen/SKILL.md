@@ -22,7 +22,7 @@ description: 本地 ComfyUI 文生图能力（千问2.1 模板，原生中文提
 把"中文提示词"提交到本机部署的 ComfyUI（千问2.1 图片处理工作流），生成 PNG 并返回本地路径。
 核心逻辑在 `image_gen.py`：`generate_image` 只做参数映射，真正的「占位符工作流提交 → 轮询 → 经 HTTP 下载」
 由共享客户端 `fxai-workflow/comfy_client.py` 统一完成（与 fxai-scene-gen / fxai-fourview-gen /
-fxai-mv-pipeline 共用同一套）。统一使用占位符模式（fxai_xxx 占位符由 comfy_client 注入）。
+fxai-singing-mv 共用同一套）。统一使用占位符模式（fxai_xxx 占位符由 comfy_client 注入）。
 
 ## 🚨 开工前置（先读，再动手）
 
@@ -31,7 +31,7 @@ fxai-mv-pipeline 共用同一套）。统一使用占位符模式（fxai_xxx 占
 
 ## 🔴 字体授权门禁（出字前必读）
 
-🔴 凡在本技能产物（封面 / 配图）上出现文字，出字前必须先读 `fxai-standard/references/06-字体与素材授权.md`：字体只从 06 白名单选（本机首选 Noto Sans SC / OFL，微软雅黑随 Windows 预装亦可用），禁用华文等商业字库；交付记录字体名与协议。
+🔴 凡在本技能产物（封面 / 配图）上出现文字，出字前必须先读 `fxai-standard/scripts/load_std_spec.py 06`：字体只从 06 白名单选（本机首选 Noto Sans SC / OFL，微软雅黑随 Windows 预装亦可用），禁用华文等商业字库；交付记录字体名与协议。 <!-- std:allow -->
 
 ## 前置条件
 
@@ -63,6 +63,48 @@ python feed_screen.py <spec.json> --print-only   # 只看拼出的提示词
 段序、UI 五区写法、尺寸表与验收项见 `references/06-视频信息流.md`。
 
 ## 参数说明（generate_image）
+
+### 🔴 批量生图：prompt 传数组（一次提交，服务端循环连出 N 张）
+
+`generate_image` 的 `prompt` 支持两种形态：
+
+```python
+# 单图：传字符串 → 返回一个路径字符串（老调用零改动）
+p = generate_image("一只橘猫坐在窗台")
+
+# 批量：传字符串数组 → 一次提交，服务端工作流内循环连出 N 张，返回路径列表
+paths = generate_image(["场景A…", "场景B…", "场景C…"], role=None)
+# paths -> [a.png, b.png, c.png]  (本地完整 PNG 路径列表)
+```
+
+- 批量走**服务端循环**（`img-qwen21-process.json` 的循环链），一次加载模型连出 N 张，比"脚本串行调 N 次 `generate_image`"快得多；后者是旧做法，仅在没有循环能力的工作流（如 h3）上退回使用。
+- CLI：`python image_gen.py --prompt-list '["场景A…","场景B…"]' --role ""`（ `--prompt-list` 也接受 .json 文件路径）。
+- **仅 qwen21 工作流支持批量**；`model="h3"` 仍是单图（传数组会被 `resolve_wf` 指向无循环工作流，故请单图调用）。
+- 每张提示词独立过质检（穿搭/供料/引用标签/字数），任一条 FAIL 即拦并点名"第几条"。
+- 产物按 `tag_0.png / tag_1.png ...` 命名落到 `save_dir`；单图仍是 `tag.png`。
+
+### 🔴 批量返修：只重生成有问题的某几张（rework_images）
+
+批量出图后某几张有问题，只返修那几张、覆盖原文件，不整批重跑。走 `rework_images()`（与短剧 `rework_scenes` 同一套口径）：
+
+```python
+from image_gen import rework_images
+# prompts 传原批次的**完整**列表（把有问题的那几条换成新词，其余照旧）
+paths = rework_images(
+    ["场景A…", "场景B改过的词…", "场景C…", ...],   # 完整列表，N 条
+    "2,5,6",                                        # 1 基序号 = 第 2/5/6 张
+    tag="batch_x", save_dir="<原批次目录>", role=None
+)
+# -> 覆盖 tag_1.png / tag_4.png / tag_5.png（0 基文件名），只跑 3 轮
+```
+
+- **必须传完整提示词列表**（不是只传要修的几条）：加载器按真实索引取行，指定 2,5,6 就取第 2/5/6 条词。
+- **序号是 1 基**（`2,5,6` = 第 2/5/6 张）；落盘文件名是 0 基（`tag_1/tag_4/tag_5.png`），正好覆盖原批量同名文件。
+- **tag / save_dir 用原批次那套**才能覆盖到原文件；换 tag 或目录就另存，不算返修。
+- CLI：`python image_gen.py --prompt-list <完整列表.json> --scene 2,5,6 --tag batch_x --save-dir <原目录>`（返修须配 `--prompt-list` 提交完整列表）。
+- 仅 qwen21 工作流支持（h3 无循环节点，不支持批量/返修）。
+
+其他参数（role/width/height/tag/comfy_subdir/save_dir/timeout/model/allow_no_outfit/outfit_in_ref）见 `references/02-调用与参数.md`。
 
 ## 长期约定（务必遵守，细则见 `references/05-长期约定.md`）
 

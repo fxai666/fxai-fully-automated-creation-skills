@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """交付视频编码统一出口（跨技能共用，零第三方依赖）。
 
-规格唯一来源：fxai-standard/references/12-交付视频编码规格.md。
+规格唯一来源：fxai-standard/scripts/load_std_spec.py 12
 码率数值只在本模块定义；产线只调函数，不得各自写 -b:v / -crf / -cq。
 
 用户口径 2026-12-12：**码率固定到 1600 kbps**（网络播放足够），上限放到 1800 kbps。
@@ -47,6 +47,23 @@ def delivery_venc(audio_copy=True, audio_bps=None, preset="medium", extra=None):
              else ["-c:a", "aac", "-b:a", "%dk" % (a // 1000)])
     if extra:
         args += list(extra)
+    return args
+
+
+def delivery_video_venc(preset="medium", no_audio=False):
+    """交付档纯视频编码参数（无音轨素材，如纯画面母版）。
+
+    视频码率取交付目标中的视频份额（1600-192=1408k），封顶同交付上限；
+    母版全链路固定交付码率，后续 copy 环节继承，避免中间产物体积膨胀。
+    无音轨素材传 no_audio=True 加 -an，避免空音频编码。
+    """
+    v = delivery_video_bps()
+    args = ["-c:v", "libx264", "-preset", preset,
+            "-b:v", "%dk" % (v // 1000),
+            "-maxrate", "%dk" % DELIVERY_MAXRATE_KBPS,
+            "-bufsize", "%dk" % DELIVERY_BUFSIZE_KBPS,
+            "-pix_fmt", "yuv420p", "-movflags", "+faststart"]
+    args += (["-an"] if no_audio else ["-c:a", "copy"])
     return args
 
 

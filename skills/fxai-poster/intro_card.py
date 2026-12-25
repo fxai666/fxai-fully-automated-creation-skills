@@ -10,7 +10,7 @@
 #     均匀蒙版轻微压暗背景，让文字更清晰；背景干净可传 0（默认）不加深色层。
 #   - 这不是上下渐变暗角，是整块均匀淡蒙版，可按需开关。
 #
-# 字体只走 fxai-standard/references/06 白名单：标题得意黑（SIL OFL），
+# 字体只走 fxai-standard/scripts/load_std_spec.py 06 白名单：标题得意黑（SIL OFL），
 # 正文微软雅黑（屏幕渲染场景）→ Noto Sans SC → PIL 默认。
 # =====================================================================
 import os, sys, argparse

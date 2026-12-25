@@ -38,7 +38,8 @@ import tempfile
 
 _SKILLS = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 for _d in ("fxai-common", "fxai-workflow",
-           os.path.join("fxai-video-upscale", "scripts")):
+           os.path.join("fxai-video-upscale", "scripts"),
+           os.path.join("fxai-lyric-subtitle", "scripts")):
     _p = os.path.join(_SKILLS, _d)
     if _p not in sys.path:
         sys.path.insert(0, _p)
@@ -50,8 +51,8 @@ import comfy_client as _C
 import video_upscale as _up   # 只借 probe_size/probe_fps/probe_dur，提交用自带工作流
 import cover as _cover        # 本技能内的封面模块（定图；拼片头在本文件第 3 步）
 import subtitle_style as _st  # 字幕样式唯一真相源：默认配色 = DEFAULT_STYLE（薄荷青），不在本文件另写一套
+from subtitle_adapter import render_subtitle  # 字幕生成唯一对外入口（样式黑箱分发）
 
-_SRT2ASS = os.path.join(_SKILLS, "fxai-lyric-subtitle", "scripts", "srt2ass.py")
 _WF_STD10 = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                         "relayvsr_std10.json")
 SEG_SECONDS = 10.0   # 10 秒平均分段（实测最快且接缝连续）；目标模型=标准 / 末段合并=0 写在 relayvsr_std10.json
@@ -189,15 +190,19 @@ def _write_mark_png(text, out_png, font_size=None):
     return png
 
 
-def _srt_to_ass(srt, width, height, out_ass, style=None):
-    style = style or _st.DEFAULT_STYLE
-    r = subprocess.run([sys.executable, "-B", _SRT2ASS, srt, out_ass,
-                        "--size", "%dx%d" % (width, height), "--style", style],
-                       capture_output=True, text=True,
-                       encoding="utf-8", errors="replace")
-    if r.returncode:
-        raise RuntimeError("SRT->ASS 失败：%s" % (r.stderr or "")[-800:])
-    return out_ass
+def _subtitle_cfg(video, override=None):
+    """只组装字幕样式参数（不认识任何实现）：--subtitle/--huazi > 制作.json.huazi。"""
+    cfg = override
+    if cfg is None:
+        making = os.path.join(os.path.dirname(video), "制作.json")
+        if os.path.isfile(making):
+            try:
+                cfg = (json.load(open(making, encoding="utf-8")) or {}).get("huazi")
+            except (OSError, ValueError):
+                cfg = None
+    elif isinstance(cfg, str):
+        cfg = None if cfg.strip().lower() in ("", "none", "ass") else json.loads(cfg)
+    return cfg if isinstance(cfg, dict) else None
 
 
 def _ffescape(path):
@@ -205,8 +210,8 @@ def _ffescape(path):
     return re.sub(r"([:])", r"\\:", path.replace("\\", "/"))
 
 
-def _run(cmd, cwd=None):
-    r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True,
+def _run(cmd, cwd=None, env=None):
+    r = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True,
                        encoding="utf-8", errors="replace")
     if r.returncode:
         raise RuntimeError("ffmpeg 失败：%s" % (r.stderr or "")[-1500:])
@@ -216,7 +221,7 @@ def post_process(video, srt, out, width=None, height=None, fps=None,
                  name="", style=None, mark=True, dry_run=False,
                  timeout=14400, template=DEFAULT_TEMPLATE,
                  cover=None, cover_auto=True, cover_frames=None, cover_dir=None,
-                 no_cover=False):
+                 no_cover=False, huazi=None):
     """返回成片绝对路径；dry_run 只打印计划返回空串。
 
     cover       : 现成封面图路径（给了就用，跳过生图）
@@ -224,6 +229,8 @@ def post_process(video, srt, out, width=None, height=None, fps=None,
     cover_frames: 片头封面帧数（默认 10，按帧定义不按秒）
     cover_dir   : 封面提示词/已有图的集目录，默认取母版所在目录
     no_cover    : 整步跳过封面（内部看片、临时比对时用）
+    huazi       : 花字配置（JSON 字符串/dict/none）；缺省读母版所在目录/制作.json.huazi；
+                  不配置仍走 libass 烧字幕，默认行为不变。
     """
     tpl_name = TEMPLATES.get(template)
     if not tpl_name:
@@ -264,11 +271,24 @@ def post_process(video, srt, out, width=None, height=None, fps=None,
     elif dry_run:
         cover_note = _cover.describe(cover, ep_dir, frames=cover_frames)
     else:
-        cover_png = _cover.resolve(cover, ep_dir, auto=cover_auto,
-                                  size=_cover.COVER_SIZE, reuse=True)
-        cover_note = ("铺 %d 帧：%s" % (cover_frames, os.path.basename(cover_png))
+        # 双版封面（MV 口径）：视频方向封面尺寸=视频尺寸（铺片头无黑边）；
+        # 另一方向平台封独立出图，只在交付说明登记，不铺片头。
+        cover_dual = _cover.resolve_dual(cover, ep_dir, auto=cover_auto,
+                                         video=video, size=(width, height), reuse=True)
+        cover_png = cover_dual.get("video")
+        cov_sz = cover_dual.get("video_size")
+        plat = cover_dual.get("platform")
+        cover_note = ("铺 %d 帧：%s（%dx%d=视频尺寸）" %
+                      (cover_frames, os.path.basename(cover_png), cov_sz[0], cov_sz[1])
                       if cover_png else "⚠ 未定到封面图，本次跳过")
+        if plat:
+            cover_note += "；平台封面：%s" % os.path.basename(plat)
 
+    _mark_on = bool(mark and _mark.mark_enabled())
+    _mark_label = _mark.mark_text()
+    sub_cfg = _subtitle_cfg(video, huazi)
+    style = (sub_cfg or {}).get("template") or (sub_cfg or {}).get("preset") or style
+    sub_desc = "字幕入口样式「%s」" % (style or _st.DEFAULT_STYLE)
     plan = {
         "模板": tpl_name,
         "输入母版": video, "字幕SRT": srt,
@@ -279,9 +299,10 @@ def post_process(video, srt, out, width=None, height=None, fps=None,
                 else "不做（保持源 %dx%d）" % (src_w, src_h),
         "帧率": ("%d fps（重复帧，等同剪辑软件导出）" % fps) if kind == "compliance"
                 else "保持源帧率（不改动）",
-        "烧字幕": "%d 号字重烧" % (48 if min(width, height) >= 960 else 32),
+        "烧字幕": sub_desc,
         "封面": cover_note,
-        "角标": "右下角「%s」常驻" % _mark.load_author() if mark else "关闭",
+        "角标": ("右下角「%s」常驻" % _mark_label) if _mark_on else (
+                "关闭（全局配置未设 %s）" % _mark.MARK_TEXT_KEY if mark else "关闭（--no-mark）"),
         "编码": "交付编码 ≤%d kbps" % _venc.DELIVERY_MAX_TOTAL_KBPS,
         "标识": "隐式 AIGC Label=1，回读校验",
         "输出": out,
@@ -305,54 +326,74 @@ def post_process(video, srt, out, width=None, height=None, fps=None,
               (tpl_name, src_w, src_h), flush=True)
         up = video
 
-    # 2) SRT -> ASS（PlayRes 用目标分辨率，字号走固定档）
-    ass = _srt_to_ass(srt, width, height, os.path.join(tmp, "sub.ass"), style)
+    # 2) 字幕：唯一对外入口，样式黑箱分发，调用方只按返回的 mode 挂滤镜
+    tgt_fps = int(fps) if kind == "compliance" else (_probe_fps(up) or 24)
+    base_frames = _frames(up) or 0
+    print("[视频后期处理/%s] ② 调用字幕入口生成 %s…" % (tpl_name, sub_desc), flush=True)
+    res = render_subtitle(srt, up, tmp, style=style, config=sub_cfg,
+                          width=width, height=height, fps=tgt_fps,
+                          frames=base_frames, ffmpeg=ffmpeg, name="sub")
+    ass = res["path"] if res["mode"] == "ass" else None
+    overlay = res["path"] if res["mode"] == "overlay" else None
+    sub_desc = "%s（%s）" % (sub_desc, res["engine"])
 
     # 3) 缩回/帧率（仅 compliance）+ 烧字幕 + 角标 + 铺片头封面，一次编码成型
     if kind == "compliance":
-        main_v = "scale=%d:%d:flags=lanczos,fps=%d,subtitles=filename=sub.ass" % (
-            width, height, fps)
-        step2 = "缩回 %dx%d / %dfps / 烧字幕 / 角标" % (width, height, fps)
+        main_v = "scale=%d:%d:flags=lanczos,fps=%d%s" % (
+            width, height, fps, "" if overlay else ",subtitles=filename=%s" % os.path.basename(ass))
+        step2 = "缩回 %dx%d / %dfps / %s%s" % (
+            width, height, fps, sub_desc,
+            (" / 右下角「%s」" % _mark_label) if _mark_on else "")
     else:
-        main_v = "subtitles=filename=sub.ass"
-        step2 = "烧字幕 / 角标（尺寸帧率不动）"
+        main_v = "" if overlay else "subtitles=filename=%s" % os.path.basename(ass)
+        step2 = "%s%s（尺寸帧率不动）" % (
+            sub_desc, (" / 右下角「%s」" % _mark_label) if _mark_on else "")
     if cover_png:
         step2 += " / 铺封面 %d 帧" % cover_frames
 
-    tgt_fps = int(fps) if kind == "compliance" else (_probe_fps(up) or 24)
     has_audio = _has_audio(up)
     a_rate, a_ch, a_layout = _audio_fmt(up)
     cover_sec = (cover_frames / float(tgt_fps)) if cover_png else 0.0
     cover_audio = bool(cover_png) and has_audio
 
-    # 输入编号：0=正片；封面/角标/垫音按需追加
+    # 输入编号：0=正片；封面/角标/垫音/花字叠层按需追加
     inputs = ["-i", up]
-    nidx, ci, mi, si = 1, None, None, None
+    nidx, ci, mi, si, hi = 1, None, None, None, None
+    if overlay:
+        inputs += ["-i", overlay]
+        hi, nidx = nidx, nidx + 1
     if cover_png:
         # -loop 1 + 冗余 -t，真正卡帧数靠 trim=end_frame（只给 -t 会出 9/11 帧）
         inputs += ["-loop", "1", "-framerate", str(tgt_fps),
                    "-t", "%.4f" % (cover_sec + 0.2), "-i", cover_png]
         ci, nidx = nidx, nidx + 1
-    if mark:
-        png = _write_mark_png(_mark.load_author(), os.path.join(tmp, "mark.png"))
-        inputs += ["-loop", "1", "-i", png]
-        mi, nidx = nidx, nidx + 1
+    if _mark_on:
+        png = _write_mark_png(_mark_label, os.path.join(tmp, "mark.png"))
+        if png:
+            inputs += ["-loop", "1", "-i", png]
+            mi, nidx = nidx, nidx + 1
     if cover_audio:
         inputs += ["-f", "lavfi", "-t", "%.4f" % (cover_sec + 0.2),
                    "-i", "sine=frequency=25:sample_rate=%s" % a_rate]
         si, nidx = nidx, nidx + 1
 
     # 滤镜图：字幕挂正片分支（不平移），拼封面后整体后移、自动对齐；角标放 concat 之后
-    parts = ["[0:v]%s,setsar=1,format=yuv420p[vm]" % main_v]
+    base_chain = (main_v + ",") if main_v else ""
+    parts = ["[0:v]%ssetsar=1,format=yuv420p[vm]" % base_chain]
     vbase = "vm"
+    if overlay:
+        # eof_action=pass：叠层 mov 常按 duration 向上取整多 1 帧，须以正片流为帧数基准，
+        # 否则 overlay 默认 repeat 会把正片尾帧多延长 1 帧（封面段帧数校验报错）。
+        parts.append("[vm][%d:v]overlay=0:0:format=auto:eof_action=pass,format=yuv420p[vms]" % hi)
+        vbase = "vms"
     if cover_png:
         fit = ("scale=%d:%d:force_original_aspect_ratio=decrease,"
                "pad=%d:%d:(ow-iw)/2:(oh-ih)/2" % (width, height, width, height))
         parts.append("[%d:v]%s,setsar=1,fps=%d,trim=end_frame=%d,setpts=PTS-STARTPTS,"
                      "format=yuv420p[vc]" % (ci, fit, tgt_fps, cover_frames))
-        parts.append("[vc][vm]concat=n=2:v=1:a=0[vcat]")
+        parts.append("[vc][%s]concat=n=2:v=1:a=0[vcat]" % vbase)
         vbase = "vcat"
-    if mark:
+    if mi is not None:
         parts.append(_mark.overlay_filter(vbase, mi) + "[v]")
     else:
         parts.append("[%s]null[v]" % vbase)
@@ -469,6 +510,9 @@ def main():
     ap.add_argument("--style", default=None,
                     help="字幕配色预设（默认取 fxai-common/subtitle_style.py 的 DEFAULT_STYLE=%s；"
                          "可选 white/cream/mint/gold/sakura/ice）" % _st.DEFAULT_STYLE)
+    ap.add_argument("--huazi", default=None,
+                    help="字幕样式参数 JSON（如 '{\"template\":\"glow-focus\",\"theme\":\"pink-purple\"}'）"
+                         "或 none（走默认 ASS）；缺省读母版所在目录/制作.json.huazi")
     ap.add_argument("--no-mark", action="store_true", help="不叠画面角标")
     ap.add_argument("--cover", default=None,
                     help="现成封面图（竖版主图，建议 1080x1920）；给了就直接铺，跳过生图")
@@ -493,7 +537,7 @@ def main():
                  template=a.template,
                  cover=a.cover, cover_auto=a.cover_auto,
                  cover_frames=a.cover_frames, cover_dir=a.cover_dir,
-                 no_cover=a.no_cover)
+                 no_cover=a.no_cover, huazi=a.huazi)
 
 
 if __name__ == "__main__":

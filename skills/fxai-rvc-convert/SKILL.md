@@ -1,6 +1,6 @@
 ---
 name: fxai-rvc-convert
-description: 音色转换 / 换声（SVC·RVC）：保留原曲伴奏、旋律、节奏，只把演唱者音色换成目标音色；也含音色训练（用素材练自己的声音）。当用户说「把这首歌换成 X 的声音」「换个声音唱」「音色转换 / 换声 / 翻唱换人」「RVC / SVC」「练一个音色 / 克隆音色 / 用我的声音唱」时使用。任务提交到本机常驻服务（端口 8187），产物下载回本机并返回路径。只按地址发 HTTP，不启停服务。不做：人声分离单独出轨（→fxai-vocal-separate）、文本转语音配音（→fxai-voiceover）、MV 合成与成片（→fxai-mv-pipeline）。
+description: 音色转换 / 换声（SVC·RVC）：保留原曲伴奏、旋律、节奏，只把演唱者音色换成目标音色；也含音色训练（用素材练自己的声音）。当用户说「把这首歌换成 X 的声音」「换个声音唱」「音色转换 / 换声 / 翻唱换人」「RVC / SVC」「练一个音色 / 克隆音色 / 用我的声音唱」时使用。任务提交到本机常驻服务（端口 8187），产物下载回本机并返回路径。只按地址发 HTTP，不启停服务。不做：人声分离单独出轨（→fxai-vocal-separate）、文本转语音配音（→fxai-voiceover）、MV 合成与成片（→fxai-singing-mv）。
 agent_created: true
 ---
 
@@ -54,7 +54,7 @@ python "$P" unload                                  # 释放显存
 3. 🔴 **提交前先校音色**：`voices` 取 `id` 再提交；中文名查不到时改用 ASCII `id`，磁盘音色名一律 ASCII。
 4. 🔴 **干声才跳过分离**：素材自带伴奏就让它走①分离（`vocal_only=0`）；传的已是干净干声才置 `vocal_only=1`，整条链路快一半。
 5. 🔴 **训练与转换互斥**：转换进行中提交训练返回 `409`；训练占用显卡时提交转换会自动排队，`stage_text` 显示「等待训练结束」，不重复提交。
-5.1 🔴 **多人同时提交＝排队，不得为了"并发"多开**：提交即返回 `job_id`（异步任务，不挂长连接，
+5.1 🔴 **多人同时提交＝排队，不得为了"并发"多开**：提交即返回 `job_id`（异步任务，不挂长连接， <!-- std:allow -->
     永远不断线），服务端固定 1 个 worker 顺序处理。实测（60 秒歌 / 16G 卡）两个进程各跑一份模型、
     同时换声，墙钟 **52.9s**，而单发只要 17s —— 是单发的 **3.11 倍，比排队（约 2 倍）还差**，
     因为 RVC + 分离模型两份抢显存和算力（显存峰值 12G）。另外 `VoiceConverter` 是进程内单例、
@@ -74,13 +74,13 @@ python "$P" unload                                  # 释放显存
 13. 🔴 **训练完提醒清中间文件**：`engine/logs/<slug>/` 一轮 1~2GB，是占盘大头。
     先 `ws` 看占用，再告诉用户可清、问一句是否清理（`ws-clean` 或 `/train` 右栏卡片），
     未问即删、放着不管都算不合格。删前确认它不是 `running` 状态；
-    内置的 `mute` / `mute_spin` / `mute_spin-v2` / `reference` 永不删（`ws` 不会列出它们）。
+    内置的 `mute` / `mute_spin` / `mute_spin-v2` / `reference` 永不删（`ws` 不会列出它们）。 <!-- std:allow -->
     用户嫌每次都要点时，可建议开「训练完自动清理」（`POST /api/train/prefs` `{auto_clean:true}`，
     默认关）；开了就没现场可查，排障期别开。
 
 ## 项目清单（页面按它显示进度）
 
-产物目录建好即建档、每完成一段更新；结构与全部子命令见 `fxai-standard/references/01-产出铁律.md`。
+产物目录建好即建档、每完成一段更新；结构与全部子命令见 `fxai-standard/scripts/load_std_spec.py 01`。
 
 ```bash
 P=<技能目录>/../fxai-standard/scripts/fxai_project.py
@@ -92,7 +92,7 @@ python "$P" stage "<项目>" --audio 1 --video 2
 
 - 公共配置读取、本机优先路由口径、后台任务纪律 → `fxai-common`。
 - 单独抽人声 / 伴奏、只要分离结果 → `fxai-vocal-separate`。
-- 换完音色之后做 MV / 成片 → `fxai-mv-pipeline`；配字幕 → `fxai-lyric-subtitle`。
+- 换完音色之后做 MV / 成片 → `fxai-singing-mv`；配字幕 → `fxai-lyric-subtitle`。
 - 文本转语音（不是换声）→ `fxai-voiceover`。
 - 完整接口契约（字段级全表、每个接口的调用片段）：线上 <https://www.fxai.site/tool/rvc/svc-api.html>；
   机器可读 <https://www.fxai.site/tool/rvc/openapi.json>（OpenAPI 3.1）。
