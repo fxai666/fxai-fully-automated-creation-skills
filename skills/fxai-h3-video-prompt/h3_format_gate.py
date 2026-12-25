@@ -452,10 +452,15 @@ def _audit_summary_strict(i, secs, ctx):
     无连续句号；声明 summary_slots=3 时核对三槽句数骨架（单镜 ≥2 句、多镜且含镜头衔接句时核对镜数一致）。
     ①位置+干什么、②怎么做的/流程、③多镜衔接的具体语义质量全部由模型复核判 pass/fail。
     """
-    body = " ".join(_nonempty_lines(secs.get("摘要", "")))
+    lines = _nonempty_lines(secs.get("摘要", ""))
+    body = " ".join(lines)
     if not body:
         return ["镜%d 「摘要」为空——须写 `[reference generation] 目标视频展示 <主体> 在 <场景Subject> 中<干什么>。<交互/流程概览句>`" % i]
     bad = []
+    if len(lines) > 1:
+        bad.append("镜%d 「摘要」换行分槽——摘要一行写完，不换行" % i)
+    if body.count("目标视频展示") != 1:
+        bad.append("镜%d 「摘要」「目标视频展示」须且只须出现一次，后续直接接续流程不复读前缀" % i)
     _prefix = _SUMMARY_TASK_PREFIX_RE.match(body)
     if not _prefix:
         bad.append("镜%d 「摘要」缺任务类型方括号前缀（如 `[reference generation]`）" % i)

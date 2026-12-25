@@ -733,6 +733,30 @@ def audit_shot(shot, spec):
     out += audit_door_action(body_all, spec)
     out += audit_seat_support(body_all, spec)
     out += audit_vacant_lock(secs.get("详细描述") or "", spec)
+    out += audit_prop_state_lock(secs.get("详细描述") or "", spec)
+    return out
+
+
+_BLANK_STATE_RE = re.compile(r"无字|空白")
+_PROP_TEXT_RE = re.compile(r"写着|印着|那行字|一行字|露出.{0,12}字|上面.{0,6}字|点着.{0,6}字")
+
+
+def audit_prop_state_lock(text, spec):
+    """按场景规格 elements[].state 锁住空白道具：规格写清无字的物件，不得凭空编造字迹文字。"""
+    out = []
+    blank = [it for it in (spec or {}).get("elements") or []
+             if isinstance(it, dict) and _BLANK_STATE_RE.search(str(it.get("state") or ""))]
+    if not blank:
+        return out
+    t = text or ""
+    hits = [m.group(0) for m in _PROP_TEXT_RE.finditer(t)]
+    if hits:
+        idx = spec.get("server_index") or spec.get("scene_id") or "?"
+        states = "；".join("%s：%s" % (it.get("name"), it.get("state")) for it in blank)
+        out.append({"code": "prop_state_invented",
+                    "section": "详细描述",
+                    "msg": "「详细描述」段：写了「%s」，场景规格 %s 登记状态为「%s」——道具上没有登记这些字迹文字，不得无中生有"
+                           % ("、".join(hits), idx, states)})
     return out
 
 
