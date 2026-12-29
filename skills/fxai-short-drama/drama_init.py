@@ -35,7 +35,29 @@ SKILLS = os.path.dirname(HERE)
 NEEDS = os.path.join(os.path.dirname(HERE), "fxai-understand-needs", "scripts", "needs.py")
 FILE_INDEX = os.path.join(SKILLS, "fxai-standard", "scripts", "file_index.py")
 # 跨产线通用表达方式：内置台词＝镜内人物对白；外置语音＝画外旁白/配音，画面只做演绎
-EXPRESSIONS = ("内置台词", "外置语音")
+EXPRESSIONS = ("内置台词", "外置语音", "内置解说")
+
+
+def _advis_load():
+    p = os.path.join(SKILLS, "fxai-ad-visual-design", "scripts", "ad_visual_chain.py")
+    s = _mod_util.spec_from_file_location("ad_visual_chain", p)
+    m = _mod_util.module_from_spec(s)
+    s.loader.exec_module(m)
+    return m
+ADVIS = _advis_load()
+
+
+def _naming_load():
+    p = os.path.join(SKILLS, "fxai-standard", "scripts", "video_chain_naming.py")
+    s = _mod_util.spec_from_file_location("video_chain_naming", p)
+    m = _mod_util.module_from_spec(s)
+    s.loader.exec_module(m)
+    return m
+NAMING = _naming_load()
+
+
+def sound_mode_of(expression):
+    return ADVIS.normalize_sound_mode(expression) or ADVIS.SOUND_MODES[0]
 
 
 def _fi_load():
@@ -154,17 +176,18 @@ def _combat_rule_feed():
 
 
 # 写画面描述的环节：立项时挂公共规范 feed，chain_run run 程序直读回传正文
-_SHOOTABLE_STAGES = {"storyboard", "scene_image", "prompt"}
+_SHOOTABLE_STAGES = {"storyboard", "scene_image", "h3_prompt", "prompt"}
 # 通用写作范式环节：所有写画面/写词环节无条件挂通用层
-_GENERAL_STAGES = {"storyboard", "prompt"}
+_GENERAL_STAGES = {"storyboard", "h3_prompt", "prompt"}
 # 打斗专用规则环节：仅这些环节挂打斗层（when_fight 判定含打斗镜才加载）
-_COMBAT_RULE_STAGES = {"storyboard", "prompt"}
+_COMBAT_RULE_STAGES = {"storyboard", "h3_prompt", "prompt"}
 # H3 写作规范环节：运镜词表（load_h3_spec.py 10，通用底座）等写作规范无条件挂。
-# 与 build_tasks 的 prompt spec 同源；老项目快照缺此命令时由 refresh_feeds 补齐。
-_H3_SPEC_STAGES = {"prompt"}
+# 与 build_tasks 的 h3_prompt spec 同源；老项目快照缺此命令时由 refresh_feeds 补齐。
+_H3_SPEC_STAGES = {"h3_prompt", "prompt"}
 # 场景调度通用底座（directing 层 06 册：轴线180°/30°法则/机位/必拍四镜头/双人站位/群戏/越轴）：
 # 所有视频产线通用，按环节挂对应 directing stage，程序直读全文并验凭据。
-_DIRECTING_STAGES = {"storyboard": "storyboard", "scene_image": "scene", "prompt": "prompt"}
+_DIRECTING_STAGES = {"storyboard": "storyboard", "scene_image": "scene",
+                     "h3_prompt": NAMING.standard("h3_prompt")["id"], "prompt": "prompt"}
 
 
 def _feeds_from_spec(specs):
@@ -263,7 +286,8 @@ def build_tasks(ep_dir, width=704, height=1280, expression="内置台词"):
     if expression not in EXPRESSIONS:
         raise ValueError("未知表达方式 %s；仅支持 %s" % (expression, "/".join(EXPRESSIONS)))
     vo = (expression == "外置语音")
-    master = "母版_%dx%d.mp4" % (width, height)
+    master = NAMING.master_video(width, height)
+    final_plain = NAMING.final_video_plain(width, height)
     # 链首「理解需求」由通用类 NeedsFlow 生成，gate 经统一入口走 needs.py：对话澄清 + 用户确认才放行。
     intent = NeedsFlow(ep_dir).first_node(
         name="理解需求",
@@ -275,7 +299,7 @@ def build_tasks(ep_dir, width=704, height=1280, expression="内置台词"):
         {"id": "init", "name": "立项", "source": "generate",
          "outputs": ["任务链.json", "制作.json"], "spec": [_spec("05", "07")],
          "gate": _entry("init", "gate")},
-        {"id": "storyboard", "name": "画面分镜（外置语音）" if vo else "剧本分镜",
+        {"id": "storyboard", "name": NAMING.standard("storyboard")["name"],
          "source": "generate", "role": "编剧",
          "outputs": ["完整分镜脚本.md"], "spec": [_spec("02", "04", "05", "06"), _film_spec("16"), _film_spec("19"), _film_spec("23"), _film_spec("25"), _film_spec("26"), _film_spec("27"), _shot_logic_spec()],
          "gate": _entry("storyboard", "gate")},
@@ -285,22 +309,23 @@ def build_tasks(ep_dir, width=704, height=1280, expression="内置台词"):
         {"id": "scene_image", "name": "场景图（生成或指定复用）", "source": "mixed",
          "outputs": ["../assets/场景图", "../assets/场景规格"], "spec": [_spec("05"), _film_spec("19"), _film_spec("24"), _film_spec("27")],
          "gate": _entry("scene_image", "gate") + " && " + _entry("scene_qc", "gate")},
-        {"id": "prompt", "name": "画面提示词（外置语音）" if vo else "对白提示词",
+        {"id": NAMING.standard("h3_prompt")["id"], "name": NAMING.standard("h3_prompt")["name"],
          "source": "generate", "role": "H3提示词工程师",
-         "outputs": ["六段式提示词.md"], "spec": [_spec("01", "02", "04"), _film_spec("16"), _film_spec("19"), _film_spec("21"), _film_spec("22"), _film_spec("23"), _film_spec("25"), _film_spec("26"), _film_spec("27"), _h3_spec(), _prop_spec(), _shot_logic_spec()],
-         "gate": _entry("prompt", "gate")},
+         "outputs": [NAMING.standard("h3_prompt")["artifact"]], "spec": [_spec("01", "02", "04"), _film_spec("16"), _film_spec("19"), _film_spec("21"), _film_spec("22"), _film_spec("23"), _film_spec("25"), _film_spec("26"), _film_spec("27"), _h3_spec(), _prop_spec(), _shot_logic_spec()],
+         "gate": _entry(NAMING.standard("h3_prompt")["id"], "gate")},
         {"id": "render", "name": "逐镜渲染与合并", "source": "generate", "role": "摄影指导",
          "outputs": [master], "spec": [_spec("04", "06")],
          "gate": _entry("render", "gate")},
         {"id": "post", "name": "字幕封面", "source": "generate", "role": "后期",
-         "outputs": ["成片_%dx%d_普通版.mp4" % (width, height)], "spec": [_spec("03", "06"), _film_spec("20")] + ([_engine_spec("03")] if vo else []),
+         "outputs": [final_plain], "spec": [_spec("03", "06"), _film_spec("20")] + ([_engine_spec("03")] if vo else []),
          "gate": _entry("post", "gate"),
          **({"run": _entry("post", "run")} if vo else {})},
+        ADVIS.node(width, height),
         {"id": "cleanup", "name": "收尾清理", "source": "generate",
          "run": _entry("cleanup", "run"), "outputs": [master], "spec": [_spec("06")],
          "gate": _entry("cleanup", "gate")},
         {"id": "deliver", "name": "验收交付", "source": "generate", "role": "交付",
-         "outputs": ["成片_%dx%d_普通版.mp4" % (width, height)], "spec": [_spec("06")],
+         "outputs": [final_plain], "spec": [_spec("06")],
          "gate": _entry("deliver", "gate")},
     ]
 
@@ -318,7 +343,8 @@ def write_chain(path, ep_dir, width=704, height=1280, expression="内置台词")
         if feeds:
             t["feeds"] = feeds
     with open(path, "w", encoding="utf-8", newline="\n") as f:
-        json.dump({"pipeline": "short-drama", "expression": expression, "tasks": tasks}, f,
+        json.dump({"pipeline": "short-drama", "expression": expression,
+                   "sound_mode": sound_mode_of(expression), "tasks": tasks}, f,
                   ensure_ascii=False, indent=2)
         f.write("\n")
 
@@ -331,6 +357,8 @@ def _feeds_for_task(task):
     """
     feeds = _feeds_from_spec(task.get("spec"))
     tid = task.get("id")
+    if tid == "ad_visual":
+        feeds.extend(ADVIS.node(720, 1280)["feeds"])
     if tid in _SHOOTABLE_STAGES:
         pf = _public_feed()
         if pf:
@@ -453,7 +481,7 @@ def write_making(ep_dir, expression="内置台词"):
         groups = DP.load_asset_groups(ep_dir)
     except Exception:
         return
-    making = {"expression": expression}
+    making = {"expression": expression, "sound_mode": sound_mode_of(expression)}
     for kind, key in (("characters", "char_sources"), ("scenes", "scene_sources")):
         making[key] = {}
         for name, info in (groups.get(kind) or {}).items():
@@ -477,7 +505,7 @@ def main():
     ap.add_argument("--width", type=int, default=704)
     ap.add_argument("--height", type=int, default=1280)
     ap.add_argument("--expression", default="内置台词", choices=EXPRESSIONS,
-                    help="表达方式：内置台词=镜内人物对白；外置语音=画外旁白/配音，画面只做演绎")
+                    help="声音三模式：内置台词=镜内人物对白；外置语音=外置配音后期贴音；内置解说=台词用画外音/旁白说出来")
     a = ap.parse_args()
 
     ep_dir = os.path.abspath(a.ep_dir)

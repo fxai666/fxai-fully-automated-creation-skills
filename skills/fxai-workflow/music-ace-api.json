@@ -1,0 +1,236 @@
+{
+  "1": {
+    "inputs": {
+      "ckpt_name": "ace_music_flash_int8_convrot.safetensors"
+    },
+    "class_type": "CheckpointLoaderSimple",
+    "_meta": {
+      "title": "ACE 音乐生成 整包（checkpoints）"
+    }
+  },
+  "2": {
+    "inputs": {
+      "value": "fxai_prompt"
+    },
+    "class_type": "PrimitiveStringMultiline",
+    "_meta": {
+      "title": "Caption"
+    }
+  },
+  "3": {
+    "inputs": {
+      "value": "fxai_lyrics"
+    },
+    "class_type": "PrimitiveStringMultiline",
+    "_meta": {
+      "title": "Lyrics"
+    }
+  },
+  "4": {
+    "inputs": {
+      "value": "fxai_music_duration"
+    },
+    "class_type": "PrimitiveFloat",
+    "_meta": {
+      "title": "Maximum duration (seconds)"
+    }
+  },
+  "5": {
+    "inputs": {
+      "seed": "fxai_seed"
+    },
+    "class_type": "SeedNode",
+    "_meta": {
+      "title": "种子"
+    }
+  },
+  "6": {
+    "inputs": {
+      "clip": [
+        "1",
+        1
+      ],
+      "caption": [
+        "2",
+        0
+      ],
+      "lyrics": [
+        "3",
+        0
+      ],
+      "duration": [
+        "4",
+        0
+      ],
+      "seed": [
+        "5",
+        0
+      ],
+      "max_abc_tokens": 8192,
+      "plan_mode": "generate",
+      "plan_mode.plan_temperature": 1,
+      "plan_mode.plan_top_k": 30,
+      "plan_mode.plan_top_p": 0.9,
+      "plan_mode.plan_repetition_penalty": 1,
+      "plan_mode.plan_penalty_window": 0,
+      "abc_temperature": 0.7,
+      "abc_top_k": 30,
+      "abc_top_p": 0.9,
+      "abc_repetition_penalty": 1.005,
+      "abc_penalty_window": 100,
+      "loop_depth": 2
+    },
+    "class_type": "AceMusicFlashGenerateABC",
+    "_meta": {
+      "title": "ACE Music Flash Generate ABC（YAML plan + ABC 乐谱）"
+    }
+  },
+  "7": {
+    "inputs": {
+      "clip": [
+        "1",
+        1
+      ],
+      "caption": [
+        "2",
+        0
+      ],
+      "lyrics": [
+        "3",
+        0
+      ],
+      "duration": [
+        "4",
+        0
+      ],
+      "seed": [
+        "5",
+        0
+      ],
+      "use_abc": false,
+      "plan_mode": "use supplied plan",
+      "plan_mode.plan": [
+        "6",
+        1
+      ],
+      "abc": [
+        "6",
+        0
+      ],
+      "music_temperature": 1,
+      "music_top_k": 100,
+      "music_top_p": 0.95,
+      "music_repetition_penalty": 1.2,
+      "music_penalty_window": 50,
+      "abc_temperature": 0.7,
+      "abc_top_k": 30,
+      "abc_top_p": 0.9,
+      "abc_repetition_penalty": 1.005,
+      "abc_penalty_window": 100,
+      "loop_depth": 2
+    },
+    "class_type": "TextEncodeAceMusicFlash",
+    "_meta": {
+      "title": "ACE Music Flash Generate Music（plan+abc→条件与秒数）"
+    }
+  },
+  "8": {
+    "inputs": {
+      "seconds": [
+        "7",
+        1
+      ],
+      "batch_size": 1
+    },
+    "class_type": "EmptyAceMusicFlashLatentAudio",
+    "_meta": {
+      "title": "Empty ACE Music Flash Latent Audio"
+    }
+  },
+  "9": {
+    "inputs": {
+      "conditioning": [
+        "7",
+        0
+      ]
+    },
+    "class_type": "ConditioningZeroOut",
+    "_meta": {
+      "title": "条件零化"
+    }
+  },
+  "10": {
+    "inputs": {
+      "model": [
+        "1",
+        0
+      ],
+      "seed": [
+        "5",
+        0
+      ],
+      "steps": 15,
+      "cfg": 1,
+      "sampler_name": "ab3",
+      "scheduler": "simple",
+      "positive": [
+        "7",
+        0
+      ],
+      "negative": [
+        "9",
+        0
+      ],
+      "latent_image": [
+        "8",
+        0
+      ],
+      "denoise": 1
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "K采样器（ACE 官方 ab3 / 15 步）"
+    }
+  },
+  "11": {
+    "inputs": {
+      "samples": [
+        "10",
+        0
+      ],
+      "vae": [
+        "1",
+        2
+      ]
+    },
+    "class_type": "VAEDecodeAudio",
+    "_meta": {
+      "title": "VAE 解码音频"
+    }
+  },
+  "19": {
+    "inputs": {
+      "目录": "音乐生成",
+      "音频": [
+        "11",
+        0
+      ]
+    },
+    "class_type": "FxAiAudioManager",
+    "_meta": {
+      "title": "凤希AI - 音频管理器"
+    }
+  },
+  "20": {
+    "inputs": {
+      "anything": [
+        "19",
+        2
+      ]
+    },
+    "class_type": "FxAiCleanGpu",
+    "_meta": {
+      "title": "清理显存占用"
+    }
+  }
+}

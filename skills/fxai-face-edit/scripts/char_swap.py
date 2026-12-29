@@ -36,7 +36,7 @@ import face_restore as FR  # 复用 probe_size / probe_dur / mp4_ok，同一套�
 # 传本地图片路径也收 —— 提交前自动上传到服务端 fxai/image/<子目录>/，再换成相对路径。
 REF_DEFAULT = "avatar/000.png"
 # 服务端保存子目录（分段中间件 + 合并成片都落这里）
-SUBDIR_DEFAULT = "h3_swap"
+SUBDIR_DEFAULT = "视频替换"
 # 源视频上传子目录后缀：段目录只允许分段文件。
 # 合并节点扫目录时按「文件名第一个数字」排序，源片 002_file.mp4 会和 002.mp4 撞键，
 # 把尾段挤出合并列表，还会因参数不同让 concat 的 DTS 回退、后面各段时间戳全塌。
@@ -52,18 +52,8 @@ MAX_SIDE = None
 DUR_RATIO = 0.95
 # 成片时长上限比例：高于源片的这个比例，判定合并目录混进了非分段视频 / 时间戳错乱
 DUR_MAX_RATIO = 1.15
-# 影调对齐方式：增益 / 偏移 / 不启用。
-#
-# 默认「不启用」。亮度跨段累积的问题**不靠它解决** —— 影调是乘性增益，会连黑位一起压，
-# 画面本来就偏暗的素材会越压越闷。真正断回路的是接线：`27 取末帧` 改从影调之后、
-# 接缝校色**之前**取，这样接缝节点的平移进不到下一段的条件里。
-# 详见 references/06-角色替换ComfyUI链.md 第六节。
-#
-# 影调按「背景亮度均匀、整体被压低」设计，遇到舞台光斑、夜景这类背景明暗不均的素材，
-# 八方位采样块彼此差好几倍，比值没有意义，各段增益会乱跳（实测 0.43 / 0.95 / 0.72 都有），
-# 压暗的段对比度跟着掉，前后就不一致。需要时用 --tone 增益 显式打开。
-TONE_DEFAULT = "不启用"
-TONE_CHOICES = ("增益", "偏移", "不启用")
+# 影调对齐节点（FxAiToneMatch / ImageFromBatch 裁帧与取末帧）已在界面版与 API 版工作流中移除；
+# 源片色温色调与画质归属由六段式提示词正面指认，跨段影调漂移走程序侧后处理。
 # 认作「本地图片」的后缀（命中且文件存在才走上传）
 IMG_EXT = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
 
@@ -154,7 +144,7 @@ def record_prompt(out_dir, text, shots=None, params=None):
     return path
 
 
-def prompt_meta(src_dur, duration, max_side, seed, tone, subdir, url):
+def prompt_meta(src_dur, duration, max_side, seed, subdir, url):
     """为提示词人读版生成镜头节与参数表（版式判据见 07 册）。
 
     镜头节按语义镜头写：本次提交一个片段即「镜头 1」，时间轴取该片段时长；
@@ -167,7 +157,6 @@ def prompt_meta(src_dur, duration, max_side, seed, tone, subdir, url):
         ("源片时长 / 帧率", ("%.2fs" % src_dur) if src_dur > 0 else "—"),
         ("生成长边", str(max_side)),
         ("分段时长 / 随机种子", "%.0fs / %d" % (duration, seed)),
-        ("影调迁移", tone or "不启用"),
         ("服务端子目录", subdir or "默认"),
         ("生成服务地址", url or "本机优先"),
     ]
@@ -307,7 +296,7 @@ def upload_video_if_remote(video, subdir, base):
 
 def char_swap(video, out_dir="", ref="", prompt="", seed=42, max_side=MAX_SIDE,
               subdir="", duration=SEG, start_index=0, end_index=-1,
-              auto_shutdown=False, timeout=14400, name="", url="", tone="",
+              auto_shutdown=False, timeout=14400, name="", url="",
               dry_run=False):
     """提交角色替换任务并取回成片。
 
@@ -324,8 +313,6 @@ def char_swap(video, out_dir="", ref="", prompt="", seed=42, max_side=MAX_SIDE,
       duration  每段时长（秒），缺省 4
       start_index / end_index  段索引区间，end_index=-1 即跑完全部段
       auto_shutdown  跑完是否关机（默认 False：本机跑关自己没意义，云端按需开）
-      tone      影调对齐方式：增益 / 偏移 / 不启用。缺省「不启用」
-                （亮度跨段累积靠接线断，不靠它；见 references/06 第六节）
       timeout   等终态上限秒数（分段换人耗时随片长线性增长，默认 4 小时）
       name      本地文件名，缺省沿用服务端返回名
       url       指定 ComfyUI 地址（缺省走本机优先 → 配置 → 127.0.0.1:8188）
@@ -335,9 +322,6 @@ def char_swap(video, out_dir="", ref="", prompt="", seed=42, max_side=MAX_SIDE,
     out_dir = out_dir or os.getcwd()
     ref = ref or REF_DEFAULT
     subdir = subdir or SUBDIR_DEFAULT
-    tone = tone or TONE_DEFAULT
-    if tone not in TONE_CHOICES:
-        raise ValueError("--tone 只能是 %s，收到：%s" % (" / ".join(TONE_CHOICES), tone))
     text = read_prompt(prompt)
 
     # 长边档位：没显式给就按显存自动取（本机 ≤16G→960、≥24G→1280、线上→1280）。
@@ -372,7 +356,6 @@ def char_swap(video, out_dir="", ref="", prompt="", seed=42, max_side=MAX_SIDE,
         "fxai_start_index": int(start_index),
         "fxai_end_index": int(end_index),
         "fxai_auto_shutdown": bool(auto_shutdown),
-        "fxai_tone_mode": tone,
     }
 
     if dry_run:
@@ -389,7 +372,7 @@ def char_swap(video, out_dir="", ref="", prompt="", seed=42, max_side=MAX_SIDE,
         print("[dry-run] 注入: %s" % json.dumps(show, ensure_ascii=False, indent=2))
         print("[dry-run] 落点: %s" % out_dir)
         # dry-run 也落盘标准提示词文档，便于先验收排版再真提交
-        _shots, _params = prompt_meta(src_dur, duration, max_side, seed, tone, subdir, url)
+        _shots, _params = prompt_meta(src_dur, duration, max_side, seed, subdir, url)
         record_prompt(out_dir, text, _shots, _params)
         return ""
 
@@ -466,7 +449,7 @@ def main():
                     help="参考角色图：服务端相对路径或本机图片（自动上传），逗号分隔"
                          "（默认 %s）" % REF_DEFAULT)
     ap.add_argument("--prompt", default="",
-                    help="换人提示词正文，或提示词文件路径（默认内置 body_swap 模板）")
+                    help="换人提示词正文，或提示词文件路径（默认内置 assets/换人提示词-默认.md）")
     ap.add_argument("--seed", type=int, default=42, help="随机种子，<1 即随机（默认 42）")
     ap.add_argument("--max-side", type=int, default=MAX_SIDE,
                     help="最大边长；不给则按显存自动（本机≤16G→960、≥24G→1280、线上→1280）")
@@ -476,8 +459,6 @@ def main():
     ap.add_argument("--auto-shutdown", action="store_true",
                     help="跑完自动关机（默认关；云端跑完想省机时费再加）")
     ap.add_argument("--subdir", default="", help="服务端保存子目录（默认 %s）" % SUBDIR_DEFAULT)
-    ap.add_argument("--tone", default="", choices=TONE_CHOICES,
-                    help="影调对齐方式（默认 %s）。背景明暗不均的素材用「不启用」" % TONE_DEFAULT)
     ap.add_argument("--out-dir", default="", help="本地落点目录（默认当前目录）")
     ap.add_argument("--name", default="", help="本地文件名（默认沿用服务端返回名）")
     ap.add_argument("--timeout", type=int, default=14400, help="等终态上限秒数（默认 14400）")
@@ -490,7 +471,7 @@ def main():
                       seed=a.seed, max_side=a.max_side, subdir=a.subdir,
                       duration=a.duration, start_index=a.start_index,
                       end_index=a.end_index, auto_shutdown=a.auto_shutdown,
-                      timeout=a.timeout, name=a.name, url=a.url, tone=a.tone,
+                      timeout=a.timeout, name=a.name, url=a.url,
                       dry_run=a.dry_run)
     except Exception as e:
         print("失败：%s" % e, flush=True)

@@ -11,6 +11,7 @@ _SKILLS = _HERE.parent
 sys.path.insert(0, str(_HERE))
 
 import sv_media
+import sv_bgm
 import slide_spec
 import sv_layout          # 项目存储格式的唯一执行点：目录怎么分、清单怎么写，全在这里
 
@@ -132,8 +133,8 @@ def main():
                     help="--bgm auto 带唱时的歌词文本")
     ap.add_argument("--bgm-lyrics-file", dest="bgm_lyrics_file", default=None,
                     help="--bgm auto 带唱时从 .txt 读歌词")
-    ap.add_argument("--bgm-model", dest="bgm_model", default=None, choices=["sa3", "minimax3", "yue2"],
-                    help="--bgm auto 用哪个音乐模型（默认 minimax3）")
+    ap.add_argument("--bgm-model", dest="bgm_model", default=None, choices=sv_bgm.bgm_models(),
+                    help="--bgm auto 用哪个音乐模型（默认 sa3；可选 ace / minimax3 / yue2）")
     ap.add_argument("--cover", default=None,
                     help="视频封面 PNG：烧完字幕就铺首帧。铺封面排在 BGM 之前，"
                          "BGM 最后一道从第 0 帧（封面第一帧）铺满整片 —— 顺序由管线保证")

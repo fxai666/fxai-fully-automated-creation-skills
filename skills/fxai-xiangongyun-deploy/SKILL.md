@@ -32,7 +32,7 @@ description: 仙宫云 GPU 实例一键部署凤希技能包（ComfyUI + fxai-to
 11. **资源存在性走接口确认**，云端盘留给下载落盘。
 12. 🔴 **SSH 是唯一能执行命令的通道**（Jupyter kernel 405/terminal 404）。维护免手输密码：`python xgy_ssh_api.py run <id> "<cmd>"`（info/run/put/get/shell），凭证 `GET /instance/{id}` 实时取、只靠 `xgy_api_token`，省略 ID 走 `xgy_instance_id`；库函数 `xgy_cfg.ssh_cred_from_api(iid)`。见 `references/01`。
 13. 🔴 **V1.9 及更早须重建实例**（V2.0 常规更新即可）：模型在实例系统盘，旧镜像缺本版模型，重下/改名/重启都补不齐。用镜像 ID `9463d4ca-2f86-45cf-b0a3-a81ba6f3b27c` 新建。报「模型不存在」即判缺底座→提示新建并给 `deploy-image <ID> --yes`，**只提示不自动建**。见 `references/01`。
-14. 🔴 **工作流唯一来源 = ComfyUI 工作区 `user/default/workflows/发布版`**（旧名「仙宫云」已改）。单向同步、线上只收不编：`sync_workflows.py --profile <实例ID>`（先 `--dry-run`，md5 对账）；来源读全局配置 `workflows.release_dir`（配 `comfy_root` 时拼接，`--src`/`FXAI_XGY_WF_SRC` 覆盖），禁硬编码。勿混 `workflows/凤希AI/`（本机 dev）。品牌条=发布版标记（开发版占位图/发布版真实图），默认 `--release` 推时临时换图。见 `references/04`。 <!-- std:allow -->
+14. 🔴 **工作流唯一来源 = ComfyUI 工作区 `user/default/workflows/发布版`**（旧名「仙宫云」已改）。单向同步、线上只收不编：`sync_workflows.py --profile <实例ID>`（先 `--dry-run`，md5 对账）；来源读全局配置 `workflows.release_dir`（配 `comfy_root` 时拼接，`--src`/`FXAI_XGY_WF_SRC` 覆盖），禁硬编码。勿混 `workflows/凤希AI/`（本机 dev）。公示统一走 `FxAiBrandNotice` 节点，不再有品牌条切图。见 `references/04`。 <!-- std:allow -->
 15. 🔴 **缺卡不是错，默认抢到为止**：`deploy-image` / `boot` 缺卡（部署 `code=1000`、开机 `code=1003`，不扣费）自动每 5 秒重抢一次、**不限次数**，`Ctrl+C` 停；`--grab N` 限次、`--no-grab` 关闭。缺卡必须走软调用 `call(..., soft=True)`，抛异常会把重试变成死代码（v2.x 真实翻车点）。
 16. 🔴 **体检、升级都只认咱们镜像建的机器**：`check` 三态、`upgrade <id>` 在线升级，判定一律只看 image_id == `9463d4ca`，其他镜像实例不算、不提示、不碰。
 

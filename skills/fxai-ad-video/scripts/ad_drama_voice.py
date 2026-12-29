@@ -29,7 +29,7 @@ SHOT_ROLE = {
     8: ("nanzhu000", "男主", "语气利落地说这句话"),
     9: ("nanzhu000", "男主", "收束笃定地说这句话"),
 }
-STORYBOARD = "分镜提示词.md"
+STORYBOARD = "六段式提示词.md"
 VOICE_DIR = "_tmp/voice"
 TIMECODE = "配音时间码.json"
 
@@ -85,9 +85,66 @@ def synth(text, speaker, out):
     raise RuntimeError("TTS 连续异常：%s" % text)
 
 
+def _builtin_timecode(project, sound_mode):
+    """内置语音：模型随画面出声，不跑外置 TTS；时间码直接取六段式 At 切点。"""
+    text = open(fi.path(project, STORYBOARD), encoding="utf-8").read()
+    blocks = re.split(r"(?=^##\s*场景[一二三四五六七八九十百]+（\d+(?:\.\d+)?s）$)", text, flags=re.M)
+    tl_path = os.path.join(project, "时间线.json")
+    spans = None
+    if os.path.isfile(tl_path):
+        segs = json.load(open(tl_path, encoding="utf-8")).get("segments") or []
+        if segs:
+            spans = [(float(s["start"]), float(s["end"])) for s in segs]
+    entries, n, offset = [], 0, 0.0
+    for shot_no, b in enumerate([x for x in blocks if x.startswith("## 场景")], 1):
+        hm = re.match(r"^##\s*场景[一二三四五六七八九十百]+（(\d+(?:\.\d+)?)s）", b)
+        dur = float(hm.group(1)) if hm else 0.0
+        if spans and shot_no <= len(spans):
+            offset, dur = spans[shot_no - 1][0], spans[shot_no - 1][1] - spans[shot_no - 1][0]
+        dm = re.search(r"###\s*详细描述\s*\n+```text\s*\n(.*?)\n```", b, re.S)
+        if dm:
+            for m in re.finditer(
+                r"At\s+(\d{2}):(\d{2})\.(\d{3}),\s*<Subject\s*\d+>\s*\(S\d+\)\s*说：<d>\[Chinese\](.*?)</d>。",
+                dm.group(1)):
+                n += 1
+                start = offset + int(m.group(1)) * 60 + int(m.group(2)) + int(m.group(3)) / 1000.0
+                entries.append({"i": n, "shot": shot_no, "text": m.group(4).strip(),
+                                "start": round(start, 3), "end": 0.0})
+        offset += dur
+    if not entries:
+        raise SystemExit("六段式未解析到内置台词 At 行")
+    making = json.load(open(os.path.join(project, "制作.json"), encoding="utf-8")) \
+        if os.path.isfile(os.path.join(project, "制作.json")) else {}
+    total = (float(json.load(open(tl_path, encoding="utf-8")).get("total"))
+             if spans else float(making.get("duration_target") or (entries[-1]["start"] + 2.0)))
+    for i, e in enumerate(entries):
+        e["end"] = round(entries[i + 1]["start"] - 0.05 if i + 1 < len(entries)
+                         else total - 0.15, 3)
+    data = {
+        "narrative_mode": "剧情式",
+        "sound_mode": sound_mode,
+        "voice_route": "",
+        "note": "内置语音：模型随画面出声，无外置配音轨；时间码取六段式 At 切点",
+        "total": total,
+        "count": len(entries),
+        "entries": entries,
+    }
+    out = os.path.join(project, TIMECODE)
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    print("[配音时间码] %s（内置语音 %s，%d 句，%.2fs）" % (out, sound_mode, len(entries), total), flush=True)
+    return 0
+
+
 def main():
     project = sys.argv[1] if len(sys.argv) > 1 else "."
     project = os.path.abspath(project)
+    mk_path = os.path.join(project, "制作.json")
+    making = json.load(open(mk_path, encoding="utf-8")) if os.path.isfile(mk_path) else {}
+    sound_mode = str(making.get("sound_mode") or "")
+    if sound_mode in ("内置台词", "内置解说"):
+        return _builtin_timecode(project, sound_mode)
     vdir = os.path.join(project, VOICE_DIR)
     os.makedirs(vdir, exist_ok=True)
     shots = parse_shots(project)

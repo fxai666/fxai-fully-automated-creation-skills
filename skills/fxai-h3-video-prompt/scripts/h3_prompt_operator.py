@@ -13,8 +13,10 @@ for _p in (SKILL, os.path.join(SKILLS, "fxai-audio-video"), STD_SCRIPTS, SHORT_D
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from h3_format_gate import (enforce_h3_conversion, summary_scene_phrase,
-                            summary_interaction_phrase, summary_flow_phrase)
+from h3_format_gate import (enforce_h3_conversion, scene_definition_body,
+                            summary_scene_phrase, summary_interaction_phrase,
+                            summary_flow_phrase)
+import h3_sound_mode as SM
 from audio_video import (KEEP_PERSON_TPL, KEEP_SCENE_TPL, KEEP_PROP_TPL,
                          KEEP_ANIMAL_TPL, keep_person_tpl, fill_keep,
                          subject_identity_kind, load_subject_kinds, load_subject_profiles)
@@ -433,7 +435,7 @@ def build_prompt(shot, props, perf_text, sfx, subject_kinds=None, n_char=2,
     present = set(int(x) for x in re.findall(r"<Subject\s*(\d+)\s*>", detail)) | {scene_no}
     # 主体身份词直接复用角色资产登记（人物清单 / 全局角色库）：
     #   女机器人 / 女外星人 / 女精灵 / 男人 —— 不再一律退化为「人物」；
-    #   固有特征取自资产登记，延续分析统一「身份、[具体特征、]面容、发型、服装等全部外观完全保留」。
+    #   固有特征取自资产登记，延续分析统一「人物造型[、具体特征]、五官发型、服装配饰等全部外观完全保留」。
     # 由统一出口 subject_identity_kind / subject_profile 判定，门禁 h3_format_gate 同步核验。
     for _n in range(1, n_char + 1):
         if _n not in present:
@@ -453,7 +455,7 @@ def build_prompt(shot, props, perf_text, sfx, subject_kinds=None, n_char=2,
         retain.append("<Subject %d> (appears in %s): fully_preserved - %s" % (
             _n, "、".join("[Shot %d]" % x for x in appears("<Subject %d>" % _n, detail)),
             fill_keep(_keep, _n)))
-    subj.append("<Subject %d> 是 <Picture %d> 中的场景。" % (scene_no, scene_no))
+    subj.append("<Subject %d> %s" % (scene_no, scene_definition_body(scene_no)))
     retain.append("<Subject %d> (appears in %s): fully_preserved - %s" % (
         scene_no, "、".join("[Shot %d]" % x for x in appears("<Subject %d>" % scene_no, detail, scene_no)),
         fill_keep(KEEP_SCENE_TPL, scene_no)))
@@ -535,7 +537,7 @@ def subject_images_for(subject_map, n_char, scene_rel=None, char_rels=None, prop
 
 def audit(prompts, extras, n_char=2, signature_features=None, gender_map=None,
           identity_map=None, retention_map=None, summary_action="narrative",
-          subject_maps=None, summary_slots=None):
+          subject_maps=None, summary_slots=None, sound_mode=None):
     payload, bindings = [], []
     for i, p in enumerate(prompts):
         sm = subject_maps[i] if subject_maps and i < len(subject_maps) else None
@@ -557,7 +559,8 @@ def audit(prompts, extras, n_char=2, signature_features=None, gender_map=None,
                                 identity_map=identity_map,
                                 retention_map=retention_map,
                                 subject_bindings=bindings,
-                                exact_media=bool(subject_maps))
+                                exact_media=bool(subject_maps),
+                                **SM.gate_kwargs(sound_mode))
     if bad:
         raise RuntimeError("H3 narrative 门禁未过（%d 项）：\n  - %s"
                            % (len(bad), "\n  - ".join(str(x) for x in bad[:40])))
@@ -646,7 +649,7 @@ def _summary_action_of(project):
     return ((spec.get("prompt_rules") or {}).get("summary_action") or "narrative")
 
 
-def check_existing(project, cfg, shots, props):
+def check_existing(project, cfg, shots, props, sound_mode=None):
     path = os.path.join(project, OUTPUT)
     if not os.path.isfile(path):
         raise FileNotFoundError("缺 H3提示词工程师内部产物；先执行 H3提示词转换节点")
@@ -672,14 +675,15 @@ def check_existing(project, cfg, shots, props):
     audit(prompts, extras, n_char, signature_features=_features,
           gender_map=_genders, identity_map=_idents, retention_map=_rets,
           summary_action=_summary_action_of(project),
-          subject_maps=subject_maps if any(subject_maps) else None, summary_slots=3)
+          subject_maps=subject_maps if any(subject_maps) else None, summary_slots=3,
+          sound_mode=sound_mode)
     six = fi.path(project, SIX_DOC)
     if not os.path.isfile(six):
         raise FileNotFoundError("缺标准六段式提示词：%s" % six)
     print("%s 六段式提示词 %d 段全部通过 H3 narrative 门禁，标准文档已就位" % (cfg["署名"], len(prompts)))
 
 
-def apply(project, cfg):
+def apply(project, cfg, sound_mode=None):
     shots = parse_storyboard(find_storyboard(project))
     perf = load_performance(project)
     spec, props, sfx = load_spec(project)
@@ -703,7 +707,8 @@ def apply(project, cfg):
         extras.append(len(up))
     audit(prompts, extras, n_char, signature_features=features,
           gender_map=genders, identity_map=identities, retention_map=retentions,
-          summary_action=summary_action, subject_maps=subject_maps, summary_slots=3)
+          summary_action=summary_action, subject_maps=subject_maps, summary_slots=3,
+          sound_mode=sound_mode)
     data = build_document(cfg, shots, prompts, extras, subject_maps)
     with open(os.path.join(project, OUTPUT), "w", encoding="utf-8", newline="\n") as f:
         f.write(document_text(data))
@@ -718,17 +723,19 @@ def main(argv=None):
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--apply", action="store_true")
     g.add_argument("--check", action="store_true")
+    ap.add_argument("--sound-mode", default=None, help="声音模式签名：内置台词 / 外置配音 / 内置解说")
     args = ap.parse_args(argv)
     cfg = load_role()
     project = os.path.abspath(args.project)
     print("[镜头描述语言规范] 分镜→H3 转换按公共规范 %s 册《电影镜头描述语言》：主体在前 + 运动过程 + 最后什么样；"
           "人物 / 摄影机 / 道具 / 附属物 / 环境实体 / 光位风格统一口径；语义门禁由模型逐句复核。" % CAMERA_NORM_SPEC)
+    mode = SM.resolve(project, args.sound_mode)
     if args.check:
         shots = parse_storyboard(find_storyboard(project))
         _, props, _ = load_spec(project)
-        check_existing(project, cfg, shots, props)
+        check_existing(project, cfg, shots, props, sound_mode=mode)
     else:
-        apply(project, cfg)
+        apply(project, cfg, sound_mode=mode)
     return 0
 
 

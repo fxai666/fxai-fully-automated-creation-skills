@@ -185,14 +185,14 @@
     "fxai_music_duration": {
       "type": "integer",
       "default": 300,
-      "description": "音乐最长时长(秒, 上限=模型最大时长; 仅音乐生成 MiniMax Music 3 用, 模型可在歌词唱完后自行提前结束)",
+      "description": "音乐最长时长(秒, 上限=模型最大时长; MiniMax Music 3 上限300 / ACE 音乐生成 上限600, 是上限不是目标, 模型可在歌词唱完后自行提前结束)",
       "used_in": [
         "音乐生成"
       ]
     },
     "fxai_outputdir": {
       "type": "string",
-      "default": "",
+      "default": "视频替换",
       "description": "输出目录(图像管理器/音频管理器/视频保存目录)",
       "used_in": [
         "千问四视图",
@@ -228,14 +228,6 @@
         "视频超分"
       ]
     },
-    "fxai_tone_mode": {
-      "type": "string",
-      "default": "不启用",
-      "description": "影调对齐方式(增益/偏移/不启用)；暗背景或光斑背景素材用「不启用」",
-      "used_in": [
-        "H3角色替换"
-      ]
-    },
     "fxai_指定序号": {
       "type": "string",
       "default": "-1",
@@ -251,6 +243,14 @@
       "used_in": [
         "千问四视图"
       ]
+    },
+    "fxai_landscape": {
+      "type": "boolean",
+      "default": false,
+      "description": "横竖屏开关（多参考 FxAiMaxRatioSize 尺寸反转）：false=竖屏 9:16，true=横屏 16:9；宽高由工作流按最大边长自动计算",
+      "used_in": [
+        "MV多参考"
+      ]
     }
   },
   "non_string_placeholders": [
@@ -265,7 +265,8 @@
     "fxai_include_tail",
     "fxai_average_segment",
     "fxai_duration",
-    "fxai_music_duration"
+    "fxai_music_duration",
+    "fxai_landscape"
   ],
   "updated": "2026-12-19"
 }

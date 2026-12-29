@@ -147,5 +147,19 @@
     "_meta": {
       "title": "预览（输出触发器）"
     }
+  },
+  "82": {
+    "inputs": {
+      "卸载所有模型": true,
+      "清空CUDA显存": true,
+      "输入": [
+        "79",
+        0
+      ]
+    },
+    "class_type": "FxAiReleaseResources",
+    "_meta": {
+      "title": "凤希AI - 释放资源"
+    }
   }
 }

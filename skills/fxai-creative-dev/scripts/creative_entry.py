@@ -24,7 +24,8 @@ EXCLUSIVITIES = ("高", "中", "低")
 AXES = ("戏剧机制", "叙事视角", "情绪曲线", "产品证明", "镜头语法", "制作路线")
 SCORES = ("原创", "清晰", "产品中心", "可拍", "平台适配", "可信")
 PIPELINES = ("fxai-ad-video", "fxai-short-drama", "fxai-story-mv",
-             "fxai-singing-mv", "fxai-digital-human-video", "fxai-slide-video")
+             "fxai-singing-mv", "fxai-digital-human-video", "fxai-slide-video",
+             "fxai-dance-video")
 WORLDVIEW_KEYS = ("站位朝向", "道具归属", "光向基准", "时段锁定", "仲裁结论")
 LINKS = ("动作延续", "视线延续", "同机位同景别")
 PROGRESSIONS = ("由远及近", "由近及远", "交叉推进", "阶梯式")
@@ -245,6 +246,8 @@ def cmd_init(args):
             narrative = cl.resolve_narrative(args.pipeline)
         if not expression:
             expression = cl.resolve_expression(args.pipeline)
+    if not expression:
+        expression = cl.DEFAULT_EXPRESSION
     if expression and expression not in cl.EXPRESSION_MODES:
         return _fail(["--expression 须取 %s" % "/".join(cl.EXPRESSION_MODES)])
     if expression and narrative and cl.NARRATIVE_BY_EXPRESSION.get(expression) != narrative:
@@ -387,10 +390,15 @@ def cmd_render(args):
                "创意方案包：%s" % plan_path, "",
                "交接物：", ""]
     handoff += ["- %s" % p for p in ho["handoffs"]]
+    def _items(v):
+        if isinstance(v, str):
+            return [x.strip() for x in re.split(r"[；;\n]", v) if x.strip()]
+        return list(v or [])
+
     handoff += ["", "硬约束：", ""]
-    handoff += ["- %s" % c for c in ho["constraints"]]
+    handoff += ["- %s" % c for c in _items(ho["constraints"])]
     handoff += ["", "验收点：", ""]
-    handoff += ["- %s" % a for a in ho["acceptance"]]
+    handoff += ["- %s" % a for a in _items(ho["acceptance"])]
     handoff += [""]
     handoff_path = os.path.join(project, HANDOFF_FILE)
     with io.open(handoff_path, "w", encoding="utf-8", newline="\n") as f:
@@ -422,7 +430,7 @@ def main():
     pi.add_argument("project")
     pi.add_argument("--brief", required=True)
     pi.add_argument("--pipeline", default="", help="用户指定的形态或产线，如 广告短片 / 情景剧 / 短剧 / 剧情MV / 演唱式MV")
-    pi.add_argument("--expression", default="", help="表达方式：内置台词（人物镜内对白）/ 外置语音（画外旁白配音）")
+    pi.add_argument("--expression", default="", help="表达方式：默认内置台词（人物镜内对白）/ 内置解说（画外旁白，模型出声）/ 外置语音（仅用户明确要求外置配音时）")
     pi.add_argument("--title")
     pi.add_argument("--category", default="other")
     ps = sub.add_parser("step")
@@ -441,7 +449,7 @@ def main():
     pl.add_argument("--cast", default="", help="MV 建链现成套系 key")
     pl.add_argument("--avatars", action="store_true", help="MV 建链走头像重生路线")
     pl.add_argument("--narrative", default="", help="广告叙事模式：剧情式 / 解说式")
-    pl.add_argument("--expression", default="", help="表达方式：内置台词 / 外置语音")
+    pl.add_argument("--expression", default="", help="表达方式：默认内置台词 / 内置解说 / 外置语音（仅用户明确要求时）")
     pl.add_argument("--dry-run", action="store_true", help="只打印接续计划")
     pst = sub.add_parser("status")
     pst.add_argument("project")

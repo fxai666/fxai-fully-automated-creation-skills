@@ -87,6 +87,19 @@ SEG_ALIAS = {
 }
 
 
+# 场景属性统一清单（2026-12-27 用户定稿，全产线所有六段式提示词共用）：
+# 主体定义列全 → 延续分析逐项原样复述 + 「完全保留」→ 详细描述正面锁定归属。
+# 空间/构图 + 光照 + 影调（色温、色调、色彩平衡、曝光、亮度、对比度）
+# + 光学（景深）+ 画质（锐度与清晰度、噪点与颗粒、运动模糊、画面质感）。
+SCENE_ATTRS = ("场景环境、背景、空间层次、对比度、锐度与清晰度、噪点与颗粒、运动模糊、"
+               "画面质感与画面中所有元素")
+
+
+def scene_definition_body(pic):
+    """主体定义段中场景行的唯一模板出口（不含 `<Subject N> ` 前缀），与 retention_body('场景') 共用 SCENE_ATTRS。"""
+    return "是 <Picture %d> 中的场景，包括%s。" % (pic, SCENE_ATTRS)
+
+
 _IDENT_WHITELIST = (
     "男子", "女子", "老人", "小孩", "男孩", "女孩",
     "男人", "女人", "人物", "场景", "道具", "动物",
@@ -94,8 +107,8 @@ _IDENT_WHITELIST = (
 
 
 _SUBJ_DEF_LINE = re.compile(
-    "^<Subject (\\d+)> 是 <Picture (\\d+)> 中的(%s)。$"
-    % "|".join(_IDENT_WHITELIST)
+    "^<Subject (\\d+)> 是 <Picture (\\d+)> 中的(%s)(?:，包括%s)?。$"
+    % ("|".join(_IDENT_WHITELIST), re.escape(SCENE_ATTRS))
 )
 
 
@@ -213,19 +226,20 @@ def retention_body(kind, pic, retention="人物", features=""):
     """延续分析段正文**唯一模板出口**（规范与门禁同源，全产线只调本函数）。
 
     官方 `full-reference-en.txt` §4：`retention_analysis` 一行一个标签，
-    「preserve the meaning established in `subject_definitions`」。
-    2026-12-24 用户定终版：人物写「身份、[具体特征、]面容、发型、服装等全部外观完全保留」；
-    具体特征取自资产登记的固有特征（如机械机体 / 巨大舒展的半透明蝶翼），
-    「面容」是脸部整体外观（不拆眉眼鼻口耳逐项），其余外观决定权交回 `<Picture N>`，
-    不写竖瞳 / 耳后银纹 / 发色 / 肤色 / 配饰 / 颜色。
-      · 人物（有登记特征）：`<Picture 3>中女精灵身份、巨大舒展的半透明蝶翼、面容、发型、服装等全部外观完全保留。`
-      · 人物（无登记特征）：`<Picture 2>中女外星人身份、面容、发型、服装等全部外观完全保留。`
-      · 场景：`<Picture 5>中场景环境、背景、空间层次、光线氛围与画面中已有元素等完全保留。`
+    「preserve the meaning established in `subject_definitions`」——
+    因此延续分析的保留项与主体定义逐项一致（场景行共用 `SCENE_ATTRS`）。
+    2026-12-26 用户定终版：人物写「人物造型[、具体特征]、五官发型、服装配饰等全部外观完全保留」，
+    不写身份词；具体特征取自资产登记的固有身体特征（如机械机体 / 巨大舒展的羽毛翅膀 / 透明蝶翼），
+    「五官发型」是头部整体外观（不拆眉眼鼻口耳逐项），其余外观决定权交回 `<Picture N>`，
+    不写竖瞳 / 耳后银纹 / 发色 / 肤色 / 配饰款式 / 颜色。
+      · 人物（有登记特征）：`<Picture 3>中人物造型、巨大舒展的羽毛翅膀、五官发型、服装配饰等全部外观完全保留。`
+      · 人物（无登记特征）：`<Picture 2>中人物造型、五官发型、服装配饰等全部外观完全保留。`
+      · 场景：`<Picture 5>中场景环境、背景、空间层次、对比度、锐度与清晰度、噪点与颗粒、运动模糊、画面质感与画面中所有元素等完全保留。`
       · 道具：`<Picture 6>中道具形制、材质、颜色与配件等完全保留。`
       · 动物：`<Picture 1>中动物种类、毛色体态、五官特征等完全保留。`
     """
     if kind == "场景":
-        return "<Picture %d>中场景环境、背景、空间层次、光线氛围与画面中已有元素等完全保留。" % pic
+        return "<Picture %d>中%s等完全保留。" % (pic, SCENE_ATTRS)
     if kind == "道具":
         return "<Picture %d>中道具形制、材质、颜色与配件等完全保留。" % pic
     if kind == "动物":
@@ -233,13 +247,14 @@ def retention_body(kind, pic, retention="人物", features=""):
     ret = str(retention or "人物").strip() or "人物"
     feats = [x.strip() for x in str(features or "").split("、") if x.strip()]
     mid = ("、" + "、".join(feats)) if feats else ""
-    return "<Picture %d>中%s身份%s、面容、发型、服装等全部外观完全保留。" % (pic, ret, mid)
+    return "<Picture %d>中人物造型%s、五官发型、服装配饰等全部外观完全保留。" % (pic, mid)
 
 
 _KEEP_PERSON_BODY = (
-    r"<Picture (?P<pic>\d+)>中(?P<ret>[\u4e00-\u9fa5]{1,8})身份"
-    r"(?:、(?P<feat>[^。]{1,60}?))?、面容、发型、服装等全部外观完全保留。"
+    r"<Picture (?P<pic>\d+)>中人物造型"
+    r"(?:、(?P<feat>[^。]{1,60}?))?、五官发型、服装配饰等全部外观完全保留。"
 )
+_PERSON_CORES = ("女人", "男人", "女子", "男子", "老人", "小孩", "男孩", "女孩")
 
 
 _PRESERVED_KINDS = (
@@ -248,7 +263,7 @@ _PRESERVED_KINDS = (
         + _KEEP_PERSON_BODY + "$")),
     ("场景", re.compile(
         "^<Subject (\\d+)> \\(appears in " + _APPEARS_IN + "\\): fully_preserved - "
-        "<Picture (?P<pic>\\d+)>中场景环境、背景、空间层次、光线氛围与画面中已有元素等完全保留。$")),
+        "<Picture (?P<pic>\\d+)>中" + re.escape(SCENE_ATTRS) + "等完全保留。$")),
     ("道具", re.compile(
         "^<Subject (\\d+)> \\(appears in " + _APPEARS_IN + "\\): fully_preserved - "
         "<Picture (?P<pic>\\d+)>中道具形制、材质、颜色与配件等完全保留。$")),
@@ -532,7 +547,7 @@ def _audit_subject_presence(i, secs, ctx):
     scene_nums = {n for n, k in kind_of.items() if k == "场景"}
     # 若未从延续分析判出场景，则按主体定义「是 <Picture N> 中的场景」兜底
     for ln in _nonempty_lines(secs.get("主体定义", "")):
-        m = re.match(r"^<Subject\s*(\d+)\s*>\s*是\s*<Picture\s*\d+\s*>\s*中的场景。$", ln)
+        m = re.match(r"^<Subject\s*(\d+)\s*>\s*是\s*<Picture\s*\d+\s*>\s*中的场景(?:[，,].*)?。$", ln)
         if m:
             scene_nums.add(int(m.group(1)))
     for name, got in (("摘要", summ), ("延续分析", keeps), ("详细描述", det)):
@@ -636,7 +651,9 @@ def _audit_cross_shot_binding(shots):
     return bad
 
 
-_STRUCT_SUBJ_DEF_RE = re.compile(r"^<Subject\s*(\d+)\s*>\s*是\s*<Picture\s*(\d+)\s*>\s*中的(.+?)[。.]?\s*$")
+_STRUCT_SUBJ_DEF_RE = re.compile(
+    r"^<Subject\s*(\d+)\s*>\s*是\s*<Picture\s*(\d+)\s*>\s*中的(.+?)"
+    r"(?:，包括" + re.escape(SCENE_ATTRS) + r")?[。.]?\s*$")
 
 
 _STRUCT_RETAIN_RE = re.compile(r"^<Subject\s*(\d+)\s*>\s*\(appears in [^)]+\):\s*fully_preserved\s*-\s*(.+?)\s*$")
@@ -645,12 +662,11 @@ _STRUCT_RETAIN_RE = re.compile(r"^<Subject\s*(\d+)\s*>\s*\(appears in [^)]+\):\s
 def _audit_subject_identity_lock(i, secs, ctx, label="镜"):
     """主体定义与延续分析必须复用角色资产登记的类型词与关键形态特征（入口硬判据）。
 
-    2026-12-24 用户定：以前把「精灵女主 / 机器人女主 / 外星人女主」全写成「人物」，
-    出片丢失蝶翼等身份特征；延续分析动词由「沿用」改为「完全保留」，
-    类目句与 <Picture M> 编号一字不动。这里在入口直接锁死：
-      · 主体定义身份词须与登记的 identity_map 一致（女精灵 / 女机器人 / 女外星人 / 男人）；
-      · 延续分析以同一类型词 +「身份」起头，并带入登记的关键物种形态特征（如蝶翼）；
-      · 结尾「完全保留 <Picture M>。」的编号须与主体定义绑定一致。
+    2026-12-26 用户定：主体定义只描述人物特征（身体上与普通人的差异，如机械机体 /
+    巨大舒展的羽毛翅膀 / 透明蝶翼 / 猫耳 / 鱼尾），中心语用「女人 / 男人」，
+    不写「女性创作者 / 职场精英 / 护理者 / 精灵 / 天使」这类身份词；
+    延续分析写「人物造型[、具体特征]、五官发型、服装配饰等全部外观完全保留」，
+    不写身份，<Picture M> 编号与主体定义绑定一致。
     """
     bad = []
     defs = secs.get("主体定义", "")
@@ -668,35 +684,32 @@ def _audit_subject_identity_lock(i, secs, ctx, label="镜"):
         if m:
             rmap[int(m.group(1))] = m.group(2).strip()
     feats = (ctx or {}).get("signature_features") or {}
-    idmap = (ctx or {}).get("identity_map") or {}
-    retmap = (ctx or {}).get("retention_map") or {}
     for n, ident in idents.items():
         slot = _bound_slot(ctx, n)
-        want_ident = str(idmap.get(slot) or "").strip()
-        if want_ident and ident != want_ident:
-            bad.append("%s%d 「主体定义」<Subject %d> 身份词「%s」与角色资产登记「%s」不一致——"
-                       "须直接复用登记的类型词（机械机体的女机器人 / 女外星人 / 带翅膀的女精灵 / 男人），"
-                       "不得退化为「人物」" % (label, i, n, ident, want_ident))
         if _norm_kind(ident) != "人物":
             continue
-        # 主体定义可带固有物种标志（「带翅膀的女精灵」），延续分析类别词保持基础类型词
-        # （「女精灵」），两者分别按资产登记的 identity_map / retention_map 核验，延续分析不改。
-        want_ret = str(retmap.get(slot) or "").strip() or want_ident or ident
+        if not any(ident.endswith(core) for core in _PERSON_CORES):
+            bad.append("%s%d 「主体定义」<Subject %d> 写了身份词「%s」——"
+                       "主体定义只写人物特征与性别中心语（女人 / 男人），"
+                       "如「女人」「带巨大舒展的羽毛翅膀的女人」「机械机体女人」，身份词一律不写"
+                       % (label, i, n, ident))
+        want_feats = [x.strip() for x in str(feats.get(slot) or "").split("、") if x.strip()]
+        if want_feats and not any(f in ident for f in want_feats):
+            bad.append("%s%d 「主体定义」<Subject %d>「%s」缺登记的固有特征「%s」——"
+                       "须把身体特征写进主体定义" % (label, i, n, ident, "、".join(want_feats)))
         line = rmap.get(n)
         if line is None:
             bad.append("%s%d 「延续分析」缺 <Subject %d> 沿用行——主体定义写了「%s」，"
-                       "延续分析须用登记类别词「%s」锁定" % (label, i, n, ident, want_ret))
+                       "延续分析须用「人物造型」模板锁定" % (label, i, n, ident))
             continue
         m = re.match(r"^" + _KEEP_PERSON_BODY + r"$", line)
-        if not m or m.group("ret") != want_ret:
-            bad.append("%s%d 「延续分析」<Subject %d> 类型词与登记类别词「%s」不一致（%s…）——"
-                       "延续分析须逐字照抄 `<Picture N>中%s身份、[具体特征、]面容、发型、服装等全部外观完全保留。`"
-                       % (label, i, n, want_ret, line[:30], want_ret))
+        if not m:
+            bad.append("%s%d 「延续分析」<Subject %d> 不符合人物造型模板（%s…）——"
+                       "延续分析须逐字照抄 `<Picture N>中人物造型[、具体特征]、五官发型、服装配饰等全部外观完全保留。`"
+                       % (label, i, n, line[:30]))
             continue
-        feat_map = (ctx or {}).get("signature_features") or {}
-        want_feats = [x.strip() for x in str(feat_map.get(slot) or "").split("、") if x.strip()]
         got_feats = [x.strip() for x in (m.group("feat") or "").split("、") if x.strip()]
-        if any(x not in got_feats for x in want_feats) or any(x not in want_feats for x in got_feats):
+        if feats and (any(x not in got_feats for x in want_feats) or any(x not in want_feats for x in got_feats)):
             bad.append("%s%d 「延续分析」<Subject %d> 具体特征与资产登记「%s」不一致（写成「%s」）——"
                        "须照抄登记的固有特征，不遗漏、不自造"
                        % (label, i, n, "、".join(want_feats) or "（无）", "、".join(got_feats) or "（无）"))
@@ -704,6 +717,156 @@ def _audit_subject_identity_lock(i, secs, ctx, label="镜"):
             bad.append("%s%d 「延续分析」<Subject %d> 写「<Picture %s>」，"
                        "但主体定义绑定的是 <Picture %s>——编号须与主体定义一致"
                        % (label, i, n, m.group("pic"), pics.get(n)))
+    return bad
+
+
+_TEN_SHOT_SIZES = ("大远景", "远景", "全景", "中全景", "中景", "中近景", "近景", "特写", "大特写")
+_TEN_CAMERAS = ("低机位", "贴地", "仰角", "微仰角", "俯视", "航拍", "越肩", "前景", "纵深",
+                "正面", "侧面", "背面", "齐胸", "平视", "环绕机位", "推轨")
+_TEN_MOVES = ("向上摇升", "向下摇落", "推近", "拉远", "横移", "侧移跟拍", "贴地推进",
+              "横向漂移", "持续慢推", "环绕漂移", "航拍下降", "平稳跟随", "上摇", "下摇",
+              "固定机位", "镜头自")
+_TEN_INERTIA = ("发丝", "头发", "衣摆", "衣角", "裙摆", "袖口", "流苏", "纱带", "羽毛",
+                "白羽", "羽翼", "狐尾", "尾巴", "耳尖", "发尾", "衣料", "外套下摆")
+_TEN_LIGHT = ("光", "影", "冷", "暖", "亮", "暗", "反射", "折射", "逆光", "景深",
+              "光斑", "光带", "柔光", "高光", "阴影")
+_TEN_GAZE = ("看着", "盯着", "目光", "眼神", "嘴角", "眉心", "脸", "视线", "神情")
+
+# 2026-12-26 用户定：内置解说的 [Shot 2] 是「配音镜头（画外隐藏镜头 / 背景镜头）」，
+# 镜头本身即画外镜头；台词行直接「说」，不写「画外音说」/「不生成可见画面」。
+_VO_SHOT_MARKERS = ("配音镜头", "背景镜头", "画外隐藏镜头", "画面外隐藏镜头")
+
+
+def _is_vo_shot_body(body):
+    return "在画面外" in body and any(m in body for m in _VO_SHOT_MARKERS)
+
+
+def _audit_fourview_refs(i, label, secs, ctx):
+    """人物参考图必须是四视图资产（charview/*.png），不得用纯头像 avatar/000.png 顶替。
+
+    02 册多参考 Ref2VA 要求「人物四视图 + 独立场景图」；纯头像缺少体型与服装，
+    会把白底头像顶成首帧。仅当调用方显式 require_fourview=True 时启用（广告 / MV / 短剧共用）。
+    """
+    if not (ctx or {}).get("require_fourview"):
+        return []
+    images = (ctx or {}).get("images") or []
+    if not images:
+        return []
+    bad = []
+    for ln in _nonempty_lines(secs.get("主体定义", "")):
+        m = _STRUCT_SUBJ_DEF_RE.match(ln)
+        if not m:
+            continue
+        n, pic, ident = int(m.group(1)), int(m.group(2)), m.group(3).strip().rstrip("。.")
+        if _norm_kind(ident) == "场景" or ident == "场景" or pic > len(images):
+            continue
+        ref = str(images[pic - 1] or "").strip().replace("\\", "/")
+        if not ref.startswith("charview/"):
+            bad.append("%s%d 「主体定义」<Subject %d> 绑定的人物参考图「%s」不是四视图"
+                       "（charview/*.png）——Ref2VA 多参考须用四视图，纯头像/头像槽会污染首帧"
+                       % (label, i, n, ref))
+    return bad
+
+
+def _audit_ten_book_detail(i, label, secs, ctx):
+    """10 册详细描述可数事实门禁：触发词行 / 风格句 / 首帧实景 / 八要素 / 详细度下限 / 配音镜头。
+
+    只查可数事实与固定槽位，不判语义好坏（语义仍由 model_review_gate 按规范全文复核）。
+    """
+    if not (ctx or {}).get("require_ten_book"):
+        return []
+    bad = []
+    detail = secs.get("详细描述", "") or ""
+    lines = _nonempty_lines(detail)
+    if (ctx or {}).get("ban_trigger_words"):
+        for tw in ("camera motion", "prfight2", "prfin1"):
+            if re.search(r"^\s*%s\b" % re.escape(tw), detail, re.M):
+                bad.append("%s%d 「详细描述」出现 LoRA 触发词「%s」——本产线未挂载任何相机/打斗 LoRA，"
+                           "触发词行须全部去掉，首行直接写风格句" % (label, i, tw))
+        if lines and not lines[0].startswith("[Shot"):
+            if not re.search(r"[\u4e00-\u9fff]", lines[0]):
+                bad.append("%s%d 「详细描述」首行须写可拍事实风格句（景别/机位 + 光位 + 影调 + 质感）" % (label, i))
+        if len(lines) >= 2 and not lines[1].startswith("[Shot 1]"):
+            bad.append("%s%d 「详细描述」第二行须以 [Shot 1] 起手（无触发词行时风格句占首行）" % (label, i))
+    elif (ctx or {}).get("require_camera_motion"):
+        if not lines or lines[0] != "camera motion":
+            bad.append("%s%d 「详细描述」首行须独占触发词 `camera motion`（02 册 / 10 册五·5），当前为「%s…」"
+                       % (label, i, lines[0][:24] if lines else "空"))
+        if len(lines) < 2 or not re.search(r"[\u4e00-\u9fff]", lines[1]):
+            bad.append("%s%d 「详细描述」第二行须写可拍事实风格句（景别/机位 + 光位 + 影调 + 质感）" % (label, i))
+    if (ctx or {}).get("require_first_frame"):
+        if "画面第一帧" not in detail or "实景" not in detail:
+            bad.append("%s%d 「详细描述」缺首帧实景钉死句——须写「画面第一帧就是 <Subject N> 的实景：…」"
+                       "（02 册 3.2.2 首帧污染 / 10 册五·5）" % (label, i))
+    visible = []
+    for k, body in enumerate(re.split(r"\[Shot\s*\d+\]", detail)[1:], 1):
+        if _is_vo_shot_body(body):
+            continue  # 配音镜头（画外隐藏镜头），不参与可见画面八要素
+        visible.append((k, body))
+    if not visible:
+        bad.append("%s%d 「详细描述」没有可见画面镜——须至少保留 [Shot 1] 画面描述" % (label, i))
+    for k, body in visible:
+        miss = []
+        if not re.search(r"\d{1,3}\s*mm", body):
+            miss.append("焦段(\\d+mm)")
+        if not any(x in body for x in _TEN_SHOT_SIZES):
+            miss.append("景别")
+        if not any(x in body for x in _TEN_CAMERAS):
+            miss.append("机位/视角")
+        if not any(x in body for x in _TEN_MOVES):
+            miss.append("运镜起止")
+        if not any(x in body for x in _TEN_INERTIA):
+            miss.append("附属物惯性")
+        if not any(x in body for x in _TEN_LIGHT):
+            miss.append("光影/特效质感")
+        if not any(x in body for x in _TEN_GAZE):
+            miss.append("视线/神态落点")
+        if miss:
+            bad.append("%s%d 「详细描述」[Shot %d] 缺 10 册八要素：%s——补可拍细节，不写空话"
+                       % (label, i, k, "、".join(miss)))
+    min_chars = int((ctx or {}).get("detail_min_chars") or 0)
+    if min_chars:
+        n_hanzi = len(re.findall(r"[\u4e00-\u9fff]", _strip_d_tags(detail)))
+        if n_hanzi < min_chars:
+            bad.append("%s%d 「详细描述」中文 %d 字 < 10 册详细度下限 %d 字——"
+                       "按八要素写足「起→过程→收」与因果接力链"
+                       % (label, i, n_hanzi, min_chars))
+    # 10 册五·运镜动词白名单 + 28 册四·禁令：情态副词 / 嘴部自指 / 导演备注
+    for adv in ("缓缓", "徐徐", "微微", "猛地", "突然", "骤然", "顿时"):
+        if adv in detail:
+            bad.append("%s%d 「详细描述」出现情态副词「%s」——改用中性运镜动词＋可观察起止落点（10 册 / 28 册）"
+                       % (label, i, adv))
+    for meta in ("为下一镜", "给下一镜", "不留空镜", "为后期片尾定版留出"):
+        if meta in detail:
+            bad.append("%s%d 「详细描述」出现导演备注「%s」——只写画面正在发生的事，不写交代理由与构图说明（28 册四）"
+                       % (label, i, meta))
+    if "嘴角" in detail or "嘴角" in (secs.get("摘要", "") or ""):
+        bad.append("%s%d 出现嘴部自指「嘴角」——28 册四禁嘴部自指，情绪与状态用可见物理动作表达" % (label, i))
+    bad.extend(_audit_segment_timeline(i, secs.get("详细描述") or "",
+                                       float((ctx or {}).get("segment_seconds") or 0), label))
+    if (ctx or {}).get("require_offscreen_shot"):
+        parts = re.split(r"(\[Shot\s*\d+\])", detail)
+        off = None
+        for j, part in enumerate(parts):
+            if re.match(r"^\[Shot\s*(\d+)\]$", part.strip()):
+                nxt = parts[j + 1] if j + 1 < len(parts) else ""
+                if any(m in nxt for m in _VO_SHOT_MARKERS):
+                    off = (int(part.strip()[6:-1]), nxt)
+        if off is None:
+            bad.append("%s%d 配音台词须单列 [Shot 2] 配音镜头（写「配音镜头（画外隐藏镜头），<Subject N> 在画面外。」）"
+                       % (label, i))
+        else:
+            no, body = off
+            if no != 2 or "在画面外" not in body:
+                bad.append("%s%d 配音镜头须为 [Shot 2]，并写明「配音镜头（画外隐藏镜头），<Subject N> 在画面外。」"
+                           % (label, i))
+            for banned_meta in ("不生成可见画面", "镜头外独立镜头", "画外音说"):
+                if banned_meta in body:
+                    bad.append("%s%d 配音镜头不写「%s」——镜头本身即画外镜头，台词行直接「说」"
+                               % (label, i, banned_meta))
+            head = detail.split("[Shot 2]")[0]
+            if re.search(r"^\s*At \d{2}:\d{2}\.\d{3},.*<d>", head, re.M):
+                bad.append("%s%d 配音台词混入 [Shot 1] 画面镜——须单列 [Shot 2]" % (label, i))
     return bad
 
 
@@ -741,6 +904,15 @@ def _audit_structural_one(i, label, secs, ctx):
         bad.append("%s%d 主体定义 <Subject> 与 <Picture> 编号未一一对应：%s vs %s"
                    % (label, i, sorted(subj_nums), sorted(pic_nums)))
     defined_subjs = set(subj_nums)
+    detail = secs.get("详细描述", "")
+    marks = [int(x) for x in re.findall(r"\[Shot\s*(\d+)\]", detail)]
+    if marks and marks != list(range(1, max(marks) + 1)):
+        bad.append("%s%d 「详细描述」[Shot N] 编号须从 [Shot 1] 起连续递增、不跳号不重号（当前 %s）"
+                   % (label, i, marks))
+    for k, body in enumerate(re.split(r"\[Shot\s*\d+\]", detail)[1:], 1):
+        if not re.search(r"[\u4e00-\u9fff]", body):
+            bad.append("%s%d 「详细描述」[Shot %d] 块无中文内容——每镜镜头块须写实际描述，不得留空壳"
+                       % (label, i, k))
     for name in SEG_ORDER:
         if name == "主体定义":
             continue
@@ -771,6 +943,31 @@ def _audit_structural_one(i, label, secs, ctx):
             if "<d>[Chinese]" not in ln:
                 bad.append("%s%d 「%s」<d> 缺语言标签 [Chinese]（%s…）"
                            % (label, i, name, ln.strip()[:24]))
+    return bad
+
+
+def _audit_segment_timeline(i, detail, seg_len, label="段"):
+    """H3 每段独立相对时间轴校验：首锚 00:00.000 起、单调递增、不超本段时长。
+
+    每个 H3 生成段是独立生成单元，禁止把全片连续绝对时间写进各段提示词。
+    seg_len <= 0 表示调用方未提供本段时长，由 enforce_h3_conversion fail-closed 拦截。
+    """
+    bad = []
+    if seg_len <= 0:
+        return bad
+    ats = [int(m.group(1)) * 60 + int(m.group(2)) + int(m.group(3)) / 1000.0
+           for m in re.finditer(r"(?m)^\s*At (\d{2}):(\d{2})\.(\d{3}),", detail or "")]
+    if not ats:
+        return bad
+    if abs(ats[0]) > 0.001:
+        bad.append("%s%d 时间锚点须从 00:00.000 起（每段独立），当前首个 At %.3fs" % (label, i, ats[0]))
+    for a, b in zip(ats, ats[1:]):
+        if b < a - 0.001:
+            bad.append("%s%d 时间锚点非递增：%.3fs → %.3fs" % (label, i, a, b))
+    over = [x for x in ats if x > seg_len + 0.02]
+    if over:
+        bad.append("%s%d 时间锚点 %.3fs 超出本段时长 %.3fs（每段独立，不写全片连续时间）"
+                   % (label, i, max(over), seg_len))
     return bad
 
 
@@ -806,6 +1003,8 @@ def _audit_six_segment_one(i, prompt, label, ctx, forbidden_names=None, allow_ch
     bad.extend(_audit_retention(i, secs.get("延续分析", ""), ctx))
     bad.extend(_audit_subject_presence(i, secs, ctx))
     bad.extend(_audit_subject_identity_lock(i, secs, ctx, label=label))
+    bad.extend(_audit_fourview_refs(i, label, secs, ctx))
+    bad.extend(_audit_ten_book_detail(i, label, secs, ctx))
     bad.extend(_audit_no_character_names(i, secs, ctx, forbidden_names))
     detail_body = secs.get("详细描述") or ""
     if not re.search(r"\[Shot\s*\d+\]", detail_body):
@@ -861,7 +1060,11 @@ def audit_short_drama_six_segment(shots, allow_chinese=True, forbidden_names=Non
                                   strict_binding=True, pattern="dialogue", with_advice=False,
                                   gender_map=None, require_prop_ref=False,
                                   identity_map=None, retention_map=None, signature_features=None,
-                                  summary_action=None, summary_slots=3, registry_root=None):
+                                  summary_action=None, summary_slots=3, registry_root=None,
+                                  require_fourview=False, require_ten_book=False,
+                                  require_camera_motion=False, require_first_frame=False,
+                                  detail_min_chars=0, require_offscreen_shot=False,
+                                  ban_trigger_words=True, segment_seconds=0):
     """短剧六段式固定格式门禁入口，返回违规列表（空列表 = 通过）。语义由模型复核终检。"""
     bad = []
     for i, s in enumerate(shots, 1):
@@ -876,7 +1079,15 @@ def audit_short_drama_six_segment(shots, allow_chinese=True, forbidden_names=Non
                "gender_map": gender_map,
                "identity_map": identity_map,
                "retention_map": retention_map,
-               "signature_features": signature_features}
+               "signature_features": signature_features,
+               "require_fourview": require_fourview,
+               "require_ten_book": require_ten_book,
+               "require_camera_motion": require_camera_motion,
+               "require_first_frame": require_first_frame,
+               "detail_min_chars": detail_min_chars,
+               "require_offscreen_shot": require_offscreen_shot,
+               "ban_trigger_words": ban_trigger_words,
+               "segment_seconds": segment_seconds}
         if registry_root:
             pctx = _path_subject_ctx(registry_root, ctx["images"])
             if pctx["identity_map"]:
@@ -915,6 +1126,18 @@ def load_conversion_rules():
             "fingerprint": hashlib.sha256((h3_main + "\n" + film28).encode("utf-8")).hexdigest()[:16]}
 
 
+# H3 全产线（广告 / 短剧 / 剧情 MV / 唱歌 MV / 数字人口播 …）共用的转换门禁口径。
+# 不按产线分叉：任何走 H3 转换节点的视频生成，都受同一套固定格式与资产约定约束。
+H3_COMMON_GATE = {
+    "ban_trigger_words": True,     # 当前无 Camera Motion / Combat LoRA 挂载，触发词行一律不写
+    "require_fourview": True,      # 人物参考一律四视图 charview/*.png，纯头像会污染首帧
+    "require_ten_book": True,      # 10 册八要素 / 首帧实景 / 详细度下限
+    "require_first_frame": True,
+    "detail_min_chars": 600,
+    "summary_slots": 3,
+}
+
+
 def enforce_h3_conversion(prompts, *, project=None, review_id=None, inputs=None,
                           spec_files=None, short_drama=False, shots=None,
                           require_review=True, raise_on_fail=True, **gate_kwargs):
@@ -930,12 +1153,33 @@ def enforce_h3_conversion(prompts, *, project=None, review_id=None, inputs=None,
     """
     rules = load_conversion_rules()
     profile = gate_kwargs.pop("profile", "drama")
+    for k, v in H3_COMMON_GATE.items():
+        gate_kwargs.setdefault(k, v)
     bad = []
+    seg_arg = gate_kwargs.get("segment_seconds", 0)
+    seg_provided = bool(seg_arg) if not isinstance(seg_arg, (list, tuple)) else all(float(x or 0) > 0 for x in seg_arg)
+    if isinstance(seg_arg, (list, tuple)):
+        seg_list = [float(x or 0) for x in seg_arg]
+        if len(seg_list) != len(prompts):
+            bad.append("H3 每段独立时间轴缺段长：提示词 %d 段与段长 %d 项不一致"
+                       % (len(prompts), len(seg_list)))
+        else:
+            for i, (p, sl) in enumerate(zip(prompts, seg_list), 1):
+                _txt = (p.get("prompt") or "") if isinstance(p, dict) else (p or "")
+                _secs, _ = _split_sections(_txt)
+                bad.extend(_audit_segment_timeline(i, _secs.get("详细描述") or "", sl, "段"))
+        gate_kwargs["segment_seconds"] = 0
     if short_drama:
         bad.extend(audit_short_drama_six_segment(
             shots if shots is not None else prompts, **gate_kwargs))
     else:
         bad.extend(audit_ref2va_six_segment(prompts, **gate_kwargs))
+    if not seg_provided:
+        has_anchor = any(re.search(
+            r"(?m)^\s*At \d{2}:\d{2}\.\d{3},",
+            (p.get("prompt") or "") if isinstance(p, dict) else (p or "")) for p in prompts)
+        if has_anchor:
+            bad.append("H3 独立生成段含时间锚但缺 segment_seconds（每段独立时间轴须给本段时长，fail-closed）")
     if require_review:
         if not project:
             bad.append("H3 转换层模型复核缺 project（fail-closed，须传项目根目录）")
@@ -1004,7 +1248,7 @@ def _audit_retention(i, body, ctx):
             continue
         hit = [(k, rgx.match(line)) for k, rgx in _PRESERVED_KINDS if rgx.match(line)]
         if not hit:
-            bad.append("镜%d 「延续分析」不符合固定模板句式：%s…——人物用 `<Picture N>中<类别词>身份、[具体特征、]面容、发型、服装等全部外观完全保留。`，"
+            bad.append("镜%d 「延续分析」不符合固定模板句式：%s…——人物用 `<Picture N>中人物造型[、具体特征]、五官发型、服装配饰等全部外观完全保留。`，"
                        "场景/道具/动物用各自固定保留模板，不带 (Sx) 与细化五官穿着词" % (i, line[:30]))
             continue
         if _ALIAS_REF.search(line):
@@ -1026,7 +1270,10 @@ def audit_ref2va_six_segment(prompts, allow_chinese=True, label="段", forbidden
                              gender_map=None, signature_features=None, identity_map=None,
                              retention_map=None, summary_action=None,
                              subject_bindings=None, exact_media=False,
-                             summary_slots=None):
+                             summary_slots=None, require_fourview=False, require_ten_book=False,
+                             require_camera_motion=False, require_first_frame=False,
+                             detail_min_chars=0, require_offscreen_shot=False,
+                             ban_trigger_words=True, segment_seconds=0):
     """Ref2VA 分支（MV / 数字人口播）的六段式固定格式门禁——与短剧共用同一套固定格式校验核心。"""
     bad = []
     for i, p in enumerate(prompts, 1):
@@ -1053,7 +1300,15 @@ def audit_ref2va_six_segment(prompts, allow_chinese=True, label="段", forbidden
                "retention_map": retention_map,
                "signature_features": (_src.get("signature_features") if _src and _src.get("signature_features")
                                       else signature_features),
-               "pattern": norm_pattern((_src.get("pattern") if _src else None) or pattern)}
+               "pattern": norm_pattern((_src.get("pattern") if _src else None) or pattern),
+               "require_fourview": require_fourview,
+               "require_ten_book": require_ten_book,
+               "require_camera_motion": require_camera_motion,
+               "require_first_frame": require_first_frame,
+               "detail_min_chars": detail_min_chars,
+               "require_offscreen_shot": require_offscreen_shot,
+               "ban_trigger_words": ban_trigger_words,
+               "segment_seconds": segment_seconds}
         bad.extend(_audit_six_segment_one(i, p, label, ctx,
                                           forbidden_names=forbidden_names,
                                           allow_chinese=allow_chinese))

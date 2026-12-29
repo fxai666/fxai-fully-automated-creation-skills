@@ -1,16 +1,19 @@
 # -*- coding: utf-8 -*-
-"""歌曲时长估算（M3 提交用 music_duration，占位符 fxai_music_duration）。
+"""歌曲时长估算（MiniMax Music 3 / ACE 音乐生成 共用，占位符 fxai_music_duration）。
 
 按前期规划的快慢（BPM）+ 歌词字数算时长：
   - 快歌（高 BPM）唱得快，速率取高、余量收紧，避免时长给大了模型把曲子拖慢；
   - 慢歌（低 BPM）唱得慢，速率取低、余量放宽，避免唱不完被截断。
 
 BPM 从 歌曲.md 的 ## 曲风 / ## 音乐描述 解析；读不到按歌词规模推断并在输出标注 bpm_source=inferred。
+两模型共用同一套算法和 制作.json.music_duration，仅时长上限不同（M3 300 / ACE 600），
+且都是「上限不是目标」：歌词唱完模型会自行收尾。
 
 用法：
     python music_duration.py <项目目录>                    # 读项目估算
     python music_duration.py --lyrics-file l.md            # 直接读歌词文件
     python music_duration.py <项目目录> --apply             # 估算并写进 制作.json 的 music_duration
+    python music_duration.py <项目目录> --model ace        # ACE 上限 600
     python music_duration.py <项目目录> --model yue2        # Yue2 锁 360 上限，无需估算
 输出：建议秒数（stdout，可直接给占位符）；--json 输出明细。
 """
@@ -23,7 +26,7 @@ import math
 
 CAP = 300
 MIN_SEC = 30
-MODEL_CAP = {"minimax3": 300, "yue2": 360}
+MODEL_CAP = {"minimax3": 300, "ace": 600, "yue2": 360}
 
 SLOW_BPM, FAST_BPM = 90, 110
 SLOW_RATE, FAST_RATE = 1.6, 2.6
@@ -95,15 +98,22 @@ def resolve_pace(bpm):
             SLOW_MARGIN + (FAST_MARGIN - SLOW_MARGIN) * t)
 
 
-def is_yue2(root):
+def read_model(root):
+    """读 制作.json.music_model；缺省 minimax3（兼容老项目）。"""
     p = os.path.join(root, "制作.json")
     if os.path.isfile(p):
         try:
             prod = json.load(open(p, encoding="utf-8"))
-            return prod.get("music_model") == "yue2"
+            m = (prod.get("music_model") or "").strip().lower()
+            if m in MODEL_CAP:
+                return m
         except Exception:
             pass
-    return False
+    return "minimax3"
+
+
+def is_yue2(root):
+    return read_model(root) == "yue2"
 
 
 def estimate(lyrics, bpm=None, intro=INTRO_SEC, outro=OUTRO_SEC, cap=CAP,
@@ -152,10 +162,10 @@ def apply(root, seconds):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="按前期规划(BPM)+歌词字数估算 M3 歌曲时长")
+    ap = argparse.ArgumentParser(description="按前期规划(BPM)+歌词字数估算 M3 / ACE 歌曲时长")
     ap.add_argument("root", nargs="?", help="项目目录（读 歌曲.md）")
     ap.add_argument("--lyrics-file", help="直接读歌词文件，跳过项目目录")
-    ap.add_argument("--model", help="music_model：minimax3 / yue2；缺省从 制作.json 读")
+    ap.add_argument("--model", help="music_model：minimax3 / ace / yue2；缺省从 制作.json 读")
     ap.add_argument("--bpm", type=int, help="覆盖 BPM（前期规划值）")
     ap.add_argument("--rate", type=float, help="覆盖演唱速率 字/秒")
     ap.add_argument("--margin", type=float, help="覆盖时长余量")
@@ -170,7 +180,7 @@ def main(argv=None):
         ap.error("需要项目目录或 --lyrics-file")
     model = a.model
     if not model and a.root:
-        model = "yue2" if is_yue2(a.root) else "minimax3"
+        model = read_model(a.root)
     model = (model or "minimax3").lower()
     if model == "yue2":
         print("[yue2] 时长由模型按歌词自行决定，工作流锁 360s 上限，无需估算；music_duration 对 yue2 不生效。")

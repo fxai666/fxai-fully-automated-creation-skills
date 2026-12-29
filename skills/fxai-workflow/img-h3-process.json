@@ -81,8 +81,8 @@
         "5",
         0
       ],
-      "图片序号": [
-        "160",
+      "图片名称": [
+        "161",
         0
       ],
       "目录": "fxai_outputdir"
@@ -135,18 +135,6 @@
     "class_type": "FxAiMiniMaxH3ImageEdit",
     "_meta": {
       "title": "凤希AI - MiniMax H3图片编辑"
-    }
-  },
-  "79": {
-    "inputs": {
-      "anything": [
-        "155",
-        0
-      ]
-    },
-    "class_type": "FxAiCleanGpu",
-    "_meta": {
-      "title": "凤希AI - 清理显存"
     }
   },
   "154": {
@@ -238,6 +226,32 @@
     "class_type": "FxAiMathInt",
     "_meta": {
       "title": "随机基数+循环序号"
+    }
+  },
+  "161": {
+    "inputs": {
+      "input": [
+        "160",
+        0
+      ]
+    },
+    "class_type": "SomethingToString",
+    "_meta": {
+      "title": "序号转字符串"
+    }
+  },
+  "81": {
+    "inputs": {
+      "卸载所有模型": true,
+      "清空CUDA显存": true,
+      "输入": [
+        "155",
+        0
+      ]
+    },
+    "class_type": "FxAiReleaseResources",
+    "_meta": {
+      "title": "凤希AI - 释放资源"
     }
   }
 }

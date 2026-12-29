@@ -20,6 +20,8 @@ import subprocess
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _SKILLS = os.path.dirname(os.path.dirname(_HERE))
+sys.path.insert(0, os.path.join(_SKILLS, "fxai-standard", "scripts"))
+import video_chain_naming as NAMING
 _cfg = None
 
 
@@ -201,7 +203,7 @@ def main():
     master = os.path.join(proj, "无字幕母版_降噪.mp4")
     info = ffprobe(video, "width,height")
     w, h = info.get("width", "?"), info.get("height", "?")
-    out = os.path.join(proj, "成片_%sx%s_普通版.mp4" % (w, h))
+    out = os.path.join(proj, NAMING.final_video_plain(w, h))
 
     plan = [
         "1 降噪   : %s -> %s (ffmpeg arnndn, mix=%s)" % (os.path.basename(video), os.path.basename(master), a.mix),

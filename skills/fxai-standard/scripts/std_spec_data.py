@@ -61,8 +61,8 @@ SPEC = {
   在**项目空间以外的工作区**（代码仓库如本地 ComfyUI 安装目录、临时盘、别的工作区）做实际内容时，
   产物一律归到项目空间对应分类下，用项目方式交付；那个工作区只留在跑的脚本与 `_tmp/`，
   **不在其根目录新建项目目录**（两个教程目录曾建在 ComfyUI 源码目录根下，与源码混放）。
-- **分类目录**（现有，要新增先问）：`短剧` `番剧` `MV` `音乐` `图片` `口播` `幻灯视频创作`
-  `广告` `小说` `公众号文章` `复刻` `工作流教学` `仙宫云` `技能包` `其它`。
+- **分类目录**（现有，要新增先问）：`短剧` `番剧` `剧情式MV` `MV` `舞蹈` `音乐` `图片` `口播` `幻灯视频创作`
+  `广告` `电商带货` `小说` `公众号文章` `复刻` `工作流教学` `仙宫云` `技能包` `其它`。
   - `工作流教学`：ComfyUI 工作流操作演示片 + 配套图文教程/公众号文章（`fxai-workflow-tutorial`）。
 - **在项目空间内开工**：项目建在对应分类下；分类判断不了先问，不新开平行根目录。
 - **无全局 projects_root 层**：优先级 = 用户当次明确指定 > `FXAI_PROJECTS_ROOT` 环境变量
@@ -137,8 +137,9 @@ SPEC = {
   - 提示词另须过六段式与占位符门禁：`char_swap.py` 的 `validate_prompt()` 在提交前校验六段齐全、无 `【】`，缺段或带占位符即拒收；段名中英等价（复用 `fxai-h3-video-prompt` 的 `SEG_ALIAS`）。
 - 🔴 **交付清单里的服务端素材只记相对路径**：参考图 / 音频 / 视频等资源字段写 `<子目录>/<文件名>`，字段值出现本机盘符绝对路径即判不合规；判据为 `check_project_clean.py` 的 `abs_refs` 项为空，细则见 10 册。
 - 🔴 **提交生成时强制记录实际服务地址**：生成类脚本在提交前调 `fxai_project.py runtime <项目根> --url <实际地址> --backend <后端>`，把 `comfy_url()` 解析出的地址写入 `_fxai_project.json` 的 `runtime.生成服务地址`；清单不存在即中止提交，不允许自动补建或事后手写。判据为 `check_project_clean.py` 的 `runtime_url` 项为 `OK`。
-- 🔴 **提示词文档由程序落盘并在交付时强制验收**：生成类脚本提交前把本次实际提示词真值经公共渲染器写成项目根 `提示词.md`（完整版式＝标题 + 说明 + `## 镜头 N` 镜头节 + 六段各独立代码块 + `## 本片参数`，版式判据见角色替换 07 册 / MV 10 册）。判据为 `check_project_clean.py` 的 `prompt_doc` 项为 `OK`：缺文件、无镜头节、段名不全、段落未各自成块或块内为空，非 strict 也失败。
-- **两项判据只对生成项目生效**（2026-12-06）：纯本地项目（封面 HTML 渲染、剪辑合成、转写烧字幕）输出 `N/A`、不判失败；生成项目的界定见 `check_project_clean.py::is_gen_project`（有 `提示词.md`，或交付清单「生成链路.后端/脚本」非空，或已记 `runtime.生成服务地址`）。
+- 🔴 **所有生成视频的管线项目强制记录fxai_outputdir**：`fxai_project.py init` 按类别/技能从 `scripts/render_out_dirs.py` 写入 `_fxai_project.json` 的 `runtime.fxai_outputdir`（舞蹈／MV／广告／带货 `mv_multiref`、短剧／剧情 MV `sucai`、数字人 `dh_multiref`、幻灯片 `dh_scene`、角色替换 `视频替换`）；提交时按实际生产管线调 `fxai_project.py runtime <项目根> --url ... --out-dir <目录>` 覆盖，取值校验在 `fxai-workflow/comfy_client.py::SERVER_SUBDIR_WHITELIST` 固定目录白名单内。判据为 `check_project_clean.py` 的 `fxai_outputdir` 项为 `OK`，与 `runtime_url` 同为全视频产线共用口径。
+- 🔴 **提示词文档由程序落盘并在交付时强制验收**：生成类脚本提交前把本次实际提示词真值经公共渲染器写成项目根 `六段式提示词.md`（完整版式＝标题 + 说明 + `## 镜头 N` 镜头节 + 六段各独立代码块 + `## 本片参数`，版式判据见角色替换 07 册 / MV 10 册；兼容旧名 `提示词.md`）。判据为 `check_project_clean.py` 的 `prompt_doc` 项为 `OK`：缺文件、无镜头节、段名不全、段落未各自成块或块内为空，非 strict 也失败。
+- **三项判据只对生成项目生效**（2026-12-06）：纯本地项目（封面 HTML 渲染、剪辑合成、转写烧字幕）输出 `N/A`、不判失败；生成项目的界定见 `check_project_clean.py::is_gen_project`（有 `提示词.md`，或交付清单「生成链路.后端/脚本」非空，或已记 `runtime.生成服务地址`）。
 
 ## 工程纪律（跨技能共用）
 
@@ -223,12 +224,15 @@ SPEC = {
 }
 ```
 
-- `category` 取 `drama / anime / mv / music / image / voiceover / slide / ad / novel / wechat / remake / other`
+- `category` 取 `drama / anime / storymv / mv / dance / music / image / voiceover / slide / ad / ecommerce / novel / wechat / remake / other`
   （取值以 `categories.json` 为准，本行只是摘要）。
   （`wechat`＝公众号：选题文案、配图、发布物料都归它，页面类型栏与五段进度条同款显示。
   `ad`＝广告：立项、创意、脚本分镜、成片、投放物料都归它，走 `fxai-ad-video`。
+  `ecommerce`＝电商带货：带货视频 / 卖货视频 / 种草视频，商品档案与卖点证据、画面、音频、成片、投放物料都归它，走 `fxai-ecommerce-video`。
   `slide`＝幻灯片：配图视频 / PPT 视频，文案、配图、配音、成片、发布物料都归它，走 `fxai-slide-video`。
-  `remake`＝复刻：角色复刻 / 整片场景复刻，走 `fxai-face-edit`；磁盘上叫「替换 / 换脸 / 角色替换」的老目录也归它。）
+  `dance`＝舞蹈：编舞方案、画面、音频、成片、发布物料都归它，走 `fxai-dance-design`。
+  `storymv`＝剧情式MV：一首歌讲完整故事、画面演剧情，走 `fxai-story-mv`；演唱对口型 MV 仍归 `mv`。
+  `remake`＝复刻：角色替换 / 角色复刻 / 整片场景复刻，走 `fxai-face-edit`；磁盘上叫「替换 / 换脸 / 换装 / 角色替换」的都归它。）
 - 五段固定词表：`script` 剧本·文案·分镜 · `image` 画面 · `audio` 音频 · `video` 成片 ·
   `publish` 发布物料（封面/标题/简介/字幕）。用不到的段不写，页面不画。- 阶段取值 `0` 未开始 / `1` 部分 / `2` 完成。
 - `episodes[].dir` 必须是项目根下真实目录名（含序号），页面靠它对上集；
@@ -1658,6 +1662,8 @@ python -B scripts/ensure_chrome.py --allow-bundled --json
 | 图片 / 音视频 / 字幕 | 保持逻辑原名（如 `图片/场景1.png`、`音乐.wav`、`字幕.ass`） | — | 创作脚本，路径由文本清单记录 |
 | 配置锚点 | 保持原名（`任务链.json` / `制作.json` / `project_def.json` / `文件索引.json`） | — | 初始化程序 |
 
+🔴 **视频 / 封面 / 贴片媒体产物命名唯一登记入口**：`fxai-standard/scripts/video_chain_naming.py::PATTERNS`（所有任务链共用，不得在技能内自造字符串）。当前登记：`成片_<宽>x<高>.mp4`、`母版_<宽>x<高>.mp4`、`封面_<宽>x<高>.png`、`成片_<宽>x<高>_普通版.mp4`、`成片_最终_<宽>x<高>.mp4`、`成片_<宽>x<高>_<fps>fps_上线版.mp4`、`成片_<宽>x<高>_仙宫云.mp4`（独立技能 `fxai-xiangongyun-infocard` 输出，必须 MP4）。分辨率取实测宽高，由 `制作.json.video_size` 与 ffprobe 校验。
+
 **任务名只用链上正式名**：如「人物图」「场景图」「渲染出片」，不写「人物图质检（验最终图，来源无关）」这类带内部说明的名字——"质检"是门禁动作，归在交付验收文件里体现，不作任务名、也不单设节点。
 
 **逻辑名 → 物理名的映射**：项目根 `文件索引.json` 是唯一映射表（`{逻辑名: 物理名}`），由 `fxai-standard/scripts/file_index.py` 在项目初始化时生成。业务脚本一律按**逻辑名**读写（`fi.read_text` / `fi.write_text` / `fi.path`），适配器查表转到物理文件；改名只改索引、不改业务代码。交付验收、图片、音视频、配置锚点不进索引，由各自程序按上表命名。
@@ -1751,6 +1757,10 @@ python scripts/chain_run.py <项目> rename-manifests    # 旧命名交付验收
 | 幻灯片口播 | `fxai-slide-video` | 理解需求 → 立项 → 写稿分段 → 配音 → 配图页(生成/复用) → 拼接与字幕 → 收尾清理 → 验收交付 |
 | 广告片 | `fxai-ad-video` | 理解需求 → 立项 → 广告策划 → 口播脚本 → 分镜设计 → 素材生成(生成/复用) → 配音节拍 → 画面混排 → 后期包装 → 成片组装 → 收尾清理 → 验收交付（任务名黑盒封装见 `fxai-ad-video/scripts/task_entry.py`；环节→角色映射见程序规范键 09：`python fxai-ad-video/scripts/load_ad_spec.py 09`；广告规范已全内置、无 md 手册） |
 | 角色替换 | `fxai-face-edit` | 理解需求 → 立项建档 → 素材检测 → 提示词定稿 → 渲染出片 → 原片对比 → 收尾清理 → 验收交付 |
+| 舞蹈成片 | `fxai-dance-video` | 理解需求 → 立项 → 创意供料交接 → 编舞方案 → 卡点音轨 → 人物图 → 场景图 → H3提示词转换 → 渲染出片 → 成片封装 → 生成封面 → 收尾清理 → 验收交付（13 节点，`scripts/dance_init.py` 建链，规范内置 `scripts/dance_spec_data.py`，任务名黑盒封装 `scripts/task_entry.py`；生产管线选型由 `制作.json.render_pipeline` 下发，默认 `mv-minimax-multiref.json`；其中「卡点音轨」默认走 ACE 音乐生成（公共配乐入口 `fxai-slide-video/sv_bgm.py --model ace`，纯器乐 `[Instrumental]` + 英文白名单 Caption），可回退公共配乐工具 `fxai-score-compose/scripts/score_compose.py`；「生成封面」由 `scripts/dance_cover.py` 出横版 `封面_<成片宽>x<成片高>.png` + 竖版 `封面_1080x1440.png`，尺寸与剧情 MV / 演唱 MV 同口径） |
+| 纯配乐／纯音乐 | `fxai-score-compose` | 理解需求 → 立项 → 场景选型 → 配乐规格 → 音轨生成 → 音质验收 → 收尾清理 → 验收交付（8 节点，`scripts/score_init.py` 建链，规范内置 `scripts/score_data.py`，任务名黑盒封装 `scripts/task_entry.py`；同一 `scripts/score_compose.py` 亦作为单点工具挂载到各视频产线的配乐环节，按场景传参复用） |
+
+🔴 **供料层公共属性与链路搭配**：舞蹈编排（`fxai-dance-design`）、商品供料（`fxai-ecommerce-video`）、表演、导演、画面可拍与影视拍摄等供料资料属公共层，按「一份数据只存一份」统一维护并登记在 `feeder_registry.py`；各主任务链按自身节点需要搭配挂载，不在产线内复制副本。舞蹈镜／打斗镜分别由 `dance_scope.py`／`fight_scope.py` 条件触发（`when_dance`／`when_fight`），无对应镜的产线自动跳过；舞蹈成片产线 `fxai-dance-video` 只是把公共供料装配进自己的 13 节点任务链并按 `制作.json.render_pipeline` 下发生产管线。
 
 🔴 **H3提示词转换是渲染前独立节点**：凡用 MiniMax H3 实际出画面的管线，分镜/提示词规范/参考图/道具图先交给 `fxai-ai-legion` 下的 H3提示词工程师转成 H3 可执行提示词，门禁通过后再进渲染。渲染节点只读提示词产物并提交拍摄，禁自行重组提示词，禁改分镜迁就门禁。
 

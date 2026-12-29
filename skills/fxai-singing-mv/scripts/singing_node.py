@@ -23,9 +23,12 @@ for _p in (HERE, SKILL_DIR,
            os.path.join(SKILLS, "fxai-audio-align"),
            os.path.join(SKILLS, "fxai-poster"),
            os.path.join(SKILLS, "fxai-audio-video"),
-           os.path.join(SKILLS, "fxai-workflow")):
+           os.path.join(SKILLS, "fxai-workflow"),
+           os.path.join(SKILLS, "fxai-standard", "scripts")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
+
+import video_chain_naming as NAMING
 
 
 def _load(name, path):
@@ -109,13 +112,13 @@ def stage_subtitle(action, project, song):
             print("[烧字幕] 缺母版，先跑渲染出片", file=sys.stderr)
             return 1
         w, h = _video_size(project)
-        out = os.path.join(project, "成片_%dx%d.mp4" % (w, h))
+        out = os.path.join(project, NAMING.final_video(w, h))
         la.reheader_ass_to_video(ass, master)
         la.burn_subtitle(ass, master, out, project=song)
         return 0
     if action == "gate":
         w, h = _video_size(project)
-        final = os.path.join(project, "成片_%dx%d.mp4" % (w, h))
+        final = os.path.join(project, NAMING.final_video(w, h))
         if not os.path.isfile(final) or os.path.getsize(final) < 100 * 1024:
             print("[gate] 烧字幕：未过（缺成片）", file=sys.stderr)
             return 1

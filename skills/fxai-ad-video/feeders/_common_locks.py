@@ -14,7 +14,7 @@ LOCKS = {
         "为什么": "品牌资产的一致性靠数据强制，不靠运气；每镜/每版都喂同一批品牌规则，防止 logo 变形、色偏、调性漂移。",
         "取值来源": "立项环节 广告立项单.md（客户/品牌、调性） + fxai-poster/cover_sizes.json（尺寸真相源）",
         "字段": ["品牌主体名", "logo", "主色/色板", "标准字体", "调性三词", "必现元素", "禁语清单"],
-        "被消费环节": ["init", "planning", "script", "scene_design", "storyboard", "shot_design",
+        "被消费环节": ["init", "planning", "script", "scene_design", "storyboard", "h3_prompt",
                    "material", "package", "deliver"],
     },
     "identity_lock": {
@@ -22,7 +22,7 @@ LOCKS = {
         "为什么": "AI 视频广告最大技术障碍是一致性——脸漂移、产品变形、场景变形会击穿信任；多图参考锚定 + 每镜喂同一批参考图是行业解法。",
         "取值来源": "素材生成环节产出的角色三视图/产品渲染/参考图，登记进 素材登记.json",
         "字段": ["角色三视图(正/3-4侧/侧)", "服装/光位", "产品渲染/包装/logo特写", "场景静帧", "情绪板"],
-        "被消费环节": ["scene_design", "storyboard", "shot_design", "material", "visual", "package"],
+        "被消费环节": ["scene_design", "storyboard", "h3_prompt", "material", "visual", "package"],
     },
     "feed_lock": {
         "名称": "商品数据锁",
@@ -36,7 +36,7 @@ LOCKS = {
         "为什么": "交付物能否投出去取决于规格层；时长差 0.5 秒就赢不了竞价，画幅/码率/响度/黑边按投放位定死。",
         "取值来源": "制作.json.video_size / 时长 / 帧率 + fxai-common/video_encode.py 的 2000kbps 上限",
         "字段": ["画幅(横/竖)", "分辨率", "帧率", "时长档位", "码率上限(2000kbps)", "响度", "交付版本"],
-        "被消费环节": ["init", "script", "scene_design", "storyboard", "shot_design",
+        "被消费环节": ["init", "script", "scene_design", "storyboard", "h3_prompt",
                    "material", "visual", "assemble", "deliver"],
     },
     "compliance_lock": {
@@ -44,7 +44,7 @@ LOCKS = {
         "为什么": "2025-2026 国内已强制 AI 生成内容显著标识、数字虚拟人声明、肖像声音授权；医疗器械/保健等品类禁代言式推荐，责任落广告主与运营方。",
         "取值来源": "fxai-common/aigc_mark.py（AI 标识）+ 立项单禁语清单（制作.json.banned_words）+ scripts/ad_compliance.py（禁用词清单前置 feeds 注入 + 文案/台词两处复用判据）",
         "字段": ["AI 生成显著标识位", "数字虚拟人声明", "肖像/声音授权链", "品类禁语表", "剧本双审留档"],
-        "被消费环节": ["script", "shot_design", "package", "assemble", "deliver"],
+        "被消费环节": ["script", "h3_prompt", "package", "assemble", "deliver"],
     },
 }
 

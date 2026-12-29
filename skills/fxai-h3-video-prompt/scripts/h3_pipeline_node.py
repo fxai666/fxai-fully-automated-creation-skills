@@ -36,6 +36,8 @@ for p in (HERE, SKILL, STD):
         sys.path.insert(0, p)
 
 import h3_format_gate as GATE                        # noqa: E402
+import h3_sound_mode as SM                           # noqa: E402
+import video_chain_naming as NAMING                  # noqa: E402
 
 # 供料注册表（与各管线 refresh_feeds 同一份真相源）
 def _feeder():
@@ -66,33 +68,42 @@ def default_feeds():
     return _feeder().feeds_for("h3_prompt")
 
 
-def default_run(py=None):
+def default_run(py=None, sound_mode=None):
     """默认 H3 转换职责：公共转换端把上游分镜/素材转成六段式提示词。"""
     py = py or sys.executable
-    return "%s %s --apply ." % (q(py), q(os.path.join(HERE, "h3_prompt_operator.py")))
+    cmd = "%s %s --apply ." % (q(py), q(os.path.join(HERE, "h3_prompt_operator.py")))
+    if sound_mode:
+        cmd += " --sound-mode %s" % q(SM.resolve(None, sound_mode))
+    return cmd
 
 
-def node(py=None, *, run=None, name="H3提示词转换", outputs=None, intermediates=None,
+def node(py=None, *, run=None, name=None, outputs=None, intermediates=None,
          profile="narrative", review_id=None, summary_action=None,
-         role="提示词审核官", 生成角色="H3提示词工程师", 上报目标=None, **extra):
+         sound_mode=None, role="提示词审核官", 生成角色="H3提示词工程师", 上报目标=None, **extra):
     """生成一条任务链 H3 转换节点字典：输入 → 转换(run) → 门禁验收(gate) 整节封装。
 
-    各管线只引入本节点，按需覆盖 run / 产物名 / profile / review_id，
+    各管线只引入本节点，按需覆盖 run / 产物名 / profile / review_id / sound_mode，
     门禁（规则加载 + 确定性门禁 + 模型复核）一律由本节点 gate 统一执行。
+    `sound_mode` 是声音三模式唯一签名入口（内置台词 / 外置配音 / 内置解说），
+    由本节点透传给转换 run 与 gate，各产线不再各自判断模式分流。
     """
     py = py or sys.executable
-    run = run or default_run(py)
+    mode = SM.resolve(None, sound_mode) if sound_mode else None
+    run = run or default_run(py, mode)
+    name = name or NAMING.standard("h3_prompt")["name"]
     rid = review_id or GATE.CONVERSION_REVIEW_ID.get(profile, "h3_prompt")
     gate = "%s %s --gate . --profile %s --review-id %s" % (
         q(py), q(os.path.join(HERE, "h3_pipeline_node.py")), profile, rid)
     if summary_action:
         gate += " --summary-action %s" % summary_action
+    if mode:
+        gate += " --sound-mode %s" % q(mode)
     row = {
-        "id": "h3_prompt",
+        "id": NAMING.standard("h3_prompt")["id"],
         "name": name,
         "source": "generate",
         "run": run,
-        "outputs": outputs or ["六段式提示词.md"],
+        "outputs": outputs or [NAMING.standard("h3_prompt")["artifact"]],
         "intermediates": intermediates or ["_h3_payload.json"],
         "spec": default_spec(py),
         "gate": gate,
@@ -102,6 +113,8 @@ def node(py=None, *, run=None, name="H3提示词转换", outputs=None, intermedi
         "h3_profile": profile,
         "h3_review_id": rid,
     }
+    if mode:
+        row["h3_sound_mode"] = mode
     if 上报目标:
         row["上报目标"] = 上报目标
     row.update(extra)
@@ -163,7 +176,8 @@ def _payload_prompts(project):
     try:
         d = json.load(open(p, encoding="utf-8"))
         rows = d.get("prompts") or []
-        prompts = [str(r.get("prompt") or "") for r in rows]
+        prompts = [{"prompt": str(r.get("prompt") or ""),
+                    "images": r.get("images") or []} for r in rows]
         bindings = [{int(k): int(v) for k, v in (r.get("subject_map") or {}).items()}
                     for r in rows]
         return prompts, bindings
@@ -185,11 +199,34 @@ def _audit_context(project):
         return {}
 
 
-def gate(project, profile="narrative", review_id=None, summary_action=None):
+def _segment_seconds(project, doc, prompts):
+    """取每段独立时长：优先 制作.json.segments，其次六段式标题里的秒数；缺失则 fail-closed。"""
+    p = os.path.join(project, "制作.json")
+    if os.path.isfile(p):
+        try:
+            segs = json.load(open(p, encoding="utf-8")).get("segments") or []
+            if isinstance(segs, list) and len(segs) == len(prompts):
+                return [float(x) for x in segs]
+        except (OSError, ValueError):
+            pass
+    secs = [float(x) for x in re.findall(r"(?m)^##\s*场景[一二三四五六七八九十百]+（(\d+(?:\.\d+)?)s）", doc)]
+    if len(secs) == len(prompts):
+        return secs
+    return [0.0] * len(prompts)
+
+
+def gate(project, profile="narrative", review_id=None, summary_action=None, sound_mode=None):
     """H3 转换节点门禁：规则全文 → 确定性门禁 → 模型复核验收。"""
     project = os.path.abspath(project)
     rules = GATE.load_conversion_rules()
     six = _six_file(project)
+    doc = open(six, encoding="utf-8").read()
+    bad_heads = [h for h in re.findall(r"^##\s+.+$", doc, re.M)
+                 if not h.startswith("## 附：")
+                 and not re.match(r"^##\s*场景[一二三四五六七八九十百]+（\d+(?:\.\d+)?s）$", h)]
+    if bad_heads:
+        raise RuntimeError("六段式标题未严格按共用格式（## 场景<中文数字>（<秒>s））：\n  - %s"
+                           % "\n  - ".join(bad_heads[:10]))
     prompts, bindings = _payload_prompts(project)
     if not prompts:
         prompts = _extract_prompts(open(six, encoding="utf-8").read())
@@ -198,16 +235,34 @@ def gate(project, profile="narrative", review_id=None, summary_action=None):
     rid = review_id or GATE.CONVERSION_REVIEW_ID.get(profile, "h3_prompt")
     kw = {"project": project, "review_id": rid, "inputs": [six], "profile": profile}
     kw.update(_audit_context(project))
+    # 广告等多参考产线无 assets/主体登记/主体类别.json 时，按实际挂载参考图路径读人物清单特征，
+    # 与 ad_h3_convert / 短剧同口径，避免「无登记 → 跳过固有特征校验」。
+    try:
+        import json as _json
+        payload = _json.load(open(os.path.join(project, "_h3_payload.json"), encoding="utf-8"))
+        imgs = (payload.get("prompts") or [{}])[0].get("images") or []
+    except Exception:
+        imgs = []
+    if imgs:
+        pctx = GATE._path_subject_ctx(project, imgs)
+        for k in ("identity_map", "retention_map", "signature_features"):
+            if pctx.get(k):
+                kw[k] = pctx[k]
+    # H3 全产线共用同一套转换门禁口径（不按广告/短剧/MV 分叉）
+    kw.update(GATE.H3_COMMON_GATE)
+    mode = SM.resolve(project, sound_mode)
+    kw.update(SM.gate_kwargs(mode))
     if bindings and any(bindings):
         kw["subject_bindings"] = bindings
     if summary_action:
         kw["summary_action"] = summary_action
+    kw["segment_seconds"] = _segment_seconds(project, doc, prompts)
     bad = GATE.enforce_h3_conversion(prompts, **kw)
     if bad:
         raise RuntimeError("H3 转换节点门禁未过（%d 项）：\n  - %s"
                            % (len(bad), "\n  - ".join(str(x) for x in bad[:30])))
-    print("[H3 转换节点门禁] 规则指纹 %s ｜ %d 条提示词 ｜ 模型复核 %s ｜ 全过"
-          % (rules["fingerprint"], len(prompts), rid), flush=True)
+    print("[H3 转换节点门禁] 规则指纹 %s ｜ 声音模式 %s ｜ %d 条提示词 ｜ 模型复核 %s ｜ 全过"
+          % (rules["fingerprint"], mode, len(prompts), rid), flush=True)
     return 0
 
 
@@ -220,11 +275,12 @@ def main(argv=None):
     ap.add_argument("--profile", default="narrative")
     ap.add_argument("--review-id", default=None)
     ap.add_argument("--summary-action", default=None)
+    ap.add_argument("--sound-mode", default=None, help="声音模式签名：内置台词 / 外置配音 / 内置解说")
     a = ap.parse_args(argv)
     if a.gate:
         return gate(a.project, profile=a.profile, review_id=a.review_id,
-                    summary_action=a.summary_action)
-    print(json.dumps(node(profile=a.profile, review_id=a.review_id),
+                    summary_action=a.summary_action, sound_mode=a.sound_mode)
+    print(json.dumps(node(profile=a.profile, review_id=a.review_id, sound_mode=a.sound_mode),
                      ensure_ascii=False, indent=2))
     return 0
 

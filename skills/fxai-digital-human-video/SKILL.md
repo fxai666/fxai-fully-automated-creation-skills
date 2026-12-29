@@ -28,6 +28,7 @@ agent_created: true
 🔴 **出镜表演**：S0 设计分镜前过 `fxai-acting-design`（读 01、04、03）取表演设计卡——口播强度默认 1–2 级，以视线落点、停顿、微表情为主，写进 `storyboard.json` 的动作栏；它只供料，不写 H3 提示词。
 🔴 **分镜节奏与续接**：S0 排分段表时读 `fxai-storyboard-previz` 03/04 册（镜头配额、运镜动机）防全片中景站桩；`--mode multiref` 的分段表另按它 07 册 1.1 的两道门排续接（同场景 + 连续次数 < 4），换机位 / 景别跨档的段标 `relay: false`；`single` / `multi` 走 FL2VA 整类不接续接。
 字体只用 `fxai-standard` 06 册白名单（得意黑 / Noto Sans SC）。
+🔴 **声音三模式（全视频产线统一契约，真源 `fxai-ad-visual-design/references/04-声音三模式.md`）**：`制作.json.sound_mode` 取 `内置台词`（数字人出镜开口说，默认）、`内置解说`（数字人出镜但不张嘴，台词由配音镜头承载，挂画外独立主体 + `At MM:SS.mmm, <Subject N> (Sx) 说：<d>[Chinese]…</d>。`）、`外置配音`（外置合成配音轨，提示词只写画面与运镜、删除母版原声）。别名与归一化走 `ad_visual_chain.py::SOUND_MODES / normalize_sound_mode()`。
 
 ## 执行标准
 

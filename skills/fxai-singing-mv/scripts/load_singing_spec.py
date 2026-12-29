@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """演唱式 MV 规范加载器（程序化加载，替代翻 md 手册）。
 
-12 册规范全文内置于 singing_spec_data.py（程序唯一真相源），本加载器是对外唯一出口：
+14 册规范全文内置于 singing_spec_data.py（程序唯一真相源），本加载器是对外唯一出口：
 - 输出规范全文：      python load_singing_spec.py 01 02
 - 列全部键与指纹：    python load_singing_spec.py --list
 - 写/验加载凭据：     --stamp <键> <项目根> / --check-stamp <键> <项目根>
@@ -44,6 +44,7 @@ LABELS = {
     "11": "多语种双语显示规范",
     "12": "间奏段写法实例",
     "13": "音乐生成前交接规范",
+    "14": "音乐生成-ACE",
 }
 
 

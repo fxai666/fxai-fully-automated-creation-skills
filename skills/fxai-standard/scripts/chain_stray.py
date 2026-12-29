@@ -26,19 +26,24 @@ ANCHOR_JSON = {
     "任务链.json", "返修链.json", "制作.json", "project_def.json",
     "文件索引.json", "meta.json", "交付清单.json", "需求确认.json",
     "音频审核确认.json", "上报记录.json", "封面.json", "歌词时间轴.json",
-    "全局配置快照.json", "项目档案.json", "字幕.json",
+    "全局配置快照.json", "项目档案.json", "字幕.json", "配乐规格.json", "lines_data.json",
     # fxai_project.py 生成的清单与项目记忆（交付门禁要求，程序产物非裸落盘）
     "_fxai_project.json", "_fxai_memory.md",
+    "需求.md", "runtime.生成服务地址", "runtime.fxai_outputdir",
 }
 # 本地预览服务生成的临时预览页（服务 start 生成、finish 清理），是合法产物。
-PREVIEW_PAGES = {"预览.html", "预览_平台版.html", "公众号版.html", "平台版.html"}
+PREVIEW_PAGES = {"预览.html", "预览_平台版.html", "公众号版.html", "平台版.html", "编排总览.html"}
 # 创意层＝上游通用供料层 → 各产线任务链的正式交接物（全管线通用，经 需求.md 注入）
 # creative_entry.render 生成、creative_launch 随行注入；四管线同目录或按歌名另建目录均收录
 CREATIVE_HANDOFF = {"创意方案包.md", "产线派单卡.md", "创意开发.json"}
+# 商品供料层（fxai-ecommerce-video/ecommerce_feed.py build）落项目根的带货交接物
+ECOMMERCE_HANDOFF = {"商品档案.json", "商品供料包.json"}
+DANCE_HANDOFF = {"舞蹈供料包.json"}
 # 短剧门禁从项目根自动加载 run_ep*.py；渲染提交回执 epNN_pid.txt 也是程序锚点。
 RUN_SCRIPT_RE = re.compile(r"^run_ep\d+\.py$")
 PID_RE = re.compile(r"^ep\d+_pid\.txt$")
 DELIVERY_RE = re.compile(r"^\d+_.*_交付验收\.md$")
+OS_FILES = {"Thumbs.db", "desktop.ini"}
 
 
 def _load_chain(project):
@@ -66,7 +71,8 @@ def scan(project):
     idx = fi.load(project)
     # 唯一判据：逻辑名 → 物理名映射后的物理名。逻辑名已映射时只认物理名，
     # 裸落盘的逻辑名文件（如手工导出的 六段式提示词.md）必须判越权。
-    legal = set(fi.legal_physical_names(project)) | set(ANCHOR_JSON) | set(CREATIVE_HANDOFF)
+    legal = (set(fi.legal_physical_names(project)) | set(ANCHOR_JSON)
+             | set(CREATIVE_HANDOFF) | set(ECOMMERCE_HANDOFF) | set(DANCE_HANDOFF))
     for t in chain.get("tasks") or []:
         # 最终交付物与程序中间产物都算「程序承认的产物」，都进越权白名单；
         # 区别在交付清单只列 outputs（见 chain_run._write_delivery_manifest）。
@@ -75,6 +81,14 @@ def scan(project):
             for o in t.get(key) or []:
                 base = os.path.basename(str(o))
                 legal.add(os.path.basename(fi.resolve(project, base)))
+    try:
+        mk = json.load(open(os.path.join(project, "制作.json"), encoding="utf-8"))
+        vs = mk.get("video_size") or []
+        if len(vs) == 2:
+            w, h = str(vs[0]), str(vs[1])
+            legal = {x.replace("<宽>", w).replace("<高>", h) for x in legal}
+    except Exception:
+        pass
 
     strays = []
     for name in sorted(os.listdir(project)):
@@ -83,7 +97,7 @@ def scan(project):
             continue
         if name in legal:
             continue
-        if name in PREVIEW_PAGES:
+        if name in PREVIEW_PAGES or name in OS_FILES:
             continue
         if RUN_SCRIPT_RE.match(name) or PID_RE.match(name):
             continue

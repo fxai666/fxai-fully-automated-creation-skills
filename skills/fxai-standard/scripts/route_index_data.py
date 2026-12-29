@@ -1,18 +1,19 @@
 LABEL = "意图路由索引"
 
-TEXT = r"""# 意图路由索引（71 技能）
+TEXT = r"""# 意图路由索引（77 技能）
 
-> 🔴 创意先行（最高优先级路由）：用户从零提出创作意图（「帮我做一首 MV / 帮我做个短剧 / 帮我生成一个广告 / 做条宣传片 / 做个口播视频 / 做个 PPT 视频 / 用这几张图这段话出个作品」）或给了素材只说需求（「不知道怎么做 / 你来创意 / 帮我们进行创意 / 根据这些来生成一个 XX」）时，首次一律命中 `fxai-creative-dev` 五步出方案，确认后 `launch` 接续对应下游产线；若已给全规格、分镜与创意方向并明确点名直接执行，或只要单点产物（一句文案 / 一首歌 / 一张图 / 一次换脸），则直奔对应能力。禁止直接跳到制作管线或按工作区旧 config 猜角色，角色真相源为 `~/.workbuddy/fxai_global.json`。创意层统一归为供料层：方案包与派单卡只提供故事/意象/人物/道具/轴线等指导性供料，各产线按自身规则消化，场景数/镜长/资产登记/门禁以本产线真相源为准，禁止把创意建议写死覆盖管线算法。
+> 🔴 创意先行（最高优先级路由）：用户从零提出创作意图（「做条带货视频 / 做个卖货视频 / 电商带货 / 帮我做一首 MV / 帮我做个短剧 / 帮我生成一个广告 / 做条宣传片 / 做个口播视频 / 做个 PPT 视频 / 用这几张图这段话出个作品」）或给了素材只说需求（「不知道怎么做 / 你来创意 / 帮我们进行创意 / 根据这些来生成一个 XX」）时，首次一律命中 `fxai-creative-dev` 五步出方案，确认后 `launch` 接续对应下游产线；若已给全规格、分镜与创意方向并明确点名直接执行，或只要单点产物（一句文案 / 一首歌 / 一张图 / 一次换脸），则直奔对应能力。禁止直接跳到制作管线或按工作区旧 config 猜角色，角色真相源为 `~/.workbuddy/fxai_global.json`。创意层统一归为供料层：方案包与派单卡只提供故事/意象/人物/道具/轴线等指导性供料，各产线按自身规则消化，场景数/镜长/资产登记/门禁以本产线真相源为准，禁止把创意建议写死覆盖管线算法。带货/卖货视频先命中创意层并挂载商品供料层，确认后按出镜形态分派到现有生成产线。
 > 用户说要做某件事时，先在本表按「意图 / 触发」找到技能，再读该技能的 `SKILL.md` 拿命令与参数。
 > 本表只回答「用哪个技能、产出什么、边界去哪」，命令细节不在此重复。
 > 本数据由 `scripts/gen_route_index.py` 从各技能 `SKILL.md` 的 description 生成；改过 description 后重跑，`--check` 校验一致性。
 
-## 写作与脚本（13）
+## 写作与脚本（14）
 
 | 意图 / 触发 | 技能 | 产出 | 边界 / 下一步 |
 |---|---|---|---|
 | — | `fxai-fight-storyboard-doctor` | >- | — |
-| 帮我做一首 MV、帮我做一个短剧、帮我生成一个广告 | `fxai-creative-dev` | 创意开发层（用户级，位于理解需求之后、选产线之前）。给一段文字加几张图片或零散素材… | — |
+| 带货视频、卖货视频、电商带货 | `fxai-creative-dev` | 创意开发层（用户级，位于理解需求之后、选产线之前）。给一段文字加几张图片或零散素材… | — |
+| 带货视频、卖货视频、电商卖货 | `fxai-ecommerce-video` | 电商带货视频商品供料层（用户级，集成在 fxai-creative-dev 创意层内… | → fxai-creative-dev |
 | 从头开始生成 | `fxai-understand-needs` | 从头创作的第一步「理解需求」，一切从零生成的创作共用 | — |
 | 演、表演设计卡 | `fxai-acting-design` | 表演设计（用户级，所有视频产线通用）。只要画面里有人要「演」——短剧文戏、双人主播/… | → fxai-h3-video-prompt / fxai-combat-design / fxai-dance-design |
 | — | `fxai-directing-design` | 导演与镜头设计（用户级，所有视频产线通用）。把故事/分镜编译成一套可执行的导演方案：… | → fxai-h3-video-prompt / fxai-short-drama-script / fxai-storyboard-previz |
@@ -25,11 +26,12 @@ TEXT = r"""# 意图路由索引（71 技能）
 | 写口播文案、给文案加语气标签、按内容生成一篇口播稿 | `fxai-voiceover-script` | 口播文案生成（给现成文案加情感语气标签，或按原文提炼成篇），产出「用…的语气说<|e… | → fxai-voiceover |
 | — | `fxai-weixin-gzh-publisher` | 微信公众号（服务号）内容创作、发布与维护：定位→选题→写稿→排版→发布→菜单→复盘。… | — |
 
-## 声音（9）
+## 声音（10）
 
 | 意图 / 触发 | 技能 | 产出 | 边界 / 下一步 |
 |---|---|---|---|
 | — | `fxai-audio-align` | (音频字幕对齐) 把音频对齐成带时间轴的字幕 | → fxai-lyric-subtitle |
+| 配乐、做个背景音乐、配个 BGM | `fxai-score-compose` | 通用配乐技能（用户级单点生成工具＋独立配乐任务链，全视频产线通用）。涵盖舞曲配乐、舞… | → fxai-songwriting / fxai-yue2 / fxai-music-style-dict |
 | 写歌词、作词、填词 | `fxai-songwriting` | 歌曲创作上游策划层（写词 + 编曲规格）。把「一个想法」变成可执行的词稿规格单 LY… | → fxai-yue2 / fxai-singing-mv |
 | 把这首歌换成 X 的声音、换个声音唱、音色转换 | `fxai-rvc-convert` | 音色转换 / 换声（SVC·RVC）：保留原曲伴奏、旋律、节奏，只把演唱者音色换成目… | → fxai-vocal-separate / fxai-voiceover / fxai-singing-mv |
 | 人声.wav | `fxai-vocal-separate` | 人声分离（服务端 ComfyUI 模型工作流 · Mel-Band RoFormer… | — |
@@ -39,10 +41,11 @@ TEXT = r"""# 意图路由索引（71 技能）
 | 翻唱、套这个旋律重写一首、拿这首歌的调子换歌词 | `fxai-yue2-cover` | Yue2 音乐翻唱（中文）。给一段参考音频 + 新风格 + 新歌词，先把参考音频的旋… | — |
 | 写歌、生成音乐、配乐 | `fxai-music-style-dict` | 音乐风格词库（用户级公共能力）。内置 1000 张官方风格卡片与完整 Structu… | → fxai-singing-mv / fxai-yue2 |
 
-## 图像（10）
+## 图像（11）
 
 | 意图 / 触发 | 技能 | 产出 | 边界 / 下一步 |
 |---|---|---|---|
+| — | `fxai-ad-visual-design` | 广告视觉设计（视频广告封面 / 视频封面 / 发布封面 / 广告主视觉）。专属广告视… | — |
 | 装字体、下载字体、字体安装 | `fxai-font-install` | 集中管理白名单字体资源的下载与安装：从官方地址下载开源/免费商用字体，校验 sha2… | → fxai-standard |
 | 选人物+服装+姿势生成角色造型图、生成穿搭展示图、角色造型照 | `fxai-character-styling` | 角色造型能力（用户级） | → fxai-role-management |
 | — | `fxai-comfyui-image-gen` | 本地 ComfyUI 文生图能力（千问2.1 模板，原生中文提示词） | — |
@@ -54,11 +57,13 @@ TEXT = r"""# 意图路由索引（71 技能）
 | 新建角色、加一个角色、列出所有角色 | `fxai-role-management` | 角色库管理（用户级） | → fxai-ai-legion |
 | 场景图 | `fxai-scene-gen` | 生成场景图（可选把角色主体直接放进场景）。跨项目通用的「场景图」技能——抽象出两种模… | → fxai-singing-mv / fxai-workflow |
 
-## 视频（19）
+## 视频（21）
 
 | 意图 / 触发 | 技能 | 产出 | 边界 / 下一步 |
 |---|---|---|---|
-| 做一条广告、广告片、广告视频 | `fxai-ad-video` | 广告视频（广告片）制作管线（用户级） | → fxai-short-drama / fxai-singing-mv / fxai-comfyui-image-gen |
+| 贴仙宫云信息标、加仙宫云信息贴片、仙宫云引导卡 | `fxai-xiangongyun-infocard` | 仙宫云信息贴片（用户级单点工具，全视频产线通用）。给任意一条原始视频叠加仙宫云三拍循… | — |
+| 做一支舞蹈视频、舞蹈成片、广场舞成片 | `fxai-dance-video` | 舞蹈成片产线（用户级） | → fxai-creative-dev / fxai-dance-design |
+| 做一条广告、广告片、广告视频 | `fxai-ad-video` | 广告视频（广告片）制作管线（用户级） | → fxai-creative-dev / fxai-short-drama / fxai-singing-mv |
 | — | `fxai-rework-chain` | 返修链 | → fxai-common / fxai-video-relay-frame / fxai-video-postprocess |
 | 把录的视频压一下杂音、给录屏加字幕出成片、录制视频后期 | `fxai-recording-postprocess` | 人为录制视频的后期处理一条链（降噪→转写字幕→烧字幕+封面+标识）。输入人录的无字幕… | → fxai-video-postprocess |
 | 用音频生成视频、音频驱动的视频、复用 MV 那套视频生成 | `fxai-audio-video` | 音频驱动视频生成（公共件，MV 与数字人口播共用）。拿一段音频 + 参考图 + 提示… | → fxai-workflow |
@@ -99,10 +104,11 @@ TEXT = r"""# 意图路由索引（71 技能）
 | 技能规范、规范体检、整改技能 | `fxai-standard` | 凤希AI 技能包通用标准规范：文档铁律、产物落点、目录整洁、本地服务边界、字体白名单… | — |
 | 交接、交接给下一个人、换人接手 | `fxai-work-handoff` | 工作交接清单。把一个做到一半的项目交给下一个接手的 AI 同事或人：在**当前实际工… | — |
 
-## 基础设施与部署（5）
+## 基础设施与部署（6）
 
 | 意图 / 触发 | 技能 | 产出 | 边界 / 下一步 |
 |---|---|---|---|
+| 缺什么模型、从模型库拷过来、模型库里有没有 X | `fxai-model-sync` | 从本机模型库按需检索并拷贝 ComfyUI 模型（权重 / LoRA / VAE /… | → fxai-model-registry / fxai-xiangongyun-deploy |
 | — | `fxai-model-registry` | 管理 ComfyUI 模型的规范命名、身份核验与分册登记 | — |
 | 更新技能包、升级技能、技能包更新一下 | `fxai-auto-update` | 凤希AI 技能包自动更新：请求官网 upgrade/skill.json 拿到版本号… | — |
 | 升级 ComfyUI、更新本体、节点 | `fxai-comfyui-upgrade` | 通用 ComfyUI 整体升级（本地开发机 + 仙宫云实例同一套规范）：把 Comf… | → fxai-xiangongyun-deploy / fxai-comfyui-watcher |

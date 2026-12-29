@@ -357,12 +357,13 @@ def load_song_project(song_dir, song, require_scenes=True):
         #   = [[起,承,合], ...]；缺省回退内置 INSTRUMENTAL_BEATS（通用·户外自然主题）。
         #   室内/特定场景的歌（如棋室、书房）需自带一套贴合场景的动作，否则会套用山风/山脊等不搭的描述。
         "instrumental_beats": prod.get("instrumental_beats") or [],
-        # ★ 音乐生成模型：制作.json 的 music_model = "yue2"（默认）/ "minimax3"（MiniMax Music 3）。
+        # ★ 音乐生成模型：制作.json 的 music_model = "yue2"（默认）/ "minimax3" / "ace"。
         #   minimax3 支持男女对唱（人声性别写在 Caption 的 Vocal Details），lyrics 用英文结构标签；
-        #   yue2 无男女声标签，对唱只能靠风格描述碰运气。两套写法差异见
-        #   references/08-音乐生成-Yue2.md 与 references/09-音乐生成-MiniMaxMusic3.md。
+        #   ace 为 ACE 音乐生成（两段式 plan+ABC，Caption+英文标签歌词，4096 字符预算）；
+        #   yue2 无男女声标签，对唱只能靠风格描述碰运气。三套写法差异见
+        #   references/08 / 09 / 14 与 comfy_client.MUSIC_MODEL_SPEC。
         "music_model": prod.get("music_model") or "",
-        # ★ 音乐最长时长（秒）：仅 minimax3 生效（占位符 fxai_music_duration，模型可提前结束）。
+        # ★ 音乐最长时长（秒）：minimax3 / ace 生效（占位符 fxai_music_duration，模型可提前结束）。
         "music_duration": int(prod.get("music_duration") or 300),
         "lyrics": lyrics,
         # ★ 多语种双语：None=纯中文歌；dict=translations / main_script 等，字幕必须双行上屏

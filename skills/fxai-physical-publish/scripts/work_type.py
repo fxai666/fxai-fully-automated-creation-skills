@@ -91,13 +91,15 @@ def _collect(project_dir: Path) -> dict:
             for line in t.splitlines():
                 if PRIMARY_LINE_RE.match(line.strip()):
                     primary_lines.append(line.strip())
-    content_type, work = "", ""
+    content_type, work, collection_override = "", "", ""
     cp = project_dir / "平台文案.json"
     if cp.exists():
         try:
             d = json.loads(_read_text(cp))
             content_type = str(d.get("content_type") or "")
             work = str(d.get("work") or "")
+            # 用户现场明确指定的新分类（如「AI创意舞蹈」）优先于自动推断，程序化读取不凭记忆
+            collection_override = str(d.get("collection_override") or "").strip()
         except Exception:
             pass
     return {
@@ -106,6 +108,7 @@ def _collect(project_dir: Path) -> dict:
         "work": work,
         "folder": project_dir.name,
         "content_type": content_type,
+        "collection_override": collection_override,
     }
 
 
@@ -191,6 +194,9 @@ def infer(project_dir: str | Path) -> dict:
         drama = _drama_name(project_dir, feat)
         collection = drama
         evidence.append("短剧按剧名归类：目标合集 =「%s」" % drama)
+    if feat["collection_override"]:
+        collection = feat["collection_override"]
+        evidence.append("用户现场指定合集覆盖自动推断：目标合集 =「%s」" % collection)
 
     return {
         "project": str(project_dir),

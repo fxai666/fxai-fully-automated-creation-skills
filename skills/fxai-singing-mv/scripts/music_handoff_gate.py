@@ -2,13 +2,13 @@
 """音乐生成前交接门禁：校验 歌曲.md 的三项硬字段（程序即规范，退出码 0 过 / 1 拦）。
 
 用法：
-    python music_handoff_gate.py <项目目录> --model yue2|minimax3
-    python music_handoff_gate.py <项目目录> --model minimax3 --strict
+    python music_handoff_gate.py <项目目录> --model yue2|minimax3|ace
+    python music_handoff_gate.py <项目目录> --model ace --require-duration
 
 校验：
   1. BPM：## 曲风 必须写数值（40–220），缺失/模糊拦截
   2. 结构段：## 歌词 必须有前奏/尾奏节点占位（按模型标签体系）
-  3. 时长：minimax3 必须有 制作.json.music_duration 或显式 --require-duration 校验
+  3. 时长：minimax3 / ace 必须有 制作.json.music_duration 或显式 --require-duration 校验
 """
 import os
 import re
@@ -24,6 +24,7 @@ PLACEHOLDER_RE = re.compile(r"^[（(].*[）)]\s*$")
 TAGS = {
     "yue2": {"intro": {"前奏"}, "outro": {"尾奏", "Outro"}},
     "minimax3": {"intro": {"Intro", "前奏"}, "outro": {"Outro", "尾奏"}},
+    "ace": {"intro": {"Intro", "前奏"}, "outro": {"Outro", "尾奏"}},
 }
 
 
@@ -119,7 +120,7 @@ def check(root, model, require_duration=False):
             if not real_lines("\n".join(lines)):
                 errs.append("硬字段2 草稿占位未填：段落 [%s] 只有占位说明，未写正式歌词" % tag)
 
-    if model == "minimax3" and require_duration:
+    if model in ("minimax3", "ace") and require_duration:
         p = os.path.join(root, "制作.json")
         dur = None
         if os.path.isfile(p):
@@ -128,7 +129,7 @@ def check(root, model, require_duration=False):
             except Exception:
                 pass
         if not dur:
-            errs.append("硬字段3 时长缺失：minimax3 须先跑 music_duration.py --apply 写 music_duration")
+            errs.append("硬字段3 时长缺失：%s 须先跑 music_duration.py --apply 写 music_duration" % model)
 
     return errs, warns
 
@@ -136,8 +137,8 @@ def check(root, model, require_duration=False):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="音乐生成前交接门禁（程序即规范）")
     ap.add_argument("root", help="项目目录")
-    ap.add_argument("--model", help="music_model：yue2 / minimax3；缺省从 制作.json 读")
-    ap.add_argument("--require-duration", action="store_true", help="minimax3 必须已有 music_duration")
+    ap.add_argument("--model", help="music_model：yue2 / minimax3 / ace；缺省从 制作.json 读")
+    ap.add_argument("--require-duration", action="store_true", help="minimax3 / ace 必须已有 music_duration")
     a = ap.parse_args(argv)
 
     model = read_model(a.root, a.model)

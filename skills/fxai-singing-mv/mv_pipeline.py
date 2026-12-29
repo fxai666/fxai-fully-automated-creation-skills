@@ -147,26 +147,30 @@ def cleanup_song_tmp(song_dir):
     return removed, kept
 
 
-# ---------- 1) 音乐（Yue2 / MiniMax Music 3） ----------
+# ---------- 1) 音乐（Yue2 / MiniMax Music 3 / ACE 音乐生成） ----------
 def gen_music(style, lyrics, duration=120, mode="full", tag=None, subdir="音乐生成", timeout=1800, model=None):
-    """生成音乐。model=None → 按全局默认（yue2）；model="minimax3" → MiniMax Music 3。
+    """生成音乐。model=None → 按全局默认（yue2）；可选 minimax3 / ace。
 
-    两套工作流的差异（决定了 style/lyrics 怎么写）：
+    三套工作流的差异（决定了 style/lyrics 怎么写，唯一真相源 comfy_client.MUSIC_MODEL_SPEC）：
     · yue2（music-yue2-api.json）：style=YuE2 风格串（一句话式），lyrics 用结构标签
       [主歌]/[副歌]/[桥段]/[尾奏]。mode/max_duration(360s)/输出目录锁死在工作流内，
       故 duration/mode 入参仅保留兼容性。
     · minimax3（music-minimax3-api.json）：style=**三段式结构化 Caption**
       （Global Metadata / Vocal Details / Arrangement），人声性别与音色写在 Vocal Details；
       lyrics 用 [Intro]/[Verse]/[Pre-Chorus]/[Chorus]/[Bridge]/[Instrumental]/[Solo]/[Outro]。
-      duration → 占位符 fxai_music_duration（模型最长时长上限，模型可在歌词唱完后提前结束）。
+      duration → 占位符 fxai_music_duration（上限 300，模型可在歌词唱完后提前结束）。
+    · ace（music-ace-api.json）：style=自由文本 Caption（含人声性别/音色），lyrics 用英文结构标签；
+      AceMusicFlashGenerateABC 先出 YAML plan + ABC 乐谱，TextEncodeAceMusicFlash 复用并给出真实 seconds；
+      duration 必填（上限 600，同一占位符 fxai_music_duration），Caption+Lyric 预算 4096 字符。
     """
+    validate_music_calling(model, style, lyrics, duration)
     require_comfyui()
     tag = tag or ("music_%d" % int(time.time()))
     params = {
-        "fxai_prompt": style,      # yue2: node53(Style) / minimax3: node54(caption)
-        "fxai_lyrics": lyrics,     # yue2: node54(Lyrics) / minimax3: node54(lyrics)
+        "fxai_prompt": style,      # yue2: node53(Style) / minimax3: node54(caption) / ace: node2(Caption)
+        "fxai_lyrics": lyrics,     # yue2: node54(Lyrics) / minimax3: node54(lyrics) / ace: node3(Lyrics)
         "fxai_seed": _seed_rand(),
-        # minimax3 用；yue2 工作流无此占位符，多传无副作用（时长锁死在工作流内）。
+        # minimax3 / ace 用；yue2 工作流无此占位符，多传无副作用（时长锁死在工作流内）。
         "fxai_music_duration": int(duration),
     }
     url = submit_workflow(resolve_wf("music", model), params, tag="music:" + tag, kind="music", timeout=timeout)

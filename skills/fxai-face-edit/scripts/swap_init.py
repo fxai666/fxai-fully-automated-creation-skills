@@ -131,7 +131,7 @@ def build_tasks(py, proj, src, mode, prompt_rel, ref, sticker=False):
     # --ref 传实参考图；口播唇形同步不传参考图时用空哨兵 " "（节点8 返回 None，不换人）。
     ref_arg = ref if ref else " "
     render_cmd = ("%s %s %s --ref %s --prompt %s --work-dir 临时文件/镜头 \
---out 成片.mp4 --subdir h3_swap"
+--out 成片.mp4 --subdir 视频替换"
                   % (Q, q(shot("shot_pipeline.py")), q(src), q(ref_arg),
                      q(prompt_rel)))
     # 原片对比：make_compare.py 按源片画幅自动选 横屏 vstack / 竖屏 hstack，
@@ -189,15 +189,14 @@ def build_tasks(py, proj, src, mode, prompt_rel, ref, sticker=False):
          "gate": "%s %s . --verify" % (Q, q(os.path.join(
              SKILLS_ROOT, "fxai-project-clean", "scripts", "clean_project.py")))},
     ]
-    # 仙宫云信息贴片：按需环节（--sticker 才进链）。贴在「原片对比.mp4」上，
-    # 命名 <母版stem>_仙宫云.mp4（如 原片对比_仙宫云.mp4），与母版同目录。
-    # 三拍模板、出卡、叠片、AIGC 打标、清单登记全在 swap_sticker.py 内闭环。
+    # 仙宫云信息贴片：按需环节（--sticker 才进链）。独立技能 fxai-xiangongyun-infocard，
+    # swap_sticker.py 为薄封装；命名按公共规范 成片_<宽>x<高>_仙宫云.mp4（MP4）。
     # 位置在「收尾清理」之后、「验收交付」之前：贴片产物不被清理误删，交付时纳入验收。
     if sticker:
         tasks.append(
             {"id": "sticker", "name": "仙宫云贴片", "source": "generate",
              "run": "%s %s %s" % (Q, q(shot("swap_sticker.py")), q(proj)),
-             "outputs": ["原片对比_仙宫云.mp4"],
+             "outputs": ["成片_<宽>x<高>_仙宫云.mp4"],
              "spec": spec_cmd(["12"]),
              "feeds": feeds("仙宫云贴片", ["12"]),
              "gate": "%s %s %s --verify" % (Q, q(shot("swap_sticker.py")), q(proj))})

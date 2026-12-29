@@ -40,7 +40,11 @@ def audio_duration(wav_path):
 
 
 def _gen_music(style, lyrics, duration, model, tag, timeout=3600):
-    """音乐生成唯一落点：ComfyUI 音乐工作流原语，不经过任何管线编排层。"""
+    """音乐生成唯一落点：ComfyUI 音乐工作流原语，不经过任何管线编排层。
+
+    model 支持 yue2 / minimax3 / ace；ace 按 MUSIC_MODEL_SPEC["ace"] 做送模前独立校验。
+    """
+    _C.validate_music_calling(model, style, lyrics, duration)
     _C.require_comfyui()
     params = {
         "fxai_prompt": style,

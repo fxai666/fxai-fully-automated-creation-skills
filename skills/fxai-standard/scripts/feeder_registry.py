@@ -2,13 +2,13 @@
 # -*- coding: utf-8 -*-
 """供料层资料注册表（程序即规范 · 唯一事实源）。
 
-四层供料资料（表演/导演/打斗/舞蹈）的程序入口、产出资料、被哪些任务链环节消费，
+各层供料资料（表演/导演/打斗/舞蹈/图片设计/商品等）的程序入口、产出资料、被哪些任务链环节消费，
 全部固化在本文件的程序数据 REGISTRY 与 STAGE_FEEDS 里。任务链每个环节据此直接
 读取"本环节要消费的供料资料"——程序接入程序，不读、不产任何 MD 手册。
 
 对外接口（调用方一律经此取数）：
   python feeder_registry.py --contract                  输入/输出契约（JSON）
-  python feeder_registry.py --list                      四层资料清单（JSON）
+  python feeder_registry.py --list                      供料层资料清单（JSON）
   python feeder_registry.py --stages                     环节 -> 供料资料映射（JSON）
   python feeder_registry.py --feeds-for <环节id>         某环节要读的全部资料读取命令（JSON）
   python feeder_registry.py --validate                   自检：入口文件齐全、环节引用有效
@@ -37,7 +37,7 @@ def _cmd(rel, *args):
 
 
 # ============================================================
-# 程序数据：四层供料层资料的程序入口（唯一事实源）
+# 程序数据：各层供料层资料的程序入口（唯一事实源）
 # 每层：资料数据文件、加载/检索入口、产出资料、取数命令、判据
 # ============================================================
 REGISTRY = {
@@ -72,6 +72,7 @@ REGISTRY = {
             "storyboard": _cmd("fxai-directing-design/scripts/load_rules.py", "storyboard"),
             "continuity": _cmd("fxai-directing-design/scripts/load_rules.py", "continuity"),
             "prompt": _cmd("fxai-directing-design/scripts/load_rules.py", "prompt"),
+            "h3_prompt": _cmd("fxai-directing-design/scripts/load_rules.py", "h3_prompt"),
             "decompose": _cmd("fxai-directing-design/scripts/load_rules.py", "decompose"),
         },
         "验资料命令": lambda stage, proj: _cmd(
@@ -111,17 +112,32 @@ REGISTRY = {
                 "运镜是通用底座，不因片型/题材而删减；--list 列册、--stamp/--check-stamp 验加载凭据",
     },
     "dance": {
-        "层名": "舞蹈设计供料层",
+        "层名": "舞蹈编排公共供料层（全管线通用）",
         "技能": "fxai-dance-design",
-        "资料数据": "fxai-dance-design/data/*.json（glossary/beats）",
-        "入口": "fxai-dance-design/scripts/dance_route.py",
-        "产出资料": "舞蹈动作方案（三段骨架/逐拍卡点/队形/舞种术语）",
+        "资料数据": "fxai-dance-design/references/01–11.md + data/glossary,beats,styles,choreography,camera.json",
+        "入口": "fxai-dance-design/scripts/load_dance_feed.py",
+        "产出资料": "舞蹈动作方案与镜头设计（三段骨架/舞种风格与节奏/编舞技法/八拍卡点/队形调度/多镜头切镜/结尾定格/逐拍术语）",
         "取数命令": {
-            "query": _cmd("fxai-dance-design/scripts/dance_route.py", "glossary", "--query", '"<关键词>"'),
-            "list": _cmd("fxai-dance-design/scripts/dance_route.py", "--list"),
-            "validate": _cmd("fxai-dance-design/scripts/dance_route.py", "--validate"),
+            "plan": _cmd("fxai-dance-design/scripts/load_dance_feed.py", "plan"),
+            "style": _cmd("fxai-dance-design/scripts/load_dance_feed.py", "style"),
+            "choreography": _cmd("fxai-dance-design/scripts/load_dance_feed.py", "choreography"),
+            "technique": _cmd("fxai-dance-design/scripts/load_dance_feed.py", "technique"),
+            "beat": _cmd("fxai-dance-design/scripts/load_dance_feed.py", "beat"),
+            "formation": _cmd("fxai-dance-design/scripts/load_dance_feed.py", "formation"),
+            "camera": _cmd("fxai-dance-design/scripts/load_dance_feed.py", "camera"),
+            "storyboard": _cmd("fxai-dance-design/scripts/load_dance_feed.py", "storyboard"),
+            "h3_prompt": _cmd("fxai-dance-design/scripts/load_dance_feed.py", "h3_prompt"),
+            "terms": _cmd("fxai-dance-design/scripts/load_dance_feed.py", "terms"),
+            "query": _cmd("fxai-dance-design/scripts/load_dance_feed.py", "query", "--query", '"<关键词>"'),
+            "public": _cmd("fxai-dance-design/scripts/load_dance_feed.py", "public"),
+            "full": _cmd("fxai-dance-design/scripts/load_dance_feed.py", "full"),
         },
-        "判据": "资料来自 data/*.json 程序数据（非 MD）；dance_route.py --validate 自检",
+        "验资料命令": lambda stage, proj: _cmd(
+            "fxai-dance-design/scripts/load_dance_feed.py", "--check-stamp", stage, _q(proj)),
+        "加载凭据命令": lambda stage, proj: _cmd(
+            "fxai-dance-design/scripts/load_dance_feed.py", "--stamp", stage, _q(proj)),
+        "判据": "11 册正文 + 5 份程序数据为唯一真源；load_dance_feed.py 按供料方式直读并验指纹；"
+                "dance_route.py 保留术语检索入口",
     },
     "image_design": {
         "层名": "图片设计供料层",
@@ -176,6 +192,47 @@ REGISTRY = {
         "判据": "资料来自 shootable_data.py 程序数据（非 MD）；指纹由 load_shootable.py 验真；"
                 "--check-text 拦文学化概括（尺度/氛围/评价）",
     },
+    "ecommerce": {
+        "层名": "商品供料层",
+        "技能": "fxai-ecommerce-video",
+        "资料数据": "fxai-ecommerce-video/scripts/product_feed_data.py::FEED",
+        "入口": "fxai-ecommerce-video/scripts/load_product_feed.py",
+        "产出资料": "商品供料包（商品身份锚定/卖点证据链/主播与出镜形态/场景素材/带货场景分镜骨架/合规口径/创意层集成）",
+        "取数命令": {
+            "product": _cmd("fxai-ecommerce-video/scripts/load_product_feed.py", "product"),
+            "selling_points": _cmd("fxai-ecommerce-video/scripts/load_product_feed.py", "selling_points"),
+            "cast": _cmd("fxai-ecommerce-video/scripts/load_product_feed.py", "cast"),
+            "scene": _cmd("fxai-ecommerce-video/scripts/load_product_feed.py", "scene"),
+            "storyboard": _cmd("fxai-ecommerce-video/scripts/load_product_feed.py", "storyboard"),
+            "compliance": _cmd("fxai-ecommerce-video/scripts/load_product_feed.py", "compliance"),
+            "routing": _cmd("fxai-ecommerce-video/scripts/load_product_feed.py", "routing"),
+            "full": _cmd("fxai-ecommerce-video/scripts/load_product_feed.py", "full"),
+        },
+        "验资料命令": lambda stage, proj: _cmd(
+            "fxai-ecommerce-video/scripts/load_product_feed.py", "--check-stamp", stage, _q(proj)),
+        "加载凭据命令": lambda stage, proj: _cmd(
+            "fxai-ecommerce-video/scripts/load_product_feed.py", "--stamp", stage, _q(proj)),
+        "判据": "资料来自 product_feed_data.py 程序数据（非 MD）；指纹由 load_product_feed.py 验真；"
+                "--check-product 校验商品档案必填字段、卖点档位与证据链",
+    },
+    "score": {
+        "层名": "通用配乐单点工具层（全管线按需挂载）",
+        "技能": "fxai-score-compose",
+        "资料数据": "fxai-score-compose/scripts/score_data.py::SPEC['00'-'07']",
+        "入口": "fxai-score-compose/scripts/score_compose.py",
+        "产出资料": "配乐规格.json 与纯器乐 WAV（场景/曲风/BPM/曲式能量/配器分层/cue 表/收尾）",
+        "取数命令": {
+            "spec": _cmd("fxai-score-compose/scripts/score_compose.py", '"<项目根>"', "--scene", '"舞蹈成片"', "--spec-only"),
+            "compose": _cmd("fxai-score-compose/scripts/score_compose.py", '"<项目根>"', "--scene", '"舞蹈成片"', "--out", '"dance_bgm.wav"'),
+            "validate": _cmd("fxai-score-compose/scripts/load_score_spec.py", "--validate"),
+        },
+        "验资料命令": lambda stage, proj: _cmd(
+            "fxai-score-compose/scripts/load_score_spec.py", "--check-stamp", "01", _q(proj)),
+        "加载凭据命令": lambda stage, proj: _cmd(
+            "fxai-score-compose/scripts/load_score_spec.py", "--stamp", "01", _q(proj)),
+        "判据": "单点生成工具，按场景传参复用；规格与音频时长偏差 <=0.2 秒、44100 Hz、无削波；"
+                "各主任务链在自身配乐环节挂载",
+    },
 }
 
 
@@ -191,6 +248,10 @@ STAGE_FEEDS = {
          "when": "写场景描述必读：画面只写可见事实，禁文学化概括"},
         {"layer": "film_spec", "stage": "catalog", "role": "摄影指导",
          "when": "拍摄与组接手法全目必读：16 册 §6 景别 8 / 机位 8 / 运镜 38 / 转场 25 + 可拍判据与 A/B/C 落地分级"},
+        {"layer": "ecommerce", "stage": "scene", "role": "商品策划",
+         "when": "带货场景设计必读：商品身份锚定、场景三类与卖点功能位"},
+        {"layer": "dance", "stage": "plan", "role": "编舞师", "when_dance": True,
+         "when": "含舞蹈镜必读：舞种风格与节奏、三段骨架、队形与取词用法"},
     ],
     "storyboard": [
         {"layer": "h3_spec", "stage": "writing", "role": "分镜师",
@@ -211,6 +272,10 @@ STAGE_FEEDS = {
          "when": "写分镜画面描述必读：画面只写可见事实，禁文学化概括"},
         {"layer": "film_spec", "stage": "catalog", "role": "分镜师",
          "when": "拍摄与组接手法全目必读：16 册 §6 景别 8 / 机位 8 / 运镜 38 / 转场 25 + 可拍判据与 A/B/C 落地分级"},
+        {"layer": "ecommerce", "stage": "storyboard", "role": "分镜师",
+         "when": "带货分镜必读：商品焦点位、七功能位顺序与分镜表最小字段集"},
+        {"layer": "dance", "stage": "storyboard", "role": "分镜师", "when_dance": True,
+         "when": "含舞蹈镜必读：骨架/卡点/队形/执行术语与上层调用契约"},
     ],
     "h3_prompt": [
         {"layer": "h3_spec", "stage": "writing", "role": "H3提示词工程师",
@@ -231,12 +296,16 @@ STAGE_FEEDS = {
          "when": "写提示词前必读：画面只写可见事实，禁文学化概括"},
         {"layer": "film_spec", "stage": "catalog", "role": "H3提示词工程师",
          "when": "拍摄与组接手法全目必读：16 册 §6 手册全目 + 可拍判据；A/B/C 落地映射见 h3_spec·camera（10 册 §七）"},
+        {"layer": "ecommerce", "stage": "storyboard", "role": "H3提示词工程师",
+         "when": "带货提示词必读：商品外观锚点与焦点位、包装文字口径指针"},
+        {"layer": "dance", "stage": "h3_prompt", "role": "H3提示词工程师", "when_dance": True,
+         "when": "含舞蹈镜必读：动作术语、卡点链、队形连续性与落点口径"},
     ],
     "render": [
         {"layer": "combat", "stage": "rules", "role": "H3提示词工程师", "when_fight": True,
          "when": "打斗专用·仅含打斗镜参考：打斗设计规则全文（确定性直读，不依赖动态关键词）；本片无打斗镜则整条跳过"},
-        {"layer": "dance", "stage": "query", "role": "H3提示词工程师",
-         "when": "仅舞蹈镜触发：舞步术语取词（本片无舞蹈镜则不取）"},
+        {"layer": "dance", "stage": "terms", "role": "H3提示词工程师", "when_dance": True,
+         "when": "仅舞蹈镜触发：舞步术语、卡点链与风格数据（本片无舞蹈镜则不取）"},
     ],
     "cover": [
         {"layer": "image_design", "stage": "cover", "role": "图片设计师",
@@ -245,12 +314,14 @@ STAGE_FEEDS = {
          "when": "提交生图前必读：把缺陷否定描述翻成正面写法，过 --check-prompt 门"},
         {"layer": "shootable", "stage": "public", "role": "执行者",
          "when": "写封面画面描述必读：画面只写可见事实，禁文学化概括"},
+        {"layer": "ecommerce", "stage": "product", "role": "图片设计师",
+         "when": "带货封面必读：商品身份锚定与外观一致性、素材路径口径"},
     ],
 }
 
 CONTRACT = {
     "程序": "feeder_registry.py",
-    "职责": "供料层资料注册表：登记四层程序入口与环节消费映射，供任务链环节程序化直读",
+    "职责": "供料层资料注册表：登记各层程序入口与环节消费映射，供任务链环节程序化直读",
     "真相源": "本文件 REGISTRY + STAGE_FEEDS（程序数据，不读 MD 手册）",
     "对外方法": {
         "契约": "python feeder_registry.py --contract",
@@ -270,8 +341,9 @@ def public_registry():
     out = {}
     for k, v in REGISTRY.items():
         row = {kk: vv for kk, vv in v.items() if kk not in ("验资料命令", "加载凭据命令")}
-        row["验资料命令"] = v["验资料命令"]("interaction", "<项目根>")
-        row["加载凭据命令"] = v["加载凭据命令"]("interaction", "<项目根>") if "加载凭据命令" in v else ""
+        first = next(iter(v["取数命令"]))
+        row["验资料命令"] = v["验资料命令"](first, "<项目根>")
+        row["加载凭据命令"] = v["加载凭据命令"](first, "<项目根>") if "加载凭据命令" in v else ""
         out[k] = row
     return out
 

@@ -47,6 +47,7 @@ DELIVER_PATTERNS = (
     re.compile(r"^(本集)?(交付清单|剧情介绍).*\.md$", re.I),          # 发布目录交付清单/剧情介绍
     re.compile(r"^封面\.json$", re.I),                                # 封面可复现配置源
     re.compile(r"^字幕\.(ass|srt|vtt)$", re.I),
+    re.compile(r"^subtitles_ep\d+_.*\.(ass|srt|vtt)$", re.I),
     re.compile(r"^音乐\.(wav|mp3|flac|m4a)$", re.I),
     re.compile(r"^\d+_.*_交付验收\.md$"),
     re.compile(r"^返修_\d+_.*_交付验收\.md$"),

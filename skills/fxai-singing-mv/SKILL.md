@@ -1,6 +1,6 @@
 ---
 name: fxai-singing-mv
-description: 演唱式 MV（对口型演唱 MV）创作管线。当用户说「做首歌出个 MV / 生成音乐并配视频 / MiniMax 数字人 MV / 演唱 MV / 对口型 MV / 单场景·多场景·多参考 MV / 音乐短视频」时使用。覆盖：音乐生成（Yue2 独唱 / MiniMax Music 3 对唱）→ 逐字对齐 → 千问2.1 人物与场景图 → H3 演唱提示词 → MiniMax 三种模式对口型 MV → 烧字幕 / 封面 / 成片。任务链 13 节点串行、每节点独立入口与门禁。不做：剧情/叙事 MV（→fxai-story-mv）、口播（→fxai-digital-human-video）、短剧（→fxai-short-drama）、纯生图（→fxai-comfyui-image-gen）、只生歌（→fxai-yue2）。
+description: 演唱式 MV（对口型演唱 MV）创作管线。当用户说「做首歌出个 MV / 生成音乐并配视频 / MiniMax 数字人 MV / 演唱 MV / 对口型 MV / 单场景·多场景·多参考 MV / 音乐短视频」时使用。覆盖：音乐生成（Yue2 独唱 / MiniMax Music 3 对唱 / ACE 独唱与男女对唱）→ 逐字对齐 → 千问2.1 人物与场景图 → H3 演唱提示词 → MiniMax 三种模式对口型 MV → 烧字幕 / 封面 / 成片。任务链 13 节点串行、每节点独立入口与门禁。不做：剧情/叙事 MV（→fxai-story-mv）、口播（→fxai-digital-human-video）、短剧（→fxai-short-drama）、纯生图（→fxai-comfyui-image-gen）、只生歌（→fxai-yue2）。
 agent_created: true
 ---
 
@@ -51,7 +51,7 @@ python scripts/task_entry.py --check                        # 任务名封装体
 
 ## 规范（程序内置，按需加载，无 md 手册）
 
-🔴 **12 册规范全文内置于 `scripts/singing_spec_data.py`（程序唯一真相源），磁盘 references/ 仅为存档、不作执行依据。** 由 `scripts/load_singing_spec.py` 聚合输出，带指纹与加载凭据（stamp）。
+🔴 **14 册规范全文内置于 `scripts/singing_spec_data.py` + `fxai-workflow/comfy_client.py`（程序唯一真相源），全部判据由程序执行，不靠文档约束。** 由 `scripts/load_singing_spec.py` 聚合输出，带指纹与加载凭据（stamp）；14 册（ACE）规范全文只由程序输出，口径唯一。
 
 ```bash
 python scripts/load_singing_spec.py --list          # 列全部规范键(01-12)+指纹
@@ -74,6 +74,8 @@ python scripts/load_singing_spec.py --check-stamp 10 <项目> # 验加载凭据
 | 10 | 提示词写作规范 | 🔴 写/改提示词前必读：六段式 + 原音频对口型铁律 |
 | 11 | 多语种双语显示规范 | 多语种歌必读 |
 | 12 | 间奏段写法实例 | 前奏/间奏/尾奏、段内先后起唱 |
+| 13 | 音乐生成前交接规范 | 立项定稿、写词定稿、出音乐之前 |
+| 14 | 音乐生成-ACE | `music_model=ace` 出歌时必读：两段式 plan+abc、4096 预算、时长上限、独唱/男女对唱写法 |
 
 ## 复用边界（不重复造轮子）
 
@@ -97,6 +99,7 @@ python scripts/load_singing_spec.py --check-stamp 10 <项目> # 验加载凭据
 3. **Music3 对唱门禁**：提交生成前跑 `music3_duet_gate.py <歌词单.md>`，退出码 1 即整改。写 caption 前查 `fxai-music-style-dict` 官方卡片。
 4. **字幕是场景设计前置**：`人声.wav`→静音切片→逐字校准→弱区重识别→`subtitle_gate` 三道核定→才允许写分镜/生图。详见规范键 03。
 5. **任务链串行**：按 `任务链.json` 逐节点递进，产物齐全且门禁退出码 0 才进下一节点；状态只由 `chain_run.py` 写；质检并入出图节点门禁，不单设节点。
+6. **ACE 独立调用规范**：`music_model=ace` 出歌前必跑 `music_duration.py --apply` 定 `music_duration`（与 M3 同一套 BPM+歌词字数算法，上限 600s）；Caption+Lyric 不超 4096 字符、8.seconds 必接 7[1] 由 `MUSIC_MODEL_SPEC["ace"]` / `validate_music_calling` / `_check_ace_wiring` 硬拦。支持独唱与男女对唱：对唱判据唯一真相源 `ACE_DUET_RULES` / `audit_ace_duet()`，提交前跑 `ace_duet_gate.py`（与 M3 相反，ACE 允许且推荐在歌词段落标签修饰里写 Male/Female/Duet 声部），详见规范键 14。
 
 ## 指针（跨技能事实源）
 

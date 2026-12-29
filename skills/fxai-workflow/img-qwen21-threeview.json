@@ -75,18 +75,6 @@
       "title": "加载VAE"
     }
   },
-  "79": {
-    "inputs": {
-      "anything": [
-        "117",
-        2
-      ]
-    },
-    "class_type": "FxAiCleanGpu",
-    "_meta": {
-      "title": "清理显存占用"
-    }
-  },
   "117": {
     "inputs": {
       "目录": "fxai_outputdir",
@@ -146,6 +134,20 @@
     "class_type": "FxAiQwenImage21ThreeView",
     "_meta": {
       "title": "凤希AI - 千问2.1三视图生成器"
+    }
+  },
+  "81": {
+    "inputs": {
+      "卸载所有模型": true,
+      "清空CUDA显存": true,
+      "输入": [
+        "117",
+        2
+      ]
+    },
+    "class_type": "FxAiReleaseResources",
+    "_meta": {
+      "title": "凤希AI - 释放资源"
     }
   }
 }

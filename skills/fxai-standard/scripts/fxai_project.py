@@ -79,8 +79,8 @@ STAGE_CN = {'script': '剧本', 'image': '画面', 'audio': '音频', 'video': '
 try:
     from catkit import CATEGORIES  # 类别表：fxai-standard/categories.json（唯一事实源）
 except ImportError:  # 类别表缺失时兜底，判据仍以 categories.json 为准
-    CATEGORIES = ('drama', 'anime', 'mv', 'music', 'image', 'voiceover', 'slide',
-                  'ad', 'novel', 'wechat', 'remake', 'other')
+    CATEGORIES = ('drama', 'anime', 'storymv', 'mv', 'dance', 'music', 'image', 'voiceover', 'slide',
+                  'ad', 'ecommerce', 'novel', 'wechat', 'remake', 'other')
 
 
 def now():
@@ -263,6 +263,14 @@ def cmd_init(root, a):
         obj['summary'] = a.summary.strip()
     if not obj['title']:
         obj['title'] = os.path.basename(root.rstrip('\\/')) or '未命名项目'
+    from render_out_dirs import out_dir as _out_dir
+    _sd = _out_dir(obj.get('category', ''), obj.get('skill', ''))
+    if _sd:
+        rt = obj.get('runtime')
+        if not isinstance(rt, dict):
+            rt = {}
+            obj['runtime'] = rt
+        rt.setdefault('fxai_outputdir', _sd)
     save(root, obj)
     made = ensure_memory(root, obj)
     try:
@@ -328,8 +336,32 @@ def cmd_runtime(root, a):
     rt['生成服务地址'] = a.url.strip()
     if a.backend:
         rt['生成后端'] = a.backend.strip()
+    if a.out_dir:
+        seg = a.out_dir.strip().strip('/')
+        ok, white = _server_subdir_ok(seg)
+        if not ok:
+            raise ValueError('fxai_outputdir「%s」不在服务端固定目录白名单内（%s）' % (seg, white))
+        rt['fxai_outputdir'] = seg
     save(root, obj)
-    return 0, '已记录生成服务地址：%s' % a.url.strip()
+    msg = '已记录生成服务地址：%s' % a.url.strip()
+    if a.out_dir:
+        msg += '；fxai_outputdir：%s' % a.out_dir.strip().strip('/')
+    return 0, msg
+
+
+def _server_subdir_ok(name):
+    """白名单唯一真源取 fxai-workflow/comfy_client.py，不在标准层复制一份。"""
+    scripts = os.path.dirname(os.path.abspath(__file__))
+    p = os.path.join(os.path.dirname(os.path.dirname(scripts)),
+                     'fxai-workflow', 'comfy_client.py')
+    if not os.path.isfile(p):
+        return True, ''
+    import re
+    with open(p, 'r', encoding='utf-8') as fp:
+        text = fp.read()
+    m = re.search(r'SERVER_SUBDIR_WHITELIST\s*=\s*frozenset\(\{(.*?)\}\)', text, re.S)
+    wl = set(re.findall(r'"([^"]+)"', m.group(1))) if m else set()
+    return (name in wl), '/'.join(sorted(wl))
 
 
 def cmd_deliver(root, a):
@@ -571,10 +603,11 @@ def main(argv):
     p.add_argument('--json', action='store_true')
     p.add_argument('--require', action='store_true', help='未定位到项目时返回 3')
 
-    p = sub.add_parser('runtime', help='记录本次生成实际使用的服务地址')
+    p = sub.add_parser('runtime', help='记录本次生成实际使用的服务地址与fxai_outputdir')
     p.add_argument('root')
     p.add_argument('--url', required=True, help='本次提交用的服务地址（含协议与端口）')
     p.add_argument('--backend', default='', help='生成后端标识（如 ComfyUI@127.0.0.1:8188）')
+    p.add_argument('--out-dir', default='', help='fxai_outputdir（服务端固定目录白名单内，如 mv_multiref / sucai）')
 
     p = sub.add_parser('check', help='校验清单结构')
     p.add_argument('root')

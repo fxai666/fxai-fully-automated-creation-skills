@@ -46,7 +46,7 @@ agent_created: true
 | `python scripts/load_swap_spec.py 12`（程序规范数据，原 `references/12`） | 立项 / 执行角色替换任务链：8 节点序列（按需 9 节点含仙宫云贴片）、门禁、具名模式挂接、口播唇形同步、原片对比、主体绑定规则；全文内嵌在 `specs/spec_12.py` |
 | `scripts/load_swap_spec.py` / `specs/spec_*.py` | 角色替换链规范加载器：各节点 feeds 的读取命令入口，`--list` 列全部规范键与指纹，`--stamp/--check-stamp` 落验加载凭据；规范全文唯一真相源在 `specs/`，任务链全程程序直读、零 MD 翻阅 |
 | `scripts/swap_init.py` / `scripts/swap_prompt_gate.py` | 建链立项（`--sticker` 按需追加仙宫云贴片环节；生成任务链 + 文件索引 + 标准六段式提示词骨架）/ 提示词六段式标准格式门禁 |
-| `scripts/swap_sticker.py` | 仙宫云信息贴片（按需）：三拍推广卡叠到原片对比、命名 `<母版stem>_仙宫云.mp4`、打 AIGC 标并验收；立项带 `--sticker` 时用 |
+| `scripts/swap_sticker.py` | 仙宫云信息贴片（按需）薄封装：转调独立技能 `fxai-xiangongyun-infocard/scripts/xgy_infocard.py`，按公共命名规范输出 `成片_<宽>x<高>_仙宫云.mp4`（MP4，AIGC 标）；立项带 `--sticker` 时用 |
 | `assets/全场景替换提示词-*.md`、`assets/纯器乐配乐caption-*.md` | 全场景替换选提示词模板与 BGM caption 档位时 |
 | `assets/主体替换提示词-*.md` | 主体替换选提示词模板时（默认＝人物、动物＝动物与静物） |
 | `assets/只换脸提示词-默认.md` | 只换脸选提示词模板时 |

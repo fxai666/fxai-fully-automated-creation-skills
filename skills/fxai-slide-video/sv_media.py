@@ -20,6 +20,7 @@ _HERE = pathlib.Path(__file__).parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 import sv_layout          # 项目存储格式的唯一执行点：落盘一律走它，产物进 `<工作区>/<项目名>/`
+import sv_bgm             # 配乐档模型清单的执行点（唯一真相源在 fxai-workflow 的 MUSIC_MODEL_SPEC）
 
 # 公共件：混排素材槽（图片轮播 / 视频 / 网页 → 一条槽内视频流）
 _ML = pathlib.Path(__file__).resolve().parent.parent / "fxai-mixed-layout"
@@ -636,8 +637,8 @@ def main():
                     help="--bgm auto 带唱时的歌词文本")
     ap.add_argument("--bgm-lyrics-file", dest="bgm_lyrics_file", default=None,
                     help="--bgm auto 带唱时从 .txt 读歌词")
-    ap.add_argument("--bgm-model", dest="bgm_model", default="sa3", choices=["sa3", "minimax3", "yue2"],
-                    help="--bgm auto 用哪个音乐模型（默认 minimax3；yue2 更慢但可给更长）")
+    ap.add_argument("--bgm-model", dest="bgm_model", default="sa3", choices=sv_bgm.bgm_models(),
+                    help="--bgm auto 用哪个音乐模型（默认 sa3 专用配乐；可选 ace / minimax3 / yue2，清单取自 MUSIC_MODEL_SPEC）")
     ap.add_argument("--cover", default=None,
                     help="视频封面 PNG：烧完字幕就铺首帧（10 帧/0.4s，垫音照旧），落 成片_*_带封面.mp4。"
                          "🔴 铺封面一定排在 BGM 之前 —— BGM 是最后一道，从第 0 帧（封面第一帧）铺满整片")
@@ -809,7 +810,6 @@ def main():
     bgm_vocal = "none"
     if a.bgm:
         if str(a.bgm).strip().lower() == "auto":
-            import sv_bgm
             _need = int(dur(merged)) + 2          # 比成片多一点，末尾多留余量不断乐
             _lyr = a.bgm_lyrics
             if a.bgm_lyrics_file:
@@ -829,9 +829,8 @@ def main():
                      ("带唱：" + bgm_vocal) if sv_bgm.is_vocal(bgm_vocal) else "纯器乐"),
                   flush=True)
         # 音量：显式给出优先；否则纯器乐 0.20、带唱 0.15（有词要和口播抢注意力，垫更后）
-        import sv_bgm as _sb
         if a.bgm_volume is None:
-            a.bgm_volume = _sb.VOL_VOCAL if _sb.is_vocal(bgm_vocal) else _sb.VOL_INSTRUMENTAL
+            a.bgm_volume = sv_bgm.VOL_VOCAL if sv_bgm.is_vocal(bgm_vocal) else sv_bgm.VOL_INSTRUMENTAL
         _bgm_file = a.bgm
         print("[bgm] 配乐就绪 → %s（vol %.2f）；混音排在铺封面之后，从第 0 帧铺满整片"
               % (sv_layout.rel(base, _bgm_file), a.bgm_volume), flush=True)
@@ -867,8 +866,7 @@ def main():
     try:
         if a.bgm:
             _nm = pathlib.Path(a.bgm).name
-            import sv_bgm as _sb2
-            _voc = "，带唱" if _sb2.is_vocal(bgm_vocal) else ""
+            _voc = "，带唱" if sv_bgm.is_vocal(bgm_vocal) else ""
             _bgm_txt = (("含背景配乐（自动生成 %s%s，vol %.2f）" % (_nm, _voc, a.bgm_volume))
                         if bgm_auto else ("%s%s（vol %.2f）" % (_nm, _voc, a.bgm_volume)))
         else:

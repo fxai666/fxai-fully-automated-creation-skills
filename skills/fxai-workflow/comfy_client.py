@@ -209,8 +209,10 @@ WORKFLOWS = {
     # 音乐生成：sa3（Stable Audio 3 专用配乐——纯器乐垫底、seconds 精确等长，**配乐默认走这条**）
     #           yue2（本地 YuE2，结构标签，出歌，无男女声标签）
     #           minimax3（MiniMax Music 3，支持男女对唱——人声性别/音色写在 Caption 的 Vocal Details）
+    #           ace（ACE 音乐生成，Caption+英文结构标签歌词，GenerateABC→plan+abc→生成；
+    #               须指定时长上限；空歌词/[Instrumental] 出纯器乐配乐，带词支持独唱/男女对唱）
     "music": {"sa3": "music-sa3-api.json", "yue2": "music-yue2-api.json",
-              "minimax3": "music-minimax3-api.json"},
+              "minimax3": "music-minimax3-api.json", "ace": "music-ace-api.json"},
     # 音乐翻唱（fxai-yue2-cover）：参考音频→SheetSage2 抽 ABC 旋律→Yue2 按新风格/歌词重唱
     "songcover": {"yue2": "music-yue2-cover-api.json"},
     "charview4": {"qwen21": "img-qwen21-fourview.json"},
@@ -309,6 +311,8 @@ IMAGE_MODEL_SPEC = {
         "size_step": 16,
         "size_default": (1920, 1080),
         "size_presets": ((1920, 1080), (3072, 5472), (5472, 3072), (4096, 4096)),
+        "effective_mp": (4, 20),
+        "native_mp": 16,
     },
 }
 # 两种模型的图片引用标签写法都认（节点层自动互转），校验按任意一种算命中
@@ -337,6 +341,251 @@ def clamp_image_size(value, name="width", model=None):
         print("[gen] %s %d → %d（%s 要求 %d~%d 且 %d 的整数倍）"
               % (name, n, clamped, spec["label"], lo, hi, step))
     return clamped
+
+
+def native_canvas(width, height, model=None):
+    """送模画布：无 native_mp 的模型沿用目标尺寸；有 native_mp 的按目标宽高比提到原生档。"""
+    spec = image_model_spec(model)
+    lo, hi, step = spec["size_min"], spec["size_max"], spec["size_step"]
+    w = max(lo, min(hi, int(width) // step) * step)
+    h = max(lo, min(hi, int(height) // step) * step)
+    mp = spec.get("native_mp")
+    if not mp:
+        return w, h
+    ratio = w / float(h)
+    gw = int((mp * 1_000_000 * ratio) ** 0.5 / step) * step
+    gh = int((mp * 1_000_000 / ratio) ** 0.5 / step) * step
+    if max(gw, gh) > hi:
+        s = hi / float(max(gw, gh))
+        gw, gh = int(gw * s / step) * step, int(gh * s / step) * step
+    return max(lo, gw), max(lo, gh)
+
+
+# ---------- 音乐模型调用规范（程序化唯一真相源） ----------
+# 按模型 slug 集中登记「输入写法 / 时长口径 / 标签 / 送模前校验」，
+# 出音乐入口（gen_music.py / mv_pipeline.py）统一按本表分流，不靠文档约束。
+# ace = ACE 音乐生成（Comfy-Org/ACE-Music-V1-Flash，checkpoints 整包）。
+MUSIC_MODEL_SPEC = {
+    "sa3": {
+        "label": "Stable Audio 3",
+        "workflow": "music-sa3-api.json",
+        "caption": "一句话纯器乐描述",
+        "lyrics": None,
+        "duration_required": True,
+        "duration_min": 1,
+        "duration_max": 300,
+        "spec_key": None,
+        # 配乐档登记：dedicated=专用纯器乐配乐，vocal=False=不接受带唱参数
+        "bgm": {"role": "dedicated", "vocal": False},
+    },
+    "yue2": {
+        "label": "YuE2",
+        "workflow": "music-yue2-api.json",
+        "caption": "一句话式风格串",
+        "lyrics": "中文 5 标签 [前奏][主歌][副歌][桥段][尾奏]，标签独占一行",
+        "duration_required": False,  # 工作流锁 360s，music_duration 不生效
+        "duration_min": 1,
+        "duration_max": 360,
+        "spec_key": "08",
+        "bgm": {"role": "general", "vocal": True},
+    },
+    "minimax3": {
+        "label": "MiniMax Music 3",
+        "workflow": "music-minimax3-api.json",
+        "caption": "三段式结构化描述（Global Metadata / Vocal Details / Arrangement；Vocal Details 必写人声性别）",
+        "lyrics": "英文 14 结构标签 + 歌词，标签独占一行",
+        "duration_required": True,
+        "duration_min": 1,
+        "duration_max": 300,
+        "spec_key": "09",
+        "bgm": {"role": "general", "vocal": True},
+    },
+    "ace": {
+        "label": "ACE 音乐生成",
+        "workflow": "music-ace-api.json",
+        "caption": "自由文本风格描述（Caption 管怎么唱，与 Lyric 拼装后截断 4096 字符）",
+        "lyrics": "英文结构标签 + 歌词，标签独占一行；空歌词按 [Instrumental] 处理",
+        # 对唱判据唯一真相源 = ACE_DUET_RULES + audit_ace_duet（不另立 MD 口径）
+        "lyrics_tag_modifiers": True,
+        "vocal_modes": {
+            "solo": "Caption 写 male vocal / female vocal + 音色；歌词标签不带声部修饰",
+            "duet": "Caption 用 duet (male + female) / male and female vocals 绑定两声部性别与音色；"
+                    "歌词段落标签用 - / : 修饰写 Male Lead / Female Vocal / Male & Female Vocals / Duet Harmonies"
+                    "（与 minimax3 相反：ACE 允许且推荐在标签修饰里写声部归属）",
+        },
+        "duration_required": True,
+        "duration_min": 0.08,
+        "duration_max": 600,
+        "duration_step": 0.04,
+        "prompt_budget": 4096,
+        "frames_per_second": 25,
+        "plan_mode": "generate（AceMusicFlashGenerateABC 出 YAML plan + ABC）→ use supplied plan（TextEncodeAceMusicFlash）",
+        "seconds_must_link": "8.seconds <- 7.seconds（严禁写死静态秒数）",
+        "sampler": "ab3 / steps 15 / cfg 1 / simple / denoise 1",
+        "spec_key": "14",
+        # ACE 可作纯器乐配乐（空歌词/[Instrumental]），也可带唱/男女对唱
+        "bgm": {"role": "general", "vocal": True, "instrumental_lyrics": "[Instrumental]",
+                "caption": "英文白名单纯器乐描述（只列要什么乐器、不写否定词）"},
+    },
+}
+
+
+# ---------- 配乐档登记（程序唯一真相源 = MUSIC_MODEL_SPEC 的 bgm 字段） ----------
+# 新增/移除配乐模型只改 MUSIC_MODEL_SPEC，sv_bgm.py / sv_media.py / sv_pipeline.py 的
+# --bgm-model 选项与送模校验自动跟随，不另维护一份模型清单。
+_BGM_NEG_RE = re.compile(
+    r"\b(?:no|not|without|never|don't|dont|avoid)\b|不要|禁止|不含|无人声|无鼓|不抢", re.I)
+
+
+def bgm_models():
+    """返回已登记为配乐档的模型 slug 元组（顺序同 WORKFLOWS['music']）。"""
+    return tuple(m for m in WORKFLOWS["music"]
+                 if m in MUSIC_MODEL_SPEC and "bgm" in MUSIC_MODEL_SPEC[m])
+
+
+def validate_bgm_calling(model, caption, lyrics, duration=None, want_vocal=False):
+    """配乐送模校验；失败抛 ValueError。
+
+    - 模型必须在 bgm_models() 内（MUSIC_MODEL_SPEC 登记了 bgm 字段）；
+    - 专用配乐模型（sa3）禁带唱；
+    - ACE 纯器乐档：Caption 走白名单（不写否定词）、Lyric 必须为空或 [Instrumental]；
+    - ACE 带唱档 / 全档：复用 validate_music_calling('ace', ...) 的时长、4096 预算、
+      标签独占行与男女对唱判据，不另立规则。
+    """
+    spec = music_model_spec(model)
+    m = spec["model"]
+    bgm = spec.get("bgm")
+    if not bgm:
+        raise ValueError("[%s] 未登记为配乐档，可用配乐模型：%s" % (m, ", ".join(bgm_models())))
+    if want_vocal and not bgm.get("vocal", False):
+        raise ValueError("[%s] 是专用纯器乐配乐模型，不支持带唱；"
+                         "要带唱请换通用音乐模型：%s"
+                         % (m, " / ".join(x for x in bgm_models()
+                                          if MUSIC_MODEL_SPEC[x]["bgm"].get("vocal"))))
+    if m == "ace":
+        cap = str(caption or "").strip()
+        lyr = str(lyrics or "").strip()
+        instrumental = bgm.get("instrumental_lyrics", "[Instrumental]")
+        if not want_vocal:
+            if lyr and lyr != instrumental:
+                raise ValueError("[ace] 纯器乐配乐的 Lyric 须为空或 %s（带唱请同时给 --bgm-vocal 与歌词）"
+                                 % instrumental)
+            if _BGM_NEG_RE.search(cap):
+                raise ValueError("[ace] 纯器乐配乐 Caption 只写「要什么乐器」，不写否定词"
+                                 "（否定词会把概念送进模型、反而召来人声）")
+        validate_music_calling("ace", cap, lyr, duration, vocal_mode="auto")
+    return True
+
+
+def music_model_spec(model=None):
+    """按模型 slug 取音乐调用规范（music 任务）。model=None → 任务默认模型。"""
+    m = model or _MODEL_OVERRIDE.get("music") or DEFAULT_MODEL.get("music")
+    spec = MUSIC_MODEL_SPEC.get(m)
+    if not spec:
+        raise ValueError("音乐生成无模型 %r，可用模型: %s" % (m, ", ".join(MUSIC_MODEL_SPEC)))
+    return dict(spec, model=m)
+
+
+# ---------- ACE 男女对唱书写判据（程序唯一真相源） ----------
+# 判据来源：ACE-Music-V1-Flash 官方 examples.json 200 条示例（49 条男女声/对唱，47 条在
+# lyrics 段落标签修饰里写 male/female 声部）。与 MiniMax Music 3 相反：ACE 允许且推荐在
+# 段落标签修饰里逐段引导声部归属，不写「（男）」「男：」这类会被当歌词唱出的标记。
+ACE_DUET_RULES = {
+    "duet_intent": re.compile(
+        r"\bduet\b|\b(?:male|female)\s+(?:and|&|\+)\s+(?:female|male)\b|男女对唱|对唱", re.I),
+    "male": re.compile(r"\bmale\b|\bman\b|男声|男歌手|男生", re.I),
+    "female": re.compile(r"\bfemale\b|\bwoman\b|女声|女歌手|女生", re.I),
+    "tag_line": re.compile(r"^\[([^\]]+)\]\s*$"),
+    "tag_vocal": re.compile(r"\bmale\b|\bfemale\b|\bduet\b|\bboth\b|男声|女声|对唱", re.I),
+    "body_singer_prefix": re.compile(
+        r"^\s*(?:[（(]\s*(?:男|女|male|female)\s*[）)]|(?:男|女|male|female)\s*[:：])", re.I),
+    "body_vocal_tag": re.compile(r"\[[^\]]*(?:\bmale\b|\bfemale\b|\bduet\b|男声|女声)[^\]]*\]", re.I),
+}
+
+
+def audit_ace_duet(caption, lyrics, vocal_mode="auto"):
+    """ACE 对唱书写规范硬判据，返回 ERROR 列表（空=通过）。
+
+    vocal_mode: auto（按 caption/lyrics 自动判对唱意图）/ duet（强制按对唱验）/ solo（跳过对唱规则）。
+    """
+    cap = str(caption or "").strip()
+    lyr = str(lyrics or "").strip()
+    intent = (vocal_mode == "duet"
+              or (vocal_mode == "auto" and bool(ACE_DUET_RULES["duet_intent"].search(cap))))
+    lines = [ln.strip() for ln in lyr.splitlines() if ln.strip()]
+    tags = [m.group(1) for ln in lines for m in [ACE_DUET_RULES["tag_line"].match(ln)] if m]
+    body_lines = [ln for ln in lines if not ACE_DUET_RULES["tag_line"].match(ln)]
+    if vocal_mode == "auto" and not intent:
+        intent = any(ACE_DUET_RULES["tag_vocal"].search(t) for t in tags)
+    if not intent:
+        return []
+
+    errs = []
+    has_m = bool(ACE_DUET_RULES["male"].search(cap))
+    has_f = bool(ACE_DUET_RULES["female"].search(cap))
+    if not (has_m and has_f):
+        errs.append("Caption 未同时绑定男女声：须写 duet (male + female) / male and female vocals 等，"
+                    "并给出两人音色；只写 vocal 易漂成独唱或纯音乐")
+    if not any(ACE_DUET_RULES["tag_vocal"].search(t) for t in tags):
+        errs.append("歌词段落标签缺声部修饰：ACE 对唱须用 [Verse 1 - Male Lead] / "
+                    "[Verse 2 - Female Vocal] / [Chorus - Male & Female Vocals] 逐段引导")
+    if tags and not (has_m or has_f):
+        errs.append("Caption 未声明任何性别而标签写了声部，易自相矛盾")
+    elif tags and (has_m ^ has_f):
+        only = "男声" if has_m else "女声"
+        errs.append("Caption 只写了%s，与歌词标签里的异性声部自相矛盾；要么两声部都写，要么统一" % only)
+    for no, ln in enumerate(body_lines, 1):
+        if ACE_DUET_RULES["body_singer_prefix"].match(ln):
+            errs.append("歌词正文写了演唱者标记（会被当歌词唱出）：%r" % ln[:30])
+        if ACE_DUET_RULES["body_vocal_tag"].search(ln):
+            errs.append("歌词正文内嵌人声标签（声部只写在独占一行的段落标签修饰里）：%r" % ln[:30])
+    return errs
+
+
+def validate_music_calling(model, caption, lyrics, duration=None, vocal_mode="auto"):
+    """送模前按 MUSIC_MODEL_SPEC 做调用规范校验；失败抛 ValueError。
+
+    ace 独立判据（与 nodes_ace.py / ace_music_flash.py / 官方 examples.json 对齐）：
+      1. duration 必填，落在 [0.08, 600]（是上限、不是目标，模型可提前收尾）；
+      2. caption + lyrics 拼装后的 chat 用户段不超 4096 字符（超长会被 tokenizer 静默截断）；
+      3. 结构标签独占一行；歌词为空时模型自动按 [Instrumental] 出纯器乐；
+      4. 男女对唱走 audit_ace_duet()：Caption 绑定男女声 + 段落标签修饰写声部归属，
+         正文禁「（男）」「男：」等演唱者标记；声部引导是软约束，生成后用 f0/听感复核。
+    """
+    spec = music_model_spec(model)
+    m = spec["model"]
+    if m == "ace":
+        if duration is None:
+            raise ValueError("[ace] 必须指定时长上限（music_duration）：先跑 music_duration.py --apply")
+        try:
+            d = float(duration)
+        except (TypeError, ValueError):
+            raise ValueError("[ace] 时长须为数字秒，实际 %r" % (duration,))
+        if not (spec["duration_min"] <= d <= spec["duration_max"]):
+            raise ValueError("[ace] 时长须在 %g~%g 秒，实际 %g" % (
+                spec["duration_min"], spec["duration_max"], d))
+        cap = str(caption or "").strip()
+        normalized = "\n".join(line.strip() for line in str(lyrics or "").splitlines())
+        chat_user = "# Caption\n%s\n\n# Lyric\n%s\n" % (cap, normalized)
+        if len(chat_user) > spec["prompt_budget"]:
+            raise ValueError("[ace] Caption+Lyric 拼装长度 %d > %d 字符上限，须精简后送模"
+                             % (len(chat_user), spec["prompt_budget"]))
+        for ln in normalized.splitlines():
+            if ln.startswith("[") and not ln.endswith("]"):
+                raise ValueError("[ace] 结构标签须独占一行，发现混写行：%r" % ln)
+        duet_errs = audit_ace_duet(cap, normalized, vocal_mode=vocal_mode)
+        if duet_errs:
+            raise ValueError("[ace] 对唱书写规范不合：\n  - %s" % "\n  - ".join(duet_errs))
+        return True
+    if spec["duration_required"] and duration is not None:
+        try:
+            d = float(duration)
+        except (TypeError, ValueError):
+            raise ValueError("[%s] 时长须为数字秒，实际 %r" % (m, duration))
+        if not (spec["duration_min"] <= d <= spec["duration_max"]):
+            raise ValueError("[%s] 时长须在 %g~%g 秒，实际 %g" % (
+                m, spec["duration_min"], spec["duration_max"], d))
+    return True
 
 
 # 向后兼容别名：WF_* 指向各任务「默认模型」工作流（produce_song.py 等仍可直用）。
@@ -826,7 +1075,7 @@ def submit_workflow(wf_path, params, optional_keys=None, validate=True, tag="run
             if isinstance(_node, dict) and _node.get("class_type") == "FxAiReleaseResources":
                 _inp = _node.setdefault("inputs", {})
                 if "输入" not in _inp and _loop:
-                    _inp["输入"] = [_loop, 1]
+                    _inp["输入"] = [_loop, 0]
     # ★ 模型名自动适配：服务器升级后文件名变了 → 换成服务器上实际有的那个，并写回工作流文件。
     # 服务器名字没变时这一步零动作（不打印、不写文件）。
     _ch, _un = repair_models(_wf, tag=tag)
@@ -1495,7 +1744,7 @@ def _check_multiref_lines(ld):
 # 各工作流传值规范（节点 id + 字段 + 期望类型）。kind 与 gen_* 调用时传入的值对应。
 WF_SPECS = {
     "music": {
-        "desc": "音乐生成（三套工作流任选：Stable Audio 3 专用配乐 / Yue2 / MiniMax Music 3）",
+        "desc": "音乐生成（四套工作流任选：Stable Audio 3 专用配乐 / Yue2 / MiniMax Music 3 / ACE 音乐生成）",
         # ★ any_of：同一 kind 下有多套模型工作流时，任一变体校验通过即放行。
         #   新增音乐模型只需在此追加一个分支，不动其它任务。
         "any_of": [
@@ -1523,6 +1772,21 @@ WF_SPECS = {
                     ("54", "text", str),
                     ("48", "seconds", (int, float)),
                     ("56", "目录", str),
+                ],
+            },
+            {
+                "desc": "ACE 音乐生成（music-ace-api.json，Caption+英文结构标签，支持独唱/男女对唱，须指定时长上限）",
+                "wiring": "ace",
+                "required": [
+                    ("2", "value", str),   # Caption：fxai_prompt
+                    ("3", "value", str),   # Lyrics：fxai_lyrics
+                    ("4", "value", (int, float)),  # 时长上限：fxai_music_duration（裸数字）
+                    ("6", "plan_mode", str),
+                    ("7", "plan_mode", str),
+                    ("7", "plan_mode.plan", list),  # 必须接 6 输出 1（plan）
+                    ("7", "abc", list),             # 必须接 6 输出 0（abc）
+                    ("8", "seconds", list),         # 必须接 7 输出 1，写死静态值会断链
+                    ("19", "目录", str),
                 ],
             },
         ],
@@ -1614,16 +1878,20 @@ def validate_workflow_payload(wf, kind=None, tag="run"):
         if "any_of" in spec:
             # 同一 kind 下多套模型工作流：任一分支校验通过即放行。
             errs = []
+            matched = None
             for _br in spec["any_of"]:
                 try:
                     _check_required_fields(wf, _br["required"], kind, tag)
                     errs = []
+                    matched = _br
                     break
                 except RuntimeError as e:
                     errs.append("%s → %s" % (_br.get("desc", "?"), e))
             if errs:
                 raise RuntimeError("[%s] 工作流(%s) 不匹配任何已登记变体：\n  - %s"
                                    % (tag, kind, "\n  - ".join(errs)))
+            if matched and matched.get("wiring") == "ace":
+                _check_ace_wiring(wf, tag)
         else:
             _check_required_fields(wf, spec["required"], kind, tag)
         if kind == "multiref":
@@ -1649,6 +1917,42 @@ def _check_required_fields(wf, required, kind, tag):
             continue
         if not _type_ok(val, ftype):
             raise RuntimeError("[%s] 工作流(%s) 节点 %s 字段「%s」类型应为 %s，实际 %s（值=%r）" % (tag, kind, nid, field, ftype, type(val), val))
+    return True
+
+
+def _check_ace_wiring(wf, tag):
+    """ACE 独立调用规范的硬连线门禁：plan/abc/seconds/duration 必须由源头节点接线给出。
+
+    依据 nodes_ace.py + ace_music_flash.py：6 出 YAML plan(槽1) 与 ABC 乐谱(槽0)，
+    7 复用二者并输出真实 seconds(槽1) 给 8；8.seconds 写死静态值会与真实音频长度错位。
+    """
+    expect = {
+        ("6", "clip"): ("1", 1, "CheckpointLoaderSimple.CLIP"),
+        ("6", "caption"): ("2", 0, "Caption"),
+        ("6", "lyrics"): ("3", 0, "Lyrics"),
+        ("6", "duration"): ("4", 0, "Maximum duration"),
+        ("6", "seed"): ("5", 0, "SeedNode"),
+        ("7", "clip"): ("1", 1, "CheckpointLoaderSimple.CLIP"),
+        ("7", "caption"): ("2", 0, "Caption"),
+        ("7", "lyrics"): ("3", 0, "Lyrics"),
+        ("7", "duration"): ("4", 0, "Maximum duration"),
+        ("7", "seed"): ("5", 0, "SeedNode"),
+        ("7", "plan_mode.plan"): ("6", 1, "GenerateABC.plan"),
+        ("7", "abc"): ("6", 0, "GenerateABC.abc"),
+        ("8", "seconds"): ("7", 1, "TextEncodeAceMusicFlash.seconds"),
+        ("10", "seed"): ("5", 0, "SeedNode"),
+    }
+    bad = []
+    for (nid, field), (src, slot, label) in expect.items():
+        v = wf.get(nid, {}).get("inputs", {}).get(field)
+        if not (isinstance(v, list) and len(v) == 2 and str(v[0]) == src and v[1] == slot):
+            bad.append("%s.%s 须接 [%r,%d]（%s），实际 %r" % (nid, field, src, slot, label, v))
+    if wf.get("6", {}).get("inputs", {}).get("plan_mode") != "generate":
+        bad.append("6.plan_mode 须为 'generate'（由 6 统一产出 plan 与 abc）")
+    if wf.get("7", {}).get("inputs", {}).get("plan_mode") != "use supplied plan":
+        bad.append("7.plan_mode 须为 'use supplied plan'（复用 6 的 plan，避免二次生成）")
+    if bad:
+        raise RuntimeError("[%s] ACE 调用规范·连线不合：\n  - %s" % (tag, "\n  - ".join(bad)))
     return True
 
 

@@ -84,7 +84,7 @@ def main():
         parts, labels = [], []
         for i, _ in enumerate(clips):
             parts.append("[%d:v]scale=%d:%d:force_original_aspect_ratio=increase,"
-                         "crop=%d:%d,setsar=1,fps=25[v%d]" % (i, w, h, w, h, i))
+                         "crop=%d:%d,setsar=1,fps=24[v%d]" % (i, w, h, w, h, i))
             parts.append("[%d:a]aformat=sample_fmts=fltp:channel_layouts=stereo,"
                          "aresample=48000[a%d]" % (i, i))
             labels.append("[v%d][a%d]" % (i, i))

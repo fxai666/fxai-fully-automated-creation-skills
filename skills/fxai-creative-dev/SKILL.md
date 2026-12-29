@@ -1,6 +1,6 @@
 ---
 name: fxai-creative-dev
-description: 创意开发层（用户级，位于理解需求之后、选产线之前）。给一段文字加几张图片或零散素材，或从零提出创作意图，按素材盘点与命题 → 策略定位 → 方向发散与机制选择 → 比稿与形态决策 → 方案包与派单卡五步，产出创意方案包与产线派单卡，用户确认后自动接续对应生产任务链（广告片/短剧含情景剧/剧情 MV/演唱式 MV，未涵盖形态默认进短剧任务链）。当用户说「帮我做一首 MV / 帮我做一个短剧 / 帮我生成一个广告 / 我不知道怎么做 / 你来创意 / 帮我们进行创意 / 有素材但不知道做成什么 / 这几张图和这段话能做成什么 / 帮我想个创意 / 出几个创意方向 / 素材转创意 / 创意策划 / 创意提案 / 比稿 / 把这段文字和图片做成创意广告或创意短片或情景剧」时使用。不做画面生成、不做渲染、不做字幕封面与发布，成片走对应制作管线。
+description: 创意开发层（用户级，位于理解需求之后、选产线之前）。给一段文字加几张图片或零散素材，或从零提出创作意图，按素材盘点与命题 → 策略定位 → 方向发散与机制选择 → 比稿与形态决策 → 方案包与派单卡五步，产出创意方案包与产线派单卡，用户确认后自动接续对应生产任务链（广告片/短剧含情景剧/剧情 MV/演唱式 MV/舞蹈成片，带货视频按出镜形态分派到广告片/数字人口播/短剧/幻灯片口播，未涵盖形态默认进短剧任务链）。当用户说「带货视频 / 卖货视频 / 电商带货 / 帮我做一首 MV / 帮我做一个短剧 / 帮我生成一个广告 / 做一支舞蹈视频 / 我不知道怎么做 / 你来创意 / 帮我们进行创意 / 有素材但不知道做成什么 / 这几张图和这段话能做成什么 / 帮我想个创意 / 出几个创意方向 / 素材转创意 / 创意策划 / 创意提案 / 比稿 / 把这段文字和图片做成创意广告或创意短片或情景剧」时使用。不做画面生成、不做渲染、不做字幕封面与发布，成片走对应制作管线。
 agent_created: true
 ---
 
@@ -26,7 +26,7 @@ agent_created: true
 ```bash
 S=~/.workbuddy/skills/fxai-creative-dev/scripts
 python "$S/creative_entry.py" init "<项目>" --brief "<用户原始需求>" \
-       --pipeline "广告短片|剧情广告|解说广告|配音广告|情景剧|短剧|剧情MV|演唱式MV|数字人口播|幻灯视频" \
+       --pipeline "广告短片|剧情广告|解说广告|配音广告|情景剧|短剧|剧情MV|演唱式MV|数字人口播|幻灯视频|舞蹈成片" \
        --expression "内置台词|外置语音"
 python "$S/load_creative_spec.py" --stamp "<项目>"
 python "$S/load_creative_spec.py" 01
@@ -64,11 +64,13 @@ python "$S/load_creative_spec.py" --check-stamp "<项目>"
 
 - 理解需求与用户确认 → `fxai-understand-needs`
 - 广告策划、创意机制库、创意总监工作法 → `fxai-ad-video/scripts/load_ad_spec.py 07 08 10` 及 `--template 广告策划案`
+- 带货商品供料层（商品档案、卖点证据、主播与场景素材、带货分镜骨架） → `fxai-ecommerce-video`
+- 舞蹈动作编排与镜头设计公共供料层（11 册资料 + 5 份数据、13 种供料方式，全管线通用） → `fxai-dance-design`
 - 多图整合、故事弧、画面感判据 → `fxai-storyboard-previz/references/01`、`02`、`08`
 - 短剧爆款结构 → `fxai-short-drama-script/references/storyformula.md`
 - 镜头语言与可拍规范 → `fxai-standard/scripts/load_film_spec.py 16`、`load_shootable.py public`
 - 导演与表演推理 → `fxai-directing-design/scripts/load_rules.py director`、`fxai-acting-design/scripts/load_acting.py full`
-- 下游产线 → `fxai-ad-video` / `fxai-short-drama`（含情景剧、兜底）/ `fxai-story-mv` / `fxai-singing-mv` / `fxai-digital-human-video` / `fxai-slide-video`
+- 下游产线 → `fxai-ad-video` / `fxai-short-drama`（含情景剧、兜底）/ `fxai-story-mv` / `fxai-singing-mv` / `fxai-digital-human-video` / `fxai-slide-video` / `fxai-dance-video`
 
 ## 项目清单（页面按它显示进度）
 

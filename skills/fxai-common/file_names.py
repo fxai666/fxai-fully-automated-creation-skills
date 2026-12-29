@@ -15,8 +15,15 @@
     N.video_name("母版", proj)   # -> "母版_1280x768.mp4"（从项目实测尺寸生成）
     python file_names.py [项目]  # CLI：打印全部固化文件名
 """
+import importlib.util
 import json
 import os
+
+_SKILLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_np = os.path.join(_SKILLS, "fxai-standard", "scripts", "video_chain_naming.py")
+_s = importlib.util.spec_from_file_location("video_chain_naming", _np)
+NAMING = importlib.util.module_from_spec(_s)
+_s.loader.exec_module(NAMING)
 
 INDEX_NAME = "文件索引.json"
 CHAIN_NAME = "任务链.json"
@@ -55,11 +62,11 @@ AUDIO_REVIEW = "音频审核确认.json"
 COVER_JSON = "封面.json"
 REPORT_LOG = "上报记录.json"
 
-# 视频基名（后缀由实测分辨率动态拼）
-VIDEO_BASE_MASTER = "母版"
-VIDEO_BASE_SCORED = "配乐"
-VIDEO_BASE_FINAL = "成片"
-VIDEO_BASE_SUBBED = "配乐_带字幕"
+# 视频基名（后缀规则统一由 fxai-standard/scripts/video_chain_naming.py 登记）
+VIDEO_BASE_MASTER = NAMING.VIDEO_BASE_MASTER
+VIDEO_BASE_SCORED = NAMING.VIDEO_BASE_SCORED
+VIDEO_BASE_FINAL = NAMING.VIDEO_BASE_FINAL
+VIDEO_BASE_SUBBED = NAMING.VIDEO_BASE_SUBBED
 
 # 图片 / 音频产物（目录内，保持原名）
 CHAR_IMAGE_1 = "图片/人物1.png"
@@ -117,27 +124,31 @@ def _live_size(project):
     return None
 
 
-def default_size(orientation="landscape"):
-    """按方向给默认出片尺寸（横屏 1280x768 / 竖屏 768x1280）。"""
+def default_size(orientation="landscape", defaults=None):
+    """按方向给默认出片尺寸；defaults=(横屏, 竖屏) 可由产线覆盖。"""
+    landscape, portrait = defaults or (DEFAULT_LANDSCAPE, DEFAULT_PORTRAIT)
     if str(orientation).strip() in ("竖屏", "portrait", "vertical"):
-        return DEFAULT_PORTRAIT
-    return DEFAULT_LANDSCAPE
+        return portrait
+    return landscape
 
 
 def video_name_by_size(base, w, h):
-    """按实测宽高拼视频文件名：基名_WxH.mp4。"""
-    return "%s_%dx%d.mp4" % (base, int(w), int(h))
+    """按实测宽高拼视频文件名：规则取公共命名登记处。"""
+    key = NAMING.VIDEO_BASE_PATTERNS.get(base)
+    if not key:
+        raise KeyError("未登记的视频基名：%s" % base)
+    return NAMING.name(key, w, h)
 
 
-def video_name(base, project="", orientation="landscape"):
+def video_name(base, project="", orientation="landscape", defaults=None):
     """从项目实测尺寸生成视频文件名；无实测则用方向的默认尺寸。"""
-    size = _live_size(project) or default_size(orientation)
+    size = _live_size(project) or default_size(orientation, defaults)
     return video_name_by_size(base, size[0], size[1])
 
 
-def res_tag(project="", orientation="landscape"):
+def res_tag(project="", orientation="landscape", defaults=None):
     """返回项目实测分辨率标签 WxH，供分段/封面等复用。"""
-    size = _live_size(project) or default_size(orientation)
+    size = _live_size(project) or default_size(orientation, defaults)
     return "%dx%d" % (size[0], size[1])
 
 

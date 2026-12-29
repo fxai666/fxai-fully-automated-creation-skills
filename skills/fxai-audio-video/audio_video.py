@@ -32,6 +32,7 @@ for _dep in ("fxai-workflow", "fxai-common", "fxai-h3-video-prompt"):
 # H3 提示词规范/门禁唯一事实源（公共件，不另立规则）
 from h3_format_gate import (enforce_h3_conversion,  # noqa: E402
                             retention_body as _retention_body,  # noqa: E402
+                            scene_definition_body as _scene_definition_body,  # noqa: E402
                             summary_scene_phrase as _summary_scene_phrase)  # noqa: E402
 
 # ---------- 共享客户端：镜像全部公开符号 ----------
@@ -64,7 +65,7 @@ MULTIREF_SIZE_LANDSCAPE = (1280, 768)  # 横屏（显式要求时）
 #   旧的 KEEP_SCENE 里写死「建筑、陈设」→ 海边空镜被渲染成室内木屋/餐厅。
 #   只写「身份 / 面部 / 发型 / 服装样式与颜色 / 鞋履」和「环境元素 / 空间层次 / 光线氛围」，
 #   具体款式与地形由参考图决定，不由文字指定。
-KEEP_PERSON = "保留人物身份、面部特征、发型发色、服装样式与颜色、头饰与配饰（帽子/项链/耳饰）、鞋履。"
+KEEP_PERSON = "保留人物造型、面部特征、发型发色、服装样式与颜色、头饰与配饰（帽子/项链/耳饰）、鞋履。"
 KEEP_SCENE = "保留场景的环境元素、空间层次与光线氛围。"
 KEEP_PROP = "保留道具的形制、材质与颜色。"
 
@@ -80,12 +81,11 @@ KEEP_ANIMAL_TPL = _retention_body("动物", 0).replace("<Picture 0>", "<Picture 
 def keep_person_tpl(retention="人物", feature=""):
     """人物类延续分析整行模板（转调公共唯一出口 retention_body）。
 
-    类别词取自角色资产登记（项目 `assets/人物清单.json` / 全局 `fxai_global.json`），
-    人物一律「身份、[具体特征、]面容、发型、服装等全部外观完全保留」，
-    具体特征取自资产登记，竖瞳 / 耳后银纹 / 发色 / 肤色 / 配饰 / 颜色一律不写：
-      · 默认 `("人物", "")` → `<Picture %d>中人物身份、面容、发型、服装等全部外观完全保留。`
-      · 登记「女精灵」+「巨大舒展的半透明蝶翼」→
-        `<Picture %d>中女精灵身份、巨大舒展的半透明蝶翼、面容、发型、服装等全部外观完全保留。`
+    人物一律「人物造型[、具体特征]、五官发型、服装配饰等全部外观完全保留」，不写身份词，
+    具体特征取自资产登记的固有身体特征，竖瞳 / 耳后银纹 / 发色 / 肤色 / 配饰 / 颜色一律不写：
+      · 默认 `("人物", "")` → `<Picture %d>中人物造型、五官发型、服装配饰等全部外观完全保留。`
+      · 登记「巨大舒展的羽毛翅膀」→
+        `<Picture %d>中人物造型、巨大舒展的羽毛翅膀、五官发型、服装配饰等全部外观完全保留。`
     """
     return _retention_body("人物", 0, retention, feature).replace("<Picture 0>", "<Picture %d>")
 
@@ -534,10 +534,9 @@ def build_ref2va_prompt(char_descs, scene_desc, audio_label=None, kind="sing",
         _char_keeps.append(keep_person_tpl(_ret, _feat) if _k == "人物" else None)
         _d = "<Subject %d> 是 <Picture %d> 中的%s。" % (_i, _i, _ident)
         subj_defs.append(_d)
-    # 场景主体定义一律写「场景」（公共 H3 门禁 _SUBJ_DEF_LINE 白名单，延续分析同模板），
-    # 具体场所名/环境由延续分析与详细描述承载，不进主体定义句。
-    subj_defs.append("<Subject %d> 是 <Picture %d> 中的场景。"
-                     % (scene_idx, scene_idx))
+    # 场景主体定义列全统一属性清单 SCENE_ATTRS（与延续分析逐项一致），
+    # 具体场所名/环境描述不进主体定义句；唯一出口 scene_definition_body。
+    subj_defs.append("<Subject %d> %s" % (scene_idx, _scene_definition_body(scene_idx)))
     # ★ 道具参考（如某件道具）：恒定追加在场景之后，<Picture/Subject> 编号 = scene_idx+1 起，
     #   与 build_multiref_lines._row_imgs 把 prop_rels 追加在每行图片列表末尾保持一致。
     _prop_descs = prop_descs or []

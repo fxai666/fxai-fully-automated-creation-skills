@@ -48,6 +48,12 @@ ADFEED = _load("load_ad_feed", os.path.join("fxai-ad-video", "scripts", "load_ad
                "ad_feed_loader_init")
 FEEDER = _load("feeder_registry", os.path.join("fxai-standard", "scripts", "feeder_registry.py"),
                "ad_feeder_registry")
+ADVIS = _load("ad_visual_chain", os.path.join("fxai-ad-visual-design", "scripts", "ad_visual_chain.py"),
+              "ad_visual_chain")
+H3_NODE = _load("h3_pipeline_node", os.path.join("fxai-h3-video-prompt", "scripts", "h3_pipeline_node.py"),
+                "h3_pipeline_node")
+NAMING = _load("video_chain_naming", os.path.join("fxai-standard", "scripts", "video_chain_naming.py"),
+               "video_chain_naming")
 NeedsFlow = _load("needs", os.path.join("fxai-understand-needs", "scripts", "needs.py"),
                   "ad_needs").NeedsFlow
 
@@ -60,14 +66,24 @@ def _workspace():
     raise RuntimeError("未定位工作区：请设 FXAI_WORKSPACE=<工作区目录>（含 config.json）")
 
 
-def write_making(path, orientation, route, duration, brand, narrative=""):
+def _sound_mode(narrative, sound_mode):
+    """默认口径：未明确要求外置配音时一律内置语音（模型出声）；解说式→内置解说，其余→内置台词。"""
+    mode = ADVIS.normalize_sound_mode(sound_mode)
+    if mode:
+        return mode
+    return "内置解说" if narrative == "解说式" else "内置台词"
+
+
+def write_making(path, orientation, route, duration, brand, narrative="", sound_mode=""):
     w, h = FN.default_size(orientation)
+    mode = _sound_mode(narrative, sound_mode)
     data = {
         "pipeline": "ad-video",
         "video_size": [w, h],
         "orientation": orientation,
         "route": route or "",
         "narrative_mode": narrative or "",
+        "sound_mode": mode,
         "duration_target": duration or 0,
         "brand": brand or "",
         "prompt_rules": {"no_text_in_frame": True},
@@ -80,8 +96,9 @@ def write_making(path, orientation, route, duration, brand, narrative=""):
         f.write("\n")
 
 
-def write_project_def(path, project, brief, orientation, route, duration, brand, narrative=""):
+def write_project_def(path, project, brief, orientation, route, duration, brand, narrative="", sound_mode=""):
     slug = re.sub(r"[^A-Za-z0-9_]+", "_", project).strip("_") or "ad"
+    mode = _sound_mode(narrative, sound_mode)
     data = {
         "title": project,
         "slug": slug,
@@ -89,6 +106,7 @@ def write_project_def(path, project, brief, orientation, route, duration, brand,
         "theme": brief or project,
         "route": route or "",
         "narrative_mode": narrative or "",
+        "sound_mode": mode,
         "duration_target": duration or 0,
         "brand": brand or "",
         "orientation": orientation,
@@ -100,7 +118,7 @@ def write_project_def(path, project, brief, orientation, route, duration, brand,
         f.write("\n")
 
 
-def write_ad_brief(path, project, brand, route, duration, orientation, narrative=""):
+def write_ad_brief(path, project, brand, route, duration, orientation, narrative="", sound_mode=""):
     """落盘广告立项单骨架（人工节点产物；七字段由执行器在 立项 环节填全）。
 
     骨架取自 specs/ 下独立的广告立项单数据文件（经加载器 get_template 取），
@@ -116,19 +134,19 @@ def write_ad_brief(path, project, brand, route, duration, orientation, narrative
         text = text.replace("<A 产品演示 / B 品牌蒙太奇 / C 静图运镜旅拍 / D 氛围片>", route)
     if narrative:
         text = text.replace("<解说式 / 剧情式>（解说式=画外旁白与画面同步；剧情式=角色镜内台词自己说）", narrative)
-        line = "系统生成音" if narrative == "剧情式" else "后期配音"
+        line = "后期配音" if ADVIS.normalize_sound_mode(sound_mode) == "外置配音" else "系统生成音"
         text = text.replace("<系统生成音 / 后期配音>（由叙事模式派生：剧情式→系统生成音，解说式→后期配音）", line)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(text if text.endswith("\n") else text + "\n")
 
 
-def write_chain(path, gcfg, project, orientation, narrative=""):
+def write_chain(path, gcfg, project, orientation, narrative="", sound_mode=""):
     """登记广告片任务链（单一职责 + 统一范式 + 任务名黑盒封装）。
 
     序列：理解需求 → 立项 → 广告策划 → 口播脚本 → 场景设计 → 分镜设计 →
-    镜头设计 → 素材生成 → 配音节拍 → 画面混排 → 后期包装 → 成片组装 → 收尾清理 → 验收交付
+    H3提示词转换 → 素材生成 → 配音节拍 → 画面混排 → 后期包装 → 成片组装 → 广告视觉设计 → 收尾清理 → 验收交付
 
-    设计三段（场景设计 → 分镜设计 → 镜头设计）与短剧 / 剧情 MV 同构，两种叙事模式
+    设计三段（场景设计 → 分镜设计 → H3提示词转换）与短剧 / 剧情 MV 同构，两种叙事模式
     共用；立项把 narrative_mode 写进链级契约，下游生成段按模式整链分流（解说式=剧情
     MV 提供声音型、剧情式=短剧人物对话模式，均经 task_entry.py 按任务名分发）。
 
@@ -215,10 +233,16 @@ def write_chain(path, gcfg, project, orientation, narrative=""):
          "outputs": [FN.STORYBOARD_TABLE],
          "spec": [SP("02", "10"), TPL("分镜表")], "feeds": FEE("storyboard", "分镜师"),
          "gate": gate("分镜设计"), "role": "分镜师"},
-        {"id": "shot_design", "name": "镜头设计", "source": "generate", "run": run("镜头设计"),
-         "outputs": [FN.STORYBOARD],
-         "spec": [SP("02", "10"), TPL("镜头提示词")], "feeds": FEE("shot_design", "H3提示词工程师"),
-         "gate": gate("镜头设计"), "role": "H3提示词工程师"},
+        H3_NODE.node(
+            py=py,
+            run="%s %s --apply ." % (Q, q(os.path.join(HERE, "ad_h3_convert.py"))),
+            name=NAMING.standard("h3_prompt")["name"],
+            outputs=[FN.SIX_PROMPT],
+            intermediates=["_tmp/_h3_payload.json"],
+            profile="narrative", review_id="ad_prompt",
+            上报目标="storyboard", role="提示词审核官", 生成角色="H3提示词工程师",
+            feeds=FEE("h3_prompt", "H3提示词工程师"),
+        ),
         {"id": "material", "name": "素材生成", "source": "mixed", "run": run("素材生成"),
          "outputs": [FN.SCENE_IMAGE_1],
          "spec": [SP("03")], "feeds": FEE("material", "美术指导"),
@@ -229,6 +253,7 @@ def write_chain(path, gcfg, project, orientation, narrative=""):
          "gate": gate("配音节拍"), "role": "录音师"},
         {"id": "visual", "name": "画面混排", "source": "generate", "run": run("画面混排"),
          "outputs": [FN.TIMELINE],
+         "intermediates": [FN.video_name(FN.VIDEO_BASE_MASTER, proj_dir, orientation)],
          "spec": [SP("06"), TPL("时间线"), SSP("10")], "feeds": FEE("visual", "剪辑师"),
          "gate": gate("画面混排"), "role": "剪辑师"},
         {"id": "package", "name": "后期包装", "source": "generate", "run": run("后期包装"),
@@ -239,6 +264,7 @@ def write_chain(path, gcfg, project, orientation, narrative=""):
          "outputs": [V_FINAL],
          "spec": [SP("06")], "feeds": FEE("assemble", "剪辑师"),
          "gate": gate("成片组装"), "role": "剪辑师"},
+        ADVIS.node(*FN.default_size(orientation)),
         {"id": "cleanup", "name": "收尾清理", "source": "generate", "run": run("收尾清理"),
          # 下划线中间产物：声明 outputs 让产物契约非空；chain_run 的产物检查跳过 `_` 前缀，
          # gate 走 clean_project --verify 验净，不依赖产物存在。
@@ -253,10 +279,10 @@ def write_chain(path, gcfg, project, orientation, narrative=""):
 
     DEFAULT_ROLE = {
         "init": "制片人", "planning": "广告策略总监", "script": "广告文案",
-        "scene_design": "摄影指导", "storyboard": "分镜师", "shot_design": "H3提示词工程师",
+        "scene_design": "摄影指导", "storyboard": "分镜师", "h3_prompt": "H3提示词工程师",
         "material": "美术指导", "voice": "录音师",
         "visual": "剪辑师", "package": "视觉设计师", "assemble": "剪辑师",
-        "cleanup": "制片人", "deliver": "交付质检官",
+        "ad_visual": "视觉设计师", "cleanup": "制片人", "deliver": "交付质检官",
     }
     for i, t in enumerate(tasks):
         t.setdefault("上报目标", tasks[i - 1]["id"] if i else "")
@@ -265,8 +291,8 @@ def write_chain(path, gcfg, project, orientation, narrative=""):
         t["started_at"] = ""
         t["finished_at"] = ""
         t["gate_result"] = ""
-        # 文案生成（口播脚本）与台词生成（镜头设计）两处前置注入同一份禁用词清单
-        if t.get("id") in ("script", "shot_design"):
+        # 文案生成（口播脚本）与台词生成（H3提示词转换）两处前置注入同一份禁用词清单
+        if t.get("id") in ("script", "h3_prompt"):
             t.setdefault("feeds", []).append(COMP_FEE(t["role"]))
 
     # ── 规范/模板也走工具式直读 ────────────────────────────────────────────
@@ -299,9 +325,11 @@ def write_chain(path, gcfg, project, orientation, narrative=""):
                     "%s %s --check-stamp %s <项目根>" % (Q, q(LOAD), tk) for tk in toks),
             })
 
+    mode = _sound_mode(narrative, sound_mode)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump({"pipeline": "ad-video", "narrative_mode": narrative or "",
-                   "tasks": tasks}, f, ensure_ascii=False, indent=2)
+                   "sound_mode": mode, "tasks": tasks},
+                  f, ensure_ascii=False, indent=2)
         f.write("\n")
 
 
@@ -321,6 +349,8 @@ def main():
     ap.add_argument("--route", default="", help="制作路线 A/B/C/D（可空，立项环节定）")
     ap.add_argument("--narrative", default="", choices=("", "解说式", "剧情式"),
                     help="叙事模式：解说式=画外旁白，剧情式=角色镜内台词")
+    ap.add_argument("--sound-mode", default="", choices=ADVIS.SOUND_MODES,
+                    help="声音三模式：内置台词 / 外置配音 / 内置解说")
     ap.add_argument("--duration", default=0, type=float, help="目标时长秒数")
     ap.add_argument("--brand", default="", help="客户/品牌名")
     args = ap.parse_args()
@@ -334,13 +364,14 @@ def main():
     NeedsFlow(proj).write(args.brief, args.project)
 
     write_making(os.path.join(proj, FN.MAKING_NAME), args.orientation,
-                 args.route, args.duration, args.brand, args.narrative)
+                 args.route, args.duration, args.brand, args.narrative, args.sound_mode)
     write_project_def(os.path.join(proj, FN.PROJECT_DEF), args.project, args.brief,
-                      args.orientation, args.route, args.duration, args.brand, args.narrative)
+                      args.orientation, args.route, args.duration, args.brand,
+                      args.narrative, args.sound_mode)
     write_ad_brief(os.path.join(proj, FN.AD_BRIEF), args.project, args.brand,
-                   args.route, args.duration, args.orientation, args.narrative)
+                   args.route, args.duration, args.orientation, args.narrative, args.sound_mode)
     write_chain(os.path.join(proj, FN.CHAIN_NAME), gcfg, args.project, args.orientation,
-                args.narrative)
+                args.narrative, args.sound_mode)
 
     # 文件索引：把任务链声明的文本创作文档登记为逻辑名 -> 物理名映射
     fi.build(proj)

@@ -3,6 +3,13 @@
 """标题卡公共层：读时间码、定位 ffmpeg、字体与居中绘制。"""
 import json, os, subprocess, sys
 
+# 短边分档阈值全局唯一出处：fxai-common/screen_size.py（横屏/竖屏共用同一条线）
+_COMMON = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                       "fxai-common")
+if _COMMON not in sys.path:
+    sys.path.insert(0, _COMMON)
+from screen_size import SHORT_EDGE_SMALL, SHORT_EDGE_MEDIUM, SHORT_EDGE_LARGE
+
 # ---------- 字体白名单（OFL） ----------
 # 字体目录按环境解析：FXAI_FONT_DIR > %WINDIR%/Fonts（系统盘符不写死）
 _FONTS = os.environ.get("FXAI_FONT_DIR") or os.path.join(
@@ -21,17 +28,17 @@ BASE_H = 1280
 # ---------------- 字号标准表（固定值，不按画布比例算） ----------------
 # 按**短边**分四档：同一档内所有分辨率用完全相同的字号，不做 1.452 这种倍乘。
 # 竖版 768×1280 与 720×1280 都是「小」，1080×1920 与 1920×1080 都是「中」。
-# 改字号只改这张表，别在项目里另调。
+# 改字号只改这张表，别在项目里另调；分档阈值（800/1200/1800）来自 fxai-common/screen_size.py。
 TIERS = (
-    dict(name="小", upto=800,
+    dict(name="小", upto=SHORT_EDGE_SMALL,
          title=64,  title_long=54,  sub=36,  sub_v=44,  foot=27, foot_v=28,
          stroke=4,  top_y=80,  bottom_pad=300, side_x=96,  side_y=80,
          gap_sub=36,  gap_foot=20),
-    dict(name="中", upto=1200,
+    dict(name="中", upto=SHORT_EDGE_MEDIUM,
          title=96,  title_long=80,  sub=54,  sub_v=66,  foot=40, foot_v=42,
          stroke=6,  top_y=120, bottom_pad=450, side_x=144, side_y=120,
          gap_sub=54,  gap_foot=30),
-    dict(name="大", upto=1800,
+    dict(name="大", upto=SHORT_EDGE_LARGE,
          title=128, title_long=106, sub=72,  sub_v=88,  foot=54, foot_v=56,
          stroke=8,  top_y=160, bottom_pad=600, side_x=192, side_y=160,
          gap_sub=72,  gap_foot=40),
@@ -45,6 +52,7 @@ TIERS = (
 def tier_for(W, H):
     """按短边取字号档：短边 ≤800 小 / ≤1200 中 / ≤1800 大 / 其余超大。
 
+    阈值取 fxai-common/screen_size.py（SHORT_EDGE_SMALL/MEDIUM/LARGE），
     用短边而不是对角线，是为了让「同一档」真的同字号：
     768×1280、720×1280、1280×720 都是小档，字号一模一样。
     """

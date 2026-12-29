@@ -27,11 +27,12 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL_DIR = os.path.dirname(HERE)
 FEED_DIR = os.path.join(SKILL_DIR, "feeders")
+_STD = os.path.dirname(SKILL_DIR)
+if _STD not in sys.path:
+    sys.path.insert(0, os.path.join(_STD, "fxai-standard", "scripts"))
+import video_chain_naming as NAMING
 
-# 任务链 14 环节顺序（与 ad_init.write_chain 一致）；供料层按此校验完整性
-STAGES = ["intent", "init", "planning", "script", "scene_design", "storyboard",
-          "shot_design", "material", "voice", "visual", "package", "assemble",
-          "cleanup", "deliver"]
+STAGES = list(NAMING.COMMON.keys())
 
 
 def _load(path, name):
@@ -65,7 +66,12 @@ def _j(obj):
     return json.dumps(obj, ensure_ascii=False, indent=2)
 
 
+def canon(stage):
+    return NAMING.standard_id(stage) or stage
+
+
 def feeds_for(stage):
+    stage = canon(stage)
     if stage not in STAGES_DATA:
         raise RuntimeError("环节 %r 无供料数据（可用 %s）" % (stage, ", ".join(sorted(STAGES_DATA))))
     m = STAGES_DATA[stage]
@@ -90,15 +96,17 @@ def role_map():
 
 def validate():
     errs = []
-    # 1. 14 环节齐全
     missing = [s for s in STAGES if s not in STAGES_DATA]
     if missing:
         errs.append("缺环节供料数据：%s" % ", ".join(missing))
     extra = [s for s in STAGES_DATA if s not in STAGES]
     if extra:
         errs.append("多出未登记环节：%s" % ", ".join(extra))
-    # 2. 每环节字段完整性
     for s, m in STAGES_DATA.items():
+        std = NAMING.standard(s)
+        if std and (m.KEY != std["id"] or m.LABEL != std["name"]):
+            errs.append("%s 命名与统一真源不一致：供料层 %s/%s / 真源 %s/%s"
+                        % (s, m.KEY, m.LABEL, std["id"], std["name"]))
         for fld in ("LABEL", "ROLE", "ROLE_DATA", "FEEDS", "HANDOFF_IN", "HANDOFF_OUT"):
             if not hasattr(m, fld):
                 errs.append("%s 缺字段 %s" % (s, fld))
@@ -131,7 +139,7 @@ def validate():
 
 
 def cmd_list():
-    print("== 广告链供料层：14 环节（每环节独立数据文件）==")
+    print("== 广告链供料层：%d 环节（每环节独立数据文件）==" % len(STAGES))
     for s in STAGES:
         m = STAGES_DATA.get(s)
         if not m:
@@ -158,6 +166,7 @@ def main():
     if a.stamp or a.check_stamp:
         import hashlib
         sid, proj = (a.stamp or a.check_stamp)
+        sid = canon(sid)
         if sid not in STAGES_DATA:
             print("环节 %r 无供料数据" % sid, file=sys.stderr)
             return 1
@@ -195,10 +204,11 @@ def main():
         print(_j(role_map()))
         return 0
     if a.for_stage:
-        if a.for_stage not in STAGES_DATA:
+        sid = canon(a.for_stage)
+        if sid not in STAGES_DATA:
             print("环节 %r 无供料数据" % a.for_stage, file=sys.stderr)
             return 1
-        print("python \"%s\" --feeds-for %s" % (os.path.join(HERE, "load_ad_feed.py"), a.for_stage))
+        print("python \"%s\" --feeds-for %s" % (os.path.join(HERE, "load_ad_feed.py"), sid))
         return 0
     if a.validate:
         errs = validate()
@@ -207,7 +217,7 @@ def main():
             for e in errs:
                 print("  - " + e)
             return 1
-        print("PASS 供料层自检：14 环节齐全、物料字段完整、锁引用有效、公共锁均≥2环节共用、role 与任务链一致")
+        print("PASS 供料层自检：%d 环节齐全、命名与统一真源一致、物料字段完整、锁引用有效、公共锁均≥2环节共用、role 与任务链一致" % len(STAGES))
         return 0
     p.print_help()
     return 2

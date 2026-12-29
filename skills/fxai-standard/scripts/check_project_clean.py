@@ -19,7 +19,8 @@
   - 文本格式：项目内（过程区除外）与清单 deliver 段的 .txt 一律不合规，文本交付物用 .md。
   - 清单素材路径：交付清单.json 任一字段值出现本机盘符绝对路径即不合规，服务端素材只记相对路径。
   - 生成服务地址：_fxai_project.json 须有 runtime.生成服务地址（http(s)），提交生成时写入。
-  - 提示词文档：项目根须有 提示词.md，六段小标题齐全且每段一个独立代码块（程序落盘）。
+  - 分段生成保存目录（fxai_outputdir）：_fxai_project.json 须有 runtime.fxai_outputdir（服务端固定目录白名单内），所有生成视频的管线项目均须写入。
+  - 提示词文档：项目根须有 六段式提示词.md（兼容旧名 提示词.md），六段小标题齐全且每段一个独立代码块（程序落盘）。
   - 项目清单：项目根须写 _fxai_project.json（category + title），缺项即不合规。
   - 项目记忆：项目根须有 `_fxai_memory.md`，且项目目录内自带记忆空间
     `.workbuddy/memory/`（MEMORY.md 指向口径真身、日志落这里），缺一即不合规。
@@ -93,8 +94,8 @@ try:
     from catkit import CATEGORIES as _CATEGORIES  # 类别表唯一事实源
     CATEGORIES = set(_CATEGORIES)
 except ImportError:  # 类别表缺失时兜底
-    CATEGORIES = {'drama', 'anime', 'mv', 'music', 'image', 'voiceover', 'slide',
-                  'ad', 'novel', 'wechat', 'remake', 'other'}
+    CATEGORIES = {'drama', 'anime', 'storymv', 'mv', 'dance', 'music', 'image', 'voiceover', 'slide',
+                  'ad', 'ecommerce', 'novel', 'wechat', 'remake', 'other'}
 
 MAX_DEPTH = 8
 
@@ -202,15 +203,33 @@ def check_manifest(root):
 ABS_DRIVE_RE = re.compile(r'(?:^|[^\w])[A-Za-z]:[\\/]')
 
 
+PROMPT_DOC_NAMES = ("六段式提示词.md", "提示词.md")
+
+
+def prompt_doc_path(root):
+    try:
+        import file_index as fi
+        p = fi.path(root, '六段式提示词.md')
+        if os.path.isfile(p):
+            return p
+    except Exception:
+        pass
+    for name in PROMPT_DOC_NAMES:
+        p = os.path.join(root, name)
+        if os.path.isfile(p):
+            return p
+    return ""
+
+
 def is_gen_project(root):
     """本项目是否提交过生成（ComfyUI 路线）。
 
-    判据：项目根有 提示词.md，或 交付清单.json 的「生成链路.后端/脚本」非空，
-    或 _fxai_project.json 已记录 runtime.生成服务地址。
+    判据：项目根有 六段式提示词.md（或旧名 提示词.md），或 交付清单.json 的
+    「生成链路.后端/脚本」非空，或 _fxai_project.json 已记录 runtime.生成服务地址。
     纯本地项目（封面 HTML 渲染、剪辑合成、转写烧字幕）两项判 N/A；
     生成项目硬查 runtime_url 与 prompt_doc。
     """
-    if os.path.isfile(os.path.join(root, '提示词.md')):
+    if prompt_doc_path(root):
         return True
     p = os.path.join(root, '交付清单.json')
     if os.path.isfile(p):
@@ -256,6 +275,31 @@ def check_runtime_url(root):
     return ''
 
 
+def check_runtime_out_dir(root):
+    """提交分段生成的视频项目须在 _fxai_project.json 记录服务端固定保存目录。"""
+    if not is_gen_project(root):
+        return ''
+    p = os.path.join(root, MANIFEST)
+    if not os.path.isfile(p):
+        return '缺 %s，无法记录fxai_outputdir' % MANIFEST
+    try:
+        with open(p, 'r', encoding='utf-8') as fp:
+            obj = json.load(fp)
+    except Exception as e:
+        return '%s 解析失败：%s' % (MANIFEST, e)
+    rt = obj.get('runtime') or {}
+    if not isinstance(rt, dict):
+        return 'runtime 段不是对象'
+    seg = str(rt.get('fxai_outputdir') or '').strip()
+    if not seg:
+        return '缺 runtime.fxai_outputdir：提交分段生成前须记录服务端固定保存目录'
+    from fxai_project import _server_subdir_ok
+    ok, _white = _server_subdir_ok(seg)
+    if not ok:
+        return 'runtime.fxai_outputdir「%s」不在服务端固定目录白名单内' % seg
+    return ''
+
+
 def check_delivery_refs(root):
     """交付清单里出现本机盘符绝对路径即判不合规；返回命中字段路径与值。"""
     p = os.path.join(root, '交付清单.json')
@@ -283,7 +327,7 @@ def check_delivery_refs(root):
 
 
 def check_prompt_doc(root):
-    """交付必须有标准六块版式的 提示词.md（程序落盘，非手写随意排版）。
+    """交付必须有标准六块版式的 六段式提示词.md（程序落盘，非手写随意排版）。
 
     判据：文件存在 → 六段小标题齐全 → 每段一个独立 ```text 代码块 →
     块内正文非空。段名与顺序取公共门禁 SEG_ORDER，本脚本不另立段名表。
@@ -291,14 +335,15 @@ def check_prompt_doc(root):
     """
     if not is_gen_project(root):
         return ''
-    p = os.path.join(root, '提示词.md')
-    if not os.path.isfile(p):
-        return '缺 提示词.md（提交生成时由 char_swap.py 自动落盘）'
+    p = prompt_doc_path(root)
+    if not p:
+        return '缺 六段式提示词.md（提交生成时由程序生成）'
+    label = os.path.basename(p)
     try:
         with open(p, 'r', encoding='utf-8') as fp:
             body = fp.read()
     except Exception as e:
-        return '提示词.md 读取失败：%s' % e
+        return '%s 读取失败：%s' % (label, e)
     try:
         import h3_format_gate as gate
         segs = gate.SEG_ORDER
@@ -306,16 +351,16 @@ def check_prompt_doc(root):
         return '公共门禁 h3_format_gate 不可用，无法校验提示词版式'
     shots = re.findall(r'(?m)^##\s+(镜头|分镜|场景)\s*(?:\d+|[一二三四五六七八九十百]+)', body)
     if not shots:
-        return '提示词.md 缺场景节（应写 ## 场景一 · 简述（起止秒），见 07 册）'
+        return '%s 缺场景节（标准版式 ## 场景一（9.41667s），见 07 册）' % label
     heads = re.findall(r'(?m)^###\s+(.+?)\s*$', body)
     missing = [s for s in segs if s not in heads]
     if missing:
-        return '提示词.md 缺六段小标题：%s（当前 %s）' % ('、'.join(missing), '、'.join(heads) or '无')
+        return '%s 缺六段小标题：%s（当前 %s）' % (label, '、'.join(missing), '、'.join(heads) or '无')
     blocks = re.findall(r'```(?:text|plaintext)?\s*\n(.*?)\n```', body, re.S | re.I)
     if len(blocks) < len(segs):
-        return '提示词.md 代码块只有 %d 个，六段须各自独立成块（见 07 册）' % len(blocks)
+        return '%s 代码块只有 %d 个，六段须各自独立成块（见 07 册）' % (label, len(blocks))
     if any(not b.strip() for b in blocks[:len(segs)]):
-        return '提示词.md 有空的段落代码块'
+        return '%s 有空的段落代码块' % label
     return ''
 
 
@@ -376,6 +421,7 @@ def main(argv):
     mem = check_memory(root)
     abs_refs = check_delivery_refs(root)
     runtime_err = check_runtime_url(root)
+    out_err = check_runtime_out_dir(root)
     prompt_err = check_prompt_doc(root)
     api_err = check_api_gate(root)
     soft = (len(stray) + len(procs) + len(layers) + len(stale)
@@ -384,7 +430,8 @@ def main(argv):
     # 全部判据默认硬失败（2026-12-06 用户定：能程序判断的一律当失败项，
     # --strict 为兼容参数，行为同默认）。
     failed = (bool(junk) or bool(text_wrong) or bool(abs_refs) or bool(runtime_err)
-              or bool(prompt_err) or bool(api_err) or (not mem['ok']) or soft > 0)
+              or bool(out_err) or bool(prompt_err) or bool(api_err)
+              or (not mem['ok']) or soft > 0)
 
     if as_json:
         print(json.dumps({
@@ -400,6 +447,7 @@ def main(argv):
             'text_format': text_wrong,
             'abs_refs': abs_refs,
             'runtime_url': runtime_err or 'OK',
+            'fxai_outputdir': out_err or 'OK',
             'prompt_doc': prompt_err or 'OK',
             'api_gate': api_err or 'OK',
             'manifest': man,
@@ -443,6 +491,17 @@ def main(argv):
         print('生成服务地址：不合规 — %s（提交生成前须写入项目清单）' % runtime_err)
     elif not gen:
         print('生成服务地址：N/A（本项目无 ComfyUI 生成提交）')
+    if out_err:
+        print('分段生成保存目录（fxai_outputdir）：不合规 — %s' % out_err)
+    elif not gen:
+        print('分段生成保存目录（fxai_outputdir）：N/A（本项目无 ComfyUI 分段生成提交）')
+    else:
+        try:
+            with open(os.path.join(root, MANIFEST), 'r', encoding='utf-8') as fp:
+                _seg = (json.load(fp).get('runtime') or {}).get('fxai_outputdir') or ''
+        except Exception:
+            _seg = ''
+        print('分段生成保存目录（fxai_outputdir）：OK（video/%s）' % _seg)
     if prompt_err:
         print('提示词文档：不合规 — %s（见 07 册「人读版排版」）' % prompt_err)
     elif not gen:

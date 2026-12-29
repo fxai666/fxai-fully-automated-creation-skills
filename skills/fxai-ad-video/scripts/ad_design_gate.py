@@ -15,13 +15,15 @@ import sys
 import json
 import re
 import argparse
-import importlib.util as _iu
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-if HERE not in sys.path:
-    sys.path.insert(0, HERE)
+_STD = os.path.normpath(os.path.join(HERE, "..", "..", "fxai-standard", "scripts"))
+for _p in (HERE, _STD):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 from ad_common import tier_of
 import ad_compliance as AC
+import file_index as fi
 
 MAKING = "制作.json"
 SHOT_TIERS = {"钩子片": (1, 2), "标准片": (3, 5), "完整片": (6, 9)}
@@ -30,24 +32,8 @@ TEXT_IN_FRAME = ("字幕", "文字", "标题", "字样", "文案写", "write ", 
 OPPOSITE = [("推", "拉"), ("开", "合"), ("升", "降"), ("左", "右"), ("进", "退")]
 
 
-def _fi_load():
-    d = HERE
-    for _ in range(8):
-        c = os.path.join(d, "fxai-standard", "scripts", "file_index.py")
-        if os.path.isfile(c):
-            s = _iu.spec_from_file_location("ad_design_fi", c)
-            m = _iu.module_from_spec(s)
-            s.loader.exec_module(m)
-            return m
-        d = os.path.dirname(d)
-    return None
-
-
-fi = _fi_load()
-
-
 def audit(project, doc, heading="", require="", tier=False, single_dir=False, lines=False):
-    path = fi.path(project, doc) if fi else os.path.join(project, doc)
+    path = fi.path(project, doc)
     if not os.path.isfile(path):
         return ["缺产物 %s" % doc]
     text = open(path, encoding="utf-8").read().strip()

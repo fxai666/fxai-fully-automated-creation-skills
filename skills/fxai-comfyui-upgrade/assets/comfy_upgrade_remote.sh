@@ -119,7 +119,20 @@ ff_pull() {
 if [ "$SKIP_COMFY" != "1" ] && [ -d "$COMFY_DIR/.git" ]; then
   step "升级 ComfyUI 本体"
   if ff_pull "$COMFY_DIR" "本体" master; then
-    err "  本体 pull 失败，保留现有版本"
+    # GitHub gnutls/TLS 握手失败时降级 gitcode 镜像（不改 remote），再重试 GitHub 补齐镜像滞后的提交
+    log "  GitHub 不可用，降级 gitcode 镜像 fetch"
+    GC="https://gitcode.com/gh_mirrors/co/ComfyUI.git"
+    if git -C "$COMFY_DIR" fetch "$GC" HEAD -q 2>/dev/null && \
+       git -C "$COMFY_DIR" merge --ff-only FETCH_HEAD >/dev/null 2>&1; then
+      log "  gitcode 镜像快进完成"
+      if git -C "$COMFY_DIR" fetch origin master -q 2>/dev/null && \
+         git -C "$COMFY_DIR" merge --ff-only FETCH_HEAD >/dev/null 2>&1; then
+        log "  已用 GitHub 补齐镜像之后剩余提交"
+      fi
+      log "  本体已拉到最新（版本 $(comfy_version)）"
+    else
+      err "  本体 pull 失败，保留现有版本"
+    fi
   else
     log "  本体已拉到最新（版本 $(comfy_version)）"
   fi
@@ -208,9 +221,9 @@ PY
   read -r B_SIZE B_DEF B_ORIG B_OP B_CL B_OK <<<"$BUNDLE_REPORT"
   say "  bundle: ${B_SIZE}B 标记DEF=${B_DEF}/ORIG=${B_ORIG} 注释=${B_OP}/${B_CL} -> ${B_OK}"
   [ "$B_OK" = "OK" ] || { err "  bundle 标记/注释异常（叠加或未打补丁），force-reinstall 前端包后重打"; FAIL=1; }
-  # 体积判据：标记各1+配平仍可能叠加（语法合法），用与基线的相对增量兜底
-  # 原始 bundle 典型 ~47KB、单次图增量 ~18KB；>60KB 视为可能叠加，提示人工核对
-  if [ "$B_SIZE" -gt 90000 ] 2>/dev/null; then
+  # 体积判据：标记各1+配平仍可能叠加（语法合法），用体积兜底
+  # 1.61.17 健康 65747B；1.62.3 健康 92214B（原始 + 单次图增量）。叠加会明显超过 120KB
+  if [ "$B_SIZE" -gt 120000 ] 2>/dev/null; then
     err "  bundle 体积 ${B_SIZE}B 异常偏大（疑似补丁叠加），拉回本地 node --check + 核对体积"; FAIL=1
   fi
 else

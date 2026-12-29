@@ -52,6 +52,7 @@ from datetime import datetime
 import file_index as fi
 import chain_stray
 import fight_scope as FS
+import dance_scope as DS
 
 CHAIN = "任务链.json"
 CHAIN_PREFIX = ""          # 交付验收前缀，从链文件 chain_prefix 读；主链为空
@@ -149,6 +150,14 @@ def _outputs(project, task):
                         if not re.match(r"^图片[/\\]人物\d+\.png$", str(o))]
         except Exception:
             pass
+    try:
+        mk = json.load(open(os.path.join(project, "制作.json"), encoding="utf-8"))
+        vs = mk.get("video_size") or []
+        if len(vs) == 2:
+            w, h = str(vs[0]), str(vs[1])
+            outs = [str(o).replace("<宽>", w).replace("<高>", h) for o in outs]
+    except Exception:
+        pass
     return [o for o in outs if not os.path.exists(fi.path(project, o))]
 
 
@@ -553,9 +562,8 @@ def _feed_commands(task, project=None):
     feeds 由 story_init 立项时经 feeder_registry 固化进任务链：每条含 layer/stage/role/
     读取命令/加载凭据命令/验资料命令。资料全是程序数据（非 MD），程序直接执行读取。
 
-    🔴 分类触发：feed 带 `when_fight` 标记为"打斗专用层"——只在项目被判定含打斗镜时
-    才加载；无打斗镜则整条跳过（设计阶段条件供料）。通用层 feed 无此标记，无条件加载。
-    project 为 None 时（如纯展示）不做判定，返回全部。
+    🔴 分类触发：`when_fight` 仅含打斗镜加载，`when_dance` 仅含舞蹈镜加载；
+    通用层无条件加载。project 为 None 时返回全部。
     """
     feeds = task.get("feeds") or []
     rows = [f for f in feeds if isinstance(f, dict) and f.get("读取命令")]
@@ -567,7 +575,14 @@ def _feed_commands(task, project=None):
             try:
                 yes, _hits = FS.detect(project)
             except Exception:
-                yes = True   # 判定器异常时保守加载，绝不因判定失败漏掉打斗规则
+                yes = True
+            if not yes:
+                continue
+        if f.get("when_dance"):
+            try:
+                yes, _hits = DS.detect(project)
+            except Exception:
+                yes = True
             if not yes:
                 continue
         active.append(f)

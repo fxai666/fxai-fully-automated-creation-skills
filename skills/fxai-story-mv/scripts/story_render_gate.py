@@ -17,6 +17,8 @@ import subprocess
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..", "..", "fxai-short-drama")))
 import drama_pipeline as DP  # noqa: E402  复用 ffprobe 路径唯一出口
+sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..", "..", "fxai-standard", "scripts")))
+import video_chain_naming as NAMING  # noqa: E402  全链路命名规范唯一登记入口
 
 MIN_VIDEO = 100 * 1024
 
@@ -42,7 +44,7 @@ def main(argv):
     cfg_path = os.path.join(root, "制作.json")
     cfg = json.load(open(cfg_path, encoding="utf-8")) if os.path.isfile(cfg_path) else {}
     rc = cfg.get("render") or {}
-    master = os.path.join(root, argv[2] if len(argv) > 2 else rc.get("master") or "母版_1280x768.mp4")
+    master = os.path.join(root, argv[2] if len(argv) > 2 else rc.get("master") or NAMING.master_video(1280, 768))
     music = os.path.join(root, argv[3] if len(argv) > 3 else "音乐.wav")
     tol = float(rc.get("duration_tolerance", 0.6))
 

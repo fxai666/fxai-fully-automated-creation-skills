@@ -57,12 +57,14 @@ p, rel = gen_scene_image("现代开放式办公室，明亮忙碌，女子立于
  w=1280, h=768, tag="office", subdir="场景图")
 ```
 
-### 🔴 批量出图（默认走这条，快得多）
+### 🔴 批量出图（强制通道，多图一律走这条）
 
 底座 `img-qwen21-process.json` 已升级为循环工作流（2026-12-19）：一次 `/prompt`
 提交 `fxai_prompt_list`（提示词数组），ForLoop 逐条生成、`FxAiImageSaveV1` 按序号
-连续落盘，省掉 N-1 次排队与模型重载。**场景图 / 道具图的 MV 任务链已默认走批量**
-（`gen_scene.py`、`render_tools.resolve_prop_rels`），单张 `gen_scene_image` 保留作回退。
+连续落盘，省掉 N-1 次排队与模型重载。**2026-12-28 用户定：同批次 ≥2 张场景图 / 道具图
+一律走 `gen_scene_batch` 批量通道**；
+`gen_scene_image` 只限真正的单张任务（单张封面 / 单张四视图）或批量通道不可用的显式回退。
+广告产线素材生成已由 `task_entry.py` 门禁静态校验此规则（退回逐条提交即拦下）。
 
 直接批量调用（多张独立提示词一次出）：
 ```python
@@ -79,7 +81,12 @@ pairs = gen_scene_batch(items, w=1920, h=1080, subdir="song_ref_scene")
 批量约束（门禁硬校验，不满足会直接抛错或回退）：
 - **num 必须连续且与 items 顺序一致**（服务端按 `filename_index + 循环序号` 连续落盘，
   子集不连续会让新图与缓存图串位）；
-- **同一批 role 必须一致**（单次提交的 `fxai_imageinput` 是全局单值），不同角色分组多批；
+- **参考图按需传**：`items[].role` 是批量接口自带的参考图入口，传服务端图片相对路径
+  （如 `charview/xxx.png`、`avatar/000.png`、`views/000.png`），底层映射到 `fxai_imageinput`；
+  需要角色/道具参考时传，空景 / 无主角场景不传（`role=None` 或不写该键）。
+  这是生图接口自身的传参能力，与角色库、AI 军团角色定义无关；
+- **同一批 role 必须一致**（单次提交的 `fxai_imageinput` 是全局单值），参考图不同则按 role 分组多批，
+  每组仍是一次批量提交，不退回逐张 `gen_scene_image`；
 - **缓存整批原子**：全部命中本地同名图且未强制 → 零提交全复用；否则整批一次性全生成；
 - 每张图仍逐条过单张同款门禁（穿搭 / 图片设计 / 参考图引用标签 / 提示词质检）。
 

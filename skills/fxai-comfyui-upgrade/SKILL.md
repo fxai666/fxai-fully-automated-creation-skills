@@ -49,10 +49,12 @@ $PY mirror_probe.py <包名> <版本> --json
 4. 🔴 **大 wheel（≥8MB）走断点续传**：`curl -C -` 循环续传后本地安装，不得靠 pip 默认超时。 <!-- std:allow -->
 5. 🔴 **GitHub 握手失败降级魔搭**：fxai-toolkit `pull` 报 gnutls/ssl/timeout 时，`git fetch <魔搭镜像> HEAD` → `merge --ff-only FETCH_HEAD`，不改 remote。
 6. 🔴 **升级后必重启再验收（收尾不可省）**：代码/依赖/补丁全部改完，**重启一次 ComfyUI**（云端 `bash /root/xgyscripts/xgy_restart_comfy.sh`；本地启停权在人，交人重启后再验）。重启**之后**才做验收——因为开机自愈会重跑默认图补丁、重载所有节点，只有重启后的状态才是最终态。验收五项缺一不可：`/fxai/health`+`/system_stats` 均 200；节点总数与 `FxAi*` 数不低于升级前；日志无 IMPORT FAILED/SyntaxError；默认图 `--check` 哈希一致；bundle 四项健康（见铁律 7）。没重启就报完成＝未收尾。 <!-- std:allow -->
-7. 🔴 **默认图 bundle 四项验收，缺一即不合格**：①标记 `FXAI_DEFAULT_GRAPH_V1`/`FXAI_ORIG_K` 各 1；②注释 `/*` 与 `*/` 配平；③拉回本地 `node --check` 通过；④**体积判据**——前端包 1.61.17 正常 65747 字节（≈ 原始 47373 + 图增量），远超即**补丁叠加**（叠加文件语法仍合法、`--check` 仍报哈希一致，唯体积暴涨，浏览器报 `Unexpected token 'return'`）。前端包换版本时先重打补丁：force-reinstall 还原原始 bundle → 跑 `fxai_default_workflow.py` 重打 → 上述四项全过。补丁脚本 `--check` 报「哈希一致」**不算**验收通过。
+7. 🔴 **默认图 bundle 四项验收，缺一即不合格**：①标记 `FXAI_DEFAULT_GRAPH_V1`/`FXAI_ORIG_K` 各 1；②注释 `/*` 与 `*/` 配平；③拉回本地 `node --check` 通过；④**体积判据**——前端包 1.61.17 正常 65747 字节、1.62.3 正常 92214 字节（≈ 原始 + 单次图增量），超过 120000 字节即**补丁叠加**（叠加文件语法仍合法、`--check` 仍报哈希一致，唯体积暴涨，浏览器报 `Unexpected token 'return'`）。前端包换版本时先重打补丁：force-reinstall 还原原始 bundle → 跑 `fxai_default_workflow.py` 重打 → 上述四项全过。补丁脚本 `--check` 报「哈希一致」**不算**验收通过。
 8. 🔴 **本地机服务启停权在人**：`--target local` 只改代码与依赖，不自动重启 ComfyUI。
 9. 🔴 **残留即时清**：升级临时文件、`__pycache__`、md5 与正式件相同的重复蓝图，验收通过后立即删除，不留 `.bak`。
 10. 🔴 **进程清理不得用宽泛模式**：`pkill -f "curl.*xxx"` / `ps aux | grep` 会匹配到当前 SSH 命令自身把通道杀掉；按精确 PID 操作或只读探测。 <!-- std:allow -->
+11. 🔴 **模型只认 `widgets_values` 实际选中值**：`properties.models` 只是下载声明不算引用；未引用的模型坚决不拉、不删、不换软链，也不得拿其他实例的规格当目标。详见 04 册「模型核对与动手工判据」。 <!-- std:allow -->
+12. 🔴 **云端模型下载：魔搭优先找真文件 → 仙宫云官方方法一兜底；禁止分片并发、禁止自造合成**：先在魔搭用 `repo/files` 接口按文件名/Size/Sha256 找现成同款，直连 `curl -L -C -` 下到 `models/` 实际目录（实测 36~80MB/S），按工作流引用名落盘；25-49 hybrid 未剪枝底座＝`qwe255193/minimax_h3_hybrid_fl2va_ref2va_b25-49-int8-convrot`（34,038,894,741 / `a74f59de…`）。魔搭没有才走 HF 官方方法一：`https://huggingface.co` → `http://hf.x-gpu.com`，单条 `wget -c -P <实际模型目录>/ "<链接>"`（实测 18.8MB/S），程序入口 `scripts/cloud_model_download.py`。**不自己挂软链**（平台关机/开机自动建），不打张量合成拼装文件，**不启用 `cloud_model_download_fast.py`**（分片并发全线被限流）。详见 04 册「云端模型下载」。 <!-- std:allow -->
 
 ## 指针
 - 云端 SSH 通道复用 `fxai-xiangongyun-deploy/scripts/xgy_ssh_api.py`（令牌现取凭证）；首次部署与生命周期管理 → `fxai-xiangongyun-deploy`。

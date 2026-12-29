@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "_note": "项目类别唯一事实源。加类别只改这份文件，再跑 scripts/sync_categories.py 生成客户端页面；三个脚本运行时直接读它。",
-  "order": ["drama", "anime", "mv", "music", "image", "voiceover", "slide", "ad", "novel", "wechat", "remake", "other"],
+  "order": ["drama", "anime", "storymv", "mv", "dance", "music", "image", "voiceover", "slide", "ad", "ecommerce", "novel", "wechat", "remake", "other"],
   "items": {
     "drama": {
       "name": "短剧",
@@ -19,6 +19,15 @@
       "stages": ["script", "image", "audio", "video", "publish"],
       "skill": "fxai-short-drama"
     },
+    "storymv": {
+      "name": "剧情式MV",
+      "icon": "bi-camera-reels",
+      "color": "#be185d",
+      "words": ["剧情式mv", "剧情mv", "叙事mv", "故事mv", "剧情式", "storymv", "音乐故事片", "音乐微电影"],
+      "stages": ["script", "image", "audio", "video", "publish"],
+      "comment": "剧情式MV：一首歌讲一个完整故事，画面演剧情、逐句歌词字幕，走 fxai-story-mv；演唱对口型 MV 仍归 MV",
+      "skill": "fxai-story-mv"
+    },
     "mv": {
       "name": "MV",
       "icon": "bi-music-note",
@@ -27,12 +36,22 @@
       "stages": ["script", "image", "audio", "video", "publish"],
       "skill": "fxai-singing-mv"
     },
+    "dance": {
+      "name": "舞蹈",
+      "icon": "bi-person-arms-up",
+      "color": "#d946ef",
+      "words": ["舞蹈", "跳舞", "编舞", "齐舞", "dance"],
+      "stages": ["script", "image", "audio", "video", "publish"],
+      "comment": "舞蹈：创意供料 → 编舞方案 → 卡点音轨 → 画面 → 成片封装 → 验收交付；走 fxai-dance-video 独立任务链，编舞动作复用 fxai-dance-design 公共供料层",
+      "skill": "fxai-dance-video"
+    },
     "music": {
       "name": "音乐",
       "icon": "bi-music-note-beamed",
       "color": "#f59e0b",
-      "words": ["音乐", "歌曲", "音频"],
+      "words": ["音乐", "歌曲", "音频", "配乐", "纯音乐", "BGM", "背景音乐", "舞曲"],
       "stages": ["script", "audio", "image"],
+      "comment": "音乐：带词歌曲走 fxai-yue2；纯配乐／纯音乐／BGM 走 fxai-score-compose 独立 8 节点任务链，同时作为单点工具挂载到各视频产线配乐环节",
       "skill": "fxai-yue2"
     },
     "image": {
@@ -69,6 +88,15 @@
       "comment": "广告：立项/创意 → 画面 → 音频 → 成片 → 投放物料",
       "skill": "fxai-ad-video"
     },
+    "ecommerce": {
+      "name": "电商带货",
+      "icon": "bi-bag-check",
+      "color": "#65a30d",
+      "words": ["电商", "带货", "卖货", "种草", "商品视频", "带货视频", "ecommerce"],
+      "stages": ["script", "image", "audio", "video", "publish"],
+      "comment": "电商带货：商品档案/卖点证据 → 画面 → 音频 → 成片 → 投放物料；带货视频 / 卖货视频 / 种草视频都归它，走 fxai-ecommerce-video",
+      "skill": "fxai-ecommerce-video"
+    },
     "novel": {
       "name": "小说",
       "icon": "bi-book",
@@ -90,9 +118,9 @@
       "name": "复刻",
       "icon": "bi-copy",
       "color": "#14b8a6",
-      "words": ["复刻", "替换", "换脸", "换装", "角色复刻", "场景复刻", "角色替换"],
+      "words": ["复刻", "替换", "换脸", "换装", "角色复刻", "场景复刻", "角色替换", "换人"],
       "stages": ["script", "image", "audio", "video", "publish"],
-      "comment": "复刻：角色复刻 / 整片场景复刻；「替换」「换脸」「角色替换」等旧叫法只作识别别名，磁盘上已有的老目录照样归得进来",
+      "comment": "复刻：角色替换 / 角色复刻 / 整片场景复刻，走 fxai-face-edit；「替换」「换脸」「换装」「角色替换」等叫法都归它",
       "skill": "fxai-face-edit"
     },
     "other": {

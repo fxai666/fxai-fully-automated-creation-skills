@@ -173,22 +173,15 @@ def _image_model(proj, cfg, arg=None):
 
 
 def _gen_pixels(size_key, model="qwen21"):
-    """生图画布：qwen21 沿用封面档位；h3 按原生 16MP 档放大，生成后再本地缩到目标尺寸。
-
-    H3 原生 16MP、有效 4~20MP，低于 4MP 人物易变形；封面目标仅约 1MP，
-    故 H3 按目标宽高比放大到接近 16MP（步长 16、上限 8192），落盘由 _fit_to_key 缩回。
-    """
+    """生图画布：qwen21 与片头卡沿用档位；h3 走公共原生档换算，落盘由 _fit_to_key 缩回。"""
     gw, gh = CP.GEN_PIXELS[size_key]
     if model == "qwen21" or size_key == "video_head":
         return gw, gh
-    import math
-    ratio = gw / float(gh)
-    w = int(math.sqrt(16_000_000 * ratio) / 16) * 16
-    h = int(math.sqrt(16_000_000 / ratio) / 16) * 16
-    if max(w, h) > 8192:
-        s = 8192.0 / max(w, h)
-        w, h = int(w * s / 16) * 16, int(h * s / 16) * 16
-    return w, h
+    _WF = str(_HERE.parent / "fxai-workflow")
+    if _WF not in sys.path:
+        sys.path.insert(0, _WF)
+    import comfy_client as CC
+    return CC.native_canvas(gw, gh, "h3")
 
 
 def _fit_to_key(src, dst, w, h, native=None, size_key="", anchor="center"):

@@ -119,9 +119,10 @@ PATH_HINT = "本机绝对路径（按环境变量 / 技能目录 / 工作区相�
 PRODUCERS = {
     "fxai-short-drama": "drama",
     "fxai-singing-mv": "mv",
-    "fxai-story-mv": "mv",
+    "fxai-story-mv": "storymv",
     "fxai-ad-video": "ad",
     "fxai-poster": "image",
+    "fxai-ad-visual-design": "image",
     "fxai-comfyui-image-gen": "image",
     "fxai-face-edit": "remake",
     "fxai-yue2": "music",
@@ -137,6 +138,9 @@ PRODUCERS = {
     "fxai-video-transition": "other",
     "fxai-workflow-tutorial": "other",
     "fxai-creative-dev": "other",
+    "fxai-ecommerce-video": "ecommerce",
+    "fxai-dance-video": "dance",
+    "fxai-score-compose": "music",
 }
 EPISODIC = ("drama", "anime")
 
@@ -756,11 +760,11 @@ def check_h3_prompt_gate_entry(errors):
 
     # 3) 延续分析模板口径
     if "五官发型、服装、配饰、配件等完全保留" in txt:
-        errors.append("H3 延续分析仍用逐项枚举五官/穿着的旧模板（人物须统一「身份、[具体特征、]面容、发型、服装等全部外观完全保留」，其余全交参考图）")
+        errors.append("H3 延续分析仍用逐项枚举五官/穿着的旧模板（人物须统一「人物造型[、具体特征]、五官发型、服装配饰等全部外观完全保留」，其余全交参考图）")
     if "等标志性外观完全保留" in txt or "，其余与<Picture" in txt:
-        errors.append("H3 延续分析仍用「标志性外观 / 其余与<Picture N>一致」冗余句式（人物须统一「<Picture N>中<类别词>身份、[具体特征、]面容、发型、服装等全部外观完全保留。」）")
-    if "<Picture %d>中%s身份%s、面容、发型、服装等全部外观完全保留。" not in txt:
-        errors.append("H3 延续分析缺人物统一模板出口（<Picture N>中<类别词>身份、[具体特征、]面容、发型、服装等全部外观完全保留。）")
+        errors.append("H3 延续分析仍用「标志性外观 / 其余与<Picture N>一致」冗余句式（人物须统一「<Picture N>中人物造型[、具体特征]、五官发型、服装配饰等全部外观完全保留。」）")
+    if "<Picture %d>中人物造型%s、五官发型、服装配饰等全部外观完全保留。" not in txt:
+        errors.append("H3 延续分析缺人物统一模板出口（<Picture N>中人物造型[、具体特征]、五官发型、服装配饰等全部外观完全保留。）")
 
     # 4) 摘要三槽唯一出口（不维护动作白名单 / 位置禁写正则）
     if "def summary_scene_phrase(" not in txt or "def summary_interaction_phrase(" not in txt \

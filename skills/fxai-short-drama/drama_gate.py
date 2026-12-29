@@ -764,6 +764,7 @@ GATES = {
     "char_qc": gate_char_qc,
     "scene_image": gate_scene_image,
     "scene_qc": gate_scene_qc,
+    "h3_prompt": gate_prompt,
     "prompt": gate_prompt,
     "render": gate_render,
     "post": gate_post,
@@ -786,7 +787,7 @@ def main(argv=None):
     fn = GATES[a.gate]
     if a.gate in ("storyboard",):
         rc = fn(a.project, board=a.board, run=a.run)
-    elif a.gate in ("prompt",):
+    elif a.gate in ("prompt", "h3_prompt"):
         rc = fn(a.project, run=a.run, board=a.board)
     elif a.gate in ("char_image", "scene_image", "char_qc", "scene_qc"):
         rc = fn(a.project, making=a.making)

@@ -85,7 +85,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(SKILL), "fxai-h3-video-prompt"))
 sys.path.insert(0, os.path.join(os.path.dirname(SKILL), "fxai-common"))
 sys.path.insert(0, os.path.join(os.path.dirname(SKILL), "fxai-standard", "scripts"))
 from cast_reuse import cast_reuse_refs
-from h3_format_gate import summary_scene_phrase as _summary_scene_phrase
+from h3_format_gate import (summary_scene_phrase as _summary_scene_phrase,
+                            scene_definition_body as _scene_definition_body)
 import project_assets
 import bilingual_guard as _bi
 import audio_video as _av
@@ -795,12 +796,13 @@ def load_song_project(song_dir, song, require_scenes=True):
         #   = [[起,承,合], ...]；缺省回退内置 INSTRUMENTAL_BEATS（通用·户外自然主题）。
         #   室内/特定场景的歌（如棋室、书房）需自带一套贴合场景的动作，否则会套用山风/山脊等不搭的描述。
         "instrumental_beats": prod.get("instrumental_beats") or [],
-        # ★ 音乐生成模型：制作.json 的 music_model = "yue2"（默认）/ "minimax3"（MiniMax Music 3）。
+        # ★ 音乐生成模型：制作.json 的 music_model = "yue2"（默认）/ "minimax3" / "ace"。
         #   minimax3 支持男女对唱（人声性别写在 Caption 的 Vocal Details），lyrics 用英文结构标签；
-        #   yue2 无男女声标签，对唱只能靠风格描述碰运气。两套写法差异见
-        #   references/08-音乐生成-Yue2.md 与 references/09-音乐生成-MiniMaxMusic3.md。
+        #   ace 为 ACE 音乐生成（两段式 plan+ABC，Caption+英文标签歌词，4096 字符预算）；
+        #   yue2 无男女声标签，对唱只能靠风格描述碰运气。三套写法差异见
+        #   references/08 / 09 / 14 与 comfy_client.MUSIC_MODEL_SPEC。
         "music_model": prod.get("music_model") or "",
-        # ★ 音乐最长时长（秒）：仅 minimax3 生效（占位符 fxai_music_duration，模型可提前结束）。
+        # ★ 音乐最长时长（秒）：minimax3 / ace 生效（占位符 fxai_music_duration，模型可提前结束）。
         "music_duration": int(prod.get("music_duration") or 300),
         "lyrics": lyrics,
         # ★ 多语种双语：None=纯中文歌；dict=translations / main_script 等，字幕必须双行上屏
@@ -1192,10 +1194,9 @@ def build_story_segment_prompt(char_descs, sdesc, cam, camf, act, seg, next_seg=
         _k, _ident = _av.subject_identity_kind(cd)
         _char_kinds.append(_k)
         subj_defs.append("<Subject %d> 是 <Picture %d> 中的%s。" % (i, i, _ident))
-    # ★ 场景/道具主体定义一律用白名单身份词「场景 / 道具」（h3_format_gate._IDENT_WHITELIST），
-    #   从描述取首词（如「一盏纸灯笼」「黄昏旧街转角」）会被门禁判成场景类，与道具模板冲突。
-    subj_defs.append("<Subject %d> 是 <Picture %d> 中的场景。"
-                     % (scene_idx, scene_idx))
+    # ★ 场景/道具主体定义一律用白名单身份词「场景 / 道具」（h3_format_gate._IDENT_WHITELIST）；
+    #   场景行列全统一属性清单 SCENE_ATTRS，与延续分析逐项一致（唯一出口 scene_definition_body）。
+    subj_defs.append("<Subject %d> %s" % (scene_idx, _scene_definition_body(scene_idx)))
     _prop_descs = prop_descs or []
     for _j, _pd in enumerate(_prop_descs, 1):
         _p = scene_idx + _j

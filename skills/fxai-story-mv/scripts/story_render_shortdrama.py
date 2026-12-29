@@ -112,6 +112,7 @@ import drama_pipeline as DP          # noqa: E402  短剧工作流唯一真相�
 import export_shot_prompts as EXP    # noqa: E402  六段式提示词落盘（复用短剧标准格式）
 import comfy_client as C             # noqa: E402  服务端一切操作只经 HTTP
 import project_assets                # noqa: E402  成品资产登记唯一出口
+import video_chain_naming as NAMING  # noqa: E402  全链路命名规范唯一登记入口
 from h3_prompt_operator import subject_images_for     # noqa: E402  本镜局部编号→参考图顺序唯一出口
 from h3_format_gate import enforce_h3_conversion   # noqa: E402
 
@@ -574,8 +575,8 @@ def main(argv=None):
         raise FileNotFoundError("缺音乐.wav（总时长基准 + 后期混流源）")
     total = probe_duration(music, ffprobe)
     tolerance = float(rcfg.get("duration_tolerance", 0.6))
-    master = os.path.join(project, rcfg.get("master") or "母版_1280x768.mp4")
-    out = os.path.join(project, rcfg.get("output") or "成片_1280x768.mp4")
+    master = os.path.join(project, rcfg.get("master") or NAMING.master_video(1280, 768))
+    out = os.path.join(project, rcfg.get("output") or NAMING.final_video(1280, 768))
 
     # 收尾模式：只等结果 + 落盘 + 混流（--pid 显式给，或 --stage finish 从 制作.json 读）
     finish_pid = str(args.pid or "").strip()

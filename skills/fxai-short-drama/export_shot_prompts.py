@@ -17,9 +17,12 @@ import os, re, sys, json, importlib.util, argparse
 HERE = os.path.dirname(os.path.abspath(__file__))
 _SKILLS = os.path.dirname(HERE)
 _STD_SCRIPTS = os.path.join(_SKILLS, "fxai-standard", "scripts")
-if _STD_SCRIPTS not in sys.path:
-    sys.path.insert(0, _STD_SCRIPTS)
+_COMMON = os.path.join(_SKILLS, "fxai-common")
+for _p in (_STD_SCRIPTS, _COMMON):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 import file_index as fi
+import relay_plan as _relay
 
 SIX_DOC = "六段式提示词.md"
 SIX = ("主体定义", "摘要", "延续分析", "详细描述", "整体音效", "非叙事音乐")
@@ -68,6 +71,8 @@ def shot_names(board_md):
     if os.path.isfile(board_md):
         for line in open(board_md, encoding="utf-8"):
             mm = re.match(r"^##\s*镜头\s*(\d+)\s*·\s*([^（(]+)", line.strip())
+            if not mm:
+                mm = re.match(r"^##\s*镜头\s*(\d+)（\d+s）·\s*(.+)$", line.strip())
             if not mm:
                 continue
             nm = mm.group(2).strip()
@@ -148,12 +153,24 @@ def _unwrap(body):
     return "\n".join(out)
 
 
-def ref_note(images, idx_names):
+def ref_note(images, idx_names, ref_labels=None):
     if not images:
         return "（无参考图）"
     parts = []
+    cursors = {}
     for rel in images:
-        base = os.path.basename(rel)
+        r = str(rel).replace("\\", "/")
+        if ref_labels and r in ref_labels:
+            v = ref_labels[r]
+            if isinstance(v, (list, tuple)):
+                k = cursors.get(r, 0)
+                cursors[r] = k + 1
+                lbl = v[k] if k < len(v) else (v[-1] if v else "")
+            else:
+                lbl = v
+            parts.append("%s（%s）" % (lbl, r) if lbl else r)
+            continue
+        base = os.path.basename(r)
         stem = base.split(".")[0]
         cn = idx_names.get(stem, "")
         parts.append("%s（%s）" % (cn, base) if cn else base)
@@ -172,6 +189,16 @@ def _summary_line():
         return getattr(D, "SUMMARY_NO_SUBTITLE_LINE", None)
     except Exception:
         return None
+
+
+def _trigger_enabled():
+    """公共开关：当前 H3 工作流未挂 LoRA 时，触发词行与文档说明一并关闭。"""
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import drama_pipeline as D
+        return bool(getattr(D, "TRIGGER_WORDS_ENABLED", False))
+    except Exception:
+        return False
 
 
 def _with_triggers(shot):
@@ -193,17 +220,24 @@ def _with_triggers(shot):
         return shot.get("prompt", "")
 
 
-def build_doc(shots, ep_dir, w1="", board=None, width=1280, height=768, audio_mode="系统生成"):
-    """拼出整份 md 文本（供命令行与 drama_pipeline 自动导出共用，单一实现）。"""
+def build_doc(shots, ep_dir, w1="", board=None, width=1280, height=768,
+              audio_mode="系统生成", ref_labels=None, source_desc=None,
+              board_label=None, submit_cmd=None, submit_note=None, series_label=None,
+              with_shot_title=True, with_trigger_section=None):
+    """拼出整份 md 文本（短剧 / 剧情 MV / 广告共用同一实现，单一格式真源）。"""
     board = board or fi.path(ep_dir, "完整分镜脚本.md")
-    names = shot_names(board)
+    board_label = board_label or "完整分镜脚本.md"
+    source_desc = source_desc or "从 `run_*.py` 导出，逐字一致"
+    submit_cmd = submit_cmd or "python run_*.py"
+    submit_note = submit_note or "单镜返修追加镜号，只重那一镜，其余命中缓存"
+    series_label = series_label or "本集"
+    names = shot_names(board) if with_shot_title else {}
     idx_names = index_names(ep_dir)
     total = sum(float(s["duration"]) for s in shots)
-
     L = ["# 六段式提示词（H3 出片用）",
          "",
-         "> 喂给 Hailuo H3 的**提示词真值**（从 `run_*.py` 导出，逐字一致），与 `完整分镜脚本.md` 是两回事：",
-         "> - `完整分镜脚本.md` = 人读的：画面、机位、角色、台词（中文，后期烧字幕用）",
+         "> 喂给 Hailuo H3 的**提示词真值**（%s），与 `%s` 是两回事：" % (source_desc, board_label),
+         "> - `%s` = 人读的：画面、机位、角色、台词（中文，后期烧字幕用）" % board_label,
          "> - **本文件 = 机器读的**：六段式提示词，决定 H3 出什么画面/什么声音，可复现、可改词重跑",
          "> 改画面节奏动前者，改出片效果动后者；两者必须同镜号一一对应。",
          "> 段内软换行已合并成一句一行（只动换行位置，与提交 H3 的提示词语义相同）。",
@@ -225,7 +259,7 @@ def build_doc(shots, ep_dir, w1="", board=None, width=1280, height=768, audio_mo
     if nosub:
         L += ["# 禁字幕（只注入摘要末句，每镜自动追加）", "",
               "`build_workflow` 提交时（`suppress_subtitles` 默认开）自动把下面这句接在"
-              "**每镜「摘要」正文末尾**，**不用手抄进 run 脚本**（抄了就重复两遍）：",
+              "**每镜「摘要」正文末尾**，**不用手抄进提示词源**（抄了就重复两遍）：",
               "",
               "```text", nosub, "```",
               "",
@@ -233,40 +267,34 @@ def build_doc(shots, ep_dir, w1="", board=None, width=1280, height=768, audio_mo
               "片尾 slogan、招牌、卷宗封面这些有意要生成的可见文字一起误杀。",
               "", "---", ""]
 
-    L += ["# 触发词行（打斗镜自动挂载，不属于六段）", "",
-          "`build_workflow` 提交时按镜型自动在**详细描述第一行**挂触发词："
-          "打斗镜 `camera motion, prfight2`（终结镜再加 `prfin1`，慢镜终结再加 `prfin1`）；"
-          "纯文戏镜整行不挂。**本文件已按同一规则补出**，与提交 H3 的提示词一致，"
-          "run 脚本里看不到这一行是正常的。",
-          "",
-          "规则唯一权威来源：`fxai-h3-video-prompt/load_h3_spec.py 07`。",
-          "", "---", ""]
+    show_triggers = _trigger_enabled() if with_trigger_section is None else with_trigger_section
+    if show_triggers:
+        L += ["# 触发词行（打斗镜自动挂载，不属于六段）", "",
+              "`build_workflow` 提交时按镜型自动在**详细描述第一行**挂触发词："
+              "打斗镜 `camera motion, prfight2`（终结镜再加 `prfin1`，慢镜终结再加 `prfin1`）；"
+              "纯文戏镜整行不挂。**本文件已按同一规则补出**，与提交 H3 的提示词一致，"
+              "提示词源里看不到这一行是正常的。",
+              "",
+              "规则唯一权威来源：`fxai-h3-video-prompt/load_h3_spec.py 07`。",
+              "", "---", ""]
 
-    # 场景续接：与 build_lines_data 同一套判定（相邻两镜同场景 → 前一段勾），此处只用于标注
-    try:
-        _relay_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fxai-common")
-        if _relay_dir not in sys.path:
-            sys.path.insert(0, _relay_dir)
-        import relay_plan as _relay
-        _relay_flags = _relay.plan([_relay.scene_key(s) for s in shots],
-                                  explicit=[_relay.explicit_flag(s) for s in shots])
-    except Exception:
-        _relay_flags = [False] * len(shots)
+    _relay_flags, _relay_reasons = _relay.plan_shots(shots)
 
     for i, s in enumerate(shots, 1):
         nm = names.get(i)
         _relay_txt = ("续下一镜（本镜末帧钉下一镜首帧）" if _relay_flags[i - 1]
                       else "断开（本镜首帧自由生成）")
         L += ["## 场景%s%s（%gs）" % (cn_num(i), " · " + nm if nm else "", float(s["duration"])), "",
-              "**参考图**：%s" % ref_note(s.get("images") or [], idx_names),
+              "**参考图**：%s" % ref_note(s.get("images") or [], idx_names, ref_labels),
               "**场景续接**：%s" % _relay_txt, ""]
         for name, body in split_segments(_with_triggers(s)):
             L += ["### %s" % name, "", "```text", _unwrap(body), "```", ""]
         L += ["---", ""]
 
-    L += ["## 附：本集提交参数", "",
-          "- 提交命令：`python run_*.py`　（单镜返修追加镜号，只重那一镜，其余命中缓存）",
+    L += ["## 附：%s提交参数" % series_label, "",
+          "- 提交命令：`%s`　（%s）" % (submit_cmd, submit_note),
           "- 走线：本机 ComfyUI（参考图 rel 只有本机服务端有；提交到云端容器 = 素材不足整集白跑）",
+          "- 场景续接：由 `fxai-common/relay_plan.py::plan_shots` 统一判定（同场景 + 人物绑定不变 + 链长 < %d 镜，显式开关优先）" % _relay.RELAY_RUN_LIMIT,
           "- 校验：规划期已过单集 ≥60s 下限", ""]
     return "\n".join(L)
 

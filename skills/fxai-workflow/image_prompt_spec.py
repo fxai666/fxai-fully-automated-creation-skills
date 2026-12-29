@@ -113,18 +113,19 @@ PROMPT_SPEC = {
         _BASE,
         label="MiniMax H3",
         ref_format="<Picture N>",
-        size_rule={"align": 16, "min_side": 512, "max_side": 8192,
-                   "effective_mp": [4, 20], "native_mp": 16,
-                   "note": "原生 16MP，有效区间 4~20MP；低于 4MP 人物易变形，"
-                           "可 16MP 生成后本地缩小到目标尺寸"},
+        size_rule={"align": C.image_model_spec("h3")["size_step"],
+                   "min_side": C.image_model_spec("h3")["size_min"],
+                   "max_side": C.image_model_spec("h3")["size_max"],
+                   "effective_mp": list(C.image_model_spec("h3")["effective_mp"]),
+                   "native_mp": C.image_model_spec("h3")["native_mp"],
+                   "note": "调用方传目标尺寸，生图技能内部提到 16MP 原生档，出图后缩回目标尺寸"},
         rules=[
             "中文整段自然语言描述，具体到可见细节，不写空泛形容词",
             "只写正面描述，不写否定/缺陷描述（负向分支被置零、不参与计算）",
             "人物必须写：外貌细节（脸型五官/肤色/发型）+ 服装配饰 + 姿态神情",
             "多参考图用 <Picture N> 逐张锚定（<imageN> 写法节点自动归一），"
             "标签后写清该图在做什么/什么状态，禁止文字重述身份",
-            "画布用 16MP 原生档（16:9 → 5472×3072 / 9:16 → 3072×5472），"
-            "目标尺寸再本地缩小；采样固定 6 步 / CFG 1.0 / euler + simple",
+            "采样固定 6 步 / CFG 1.0 / euler + simple",
         ],
     ),
 }

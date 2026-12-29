@@ -61,7 +61,7 @@ def build_shots(manifest):
     # TODO: 按本集分镜填写 6 段式提示词；对白用 <d>[Chinese]台词</d>（见 SKILL.md 字幕规范）
     p1 = """主体定义
 <Subject 1> 是 <Picture 1> 中的角色。
-<Subject 2> 是 <Picture 2> 中的场景。
+<Subject 2> 是 <Picture 2> 中的场景，包括场景环境、背景、空间层次、对比度、锐度与清晰度、噪点与颗粒、运动模糊、画面质感与画面中所有元素。
 
 摘要
 [reference generation] 目标视频展示场景，角色说话。

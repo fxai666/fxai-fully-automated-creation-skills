@@ -43,6 +43,7 @@ TASKS = {
     # 兼容建链脚本 gate 字段里显式拼出的独立质检命令（drama_init 会在环节 gate 后追加 && char_qc/scene_qc）。
     "char_qc": {"run": [], "gate": _gate("char_qc")},
     "scene_qc": {"run": [], "gate": _gate("scene_qc")},
+    "h3_prompt": {"run": [], "gate": _gate("h3_prompt")},
     "prompt": {"run": [], "gate": _gate("prompt")},
     "render": {"run": [], "gate": _gate("render")},
     "post": {"run": [], "gate": _gate("post")},

@@ -21,36 +21,41 @@ AD_INIT = os.path.join(SKILLS_ROOT, "fxai-ad-video", "scripts", "ad_init.py")
 DRAMA_INIT = os.path.join(SKILLS_ROOT, "fxai-short-drama", "drama_init.py")
 STORY_INIT = os.path.join(SKILLS_ROOT, "fxai-story-mv", "scripts", "story_init.py")
 SINGING_INIT = os.path.join(SKILLS_ROOT, "fxai-singing-mv", "scripts", "singing_init.py")
+DANCE_INIT = os.path.join(SKILLS_ROOT, "fxai-dance-video", "scripts", "dance_init.py")
 
 # 未被其他形态明确涵盖时，默认进短剧任务链
 DEFAULT_PIPELINE = "fxai-short-drama"
 
-# 跨产线通用抽象：视频的两种表达方式
-# 内置台词＝画面内人物之间镜内对白；外置语音＝画外旁白/配音，画面只做演绎
-EXPRESSION_MODES = ("内置台词", "外置语音")
+EXPRESSION_MODES = ("内置台词", "外置语音", "内置解说")
+# 默认口径（用户 2026-12-27 定）：未明确要求外置语音/外置配音时一律走内置语音（模型出声）；
+# 只有明说「外置语音 / 外置配音 / 外置旁白」才走外置语音。
+DEFAULT_EXPRESSION = "内置台词"
 EXPRESSION_MAP = {
     "内置台词": "内置台词", "镜内台词": "内置台词", "对白": "内置台词", "剧情": "内置台词",
     "剧情广告": "内置台词", "剧情短剧": "内置台词", "情景剧": "内置台词", "情景广告": "内置台词",
-    "解说": "外置语音", "旁白": "外置语音", "配音": "外置语音", "画外音": "外置语音",
-    "解说式": "外置语音", "剧情式": "内置台词",
-    "解说广告": "外置语音", "解说式广告": "外置语音", "配音广告": "外置语音",
-    "旁白广告": "外置语音", "画外音广告": "外置语音",
-    "解说短剧": "外置语音", "配音短剧": "外置语音", "旁白短剧": "外置语音",
+    "内置解说": "内置解说", "内置旁白": "内置解说", "内置配音": "内置解说", "内置画外音": "内置解说",
+    "解说": "内置解说", "旁白": "内置解说", "配音": "内置解说", "画外音": "内置解说",
+    "解说式": "内置解说", "剧情式": "内置台词",
+    "解说广告": "内置解说", "解说式广告": "内置解说", "配音广告": "内置解说",
+    "旁白广告": "内置解说", "画外音广告": "内置解说",
+    "解说短剧": "内置解说", "配音短剧": "内置解说", "旁白短剧": "内置解说",
+    "外置语音": "外置语音", "外置配音": "外置语音", "外置旁白": "外置语音", "外置画外音": "外置语音",
 }
-# 广告产线对两种表达方式的落地参数
-NARRATIVE_BY_EXPRESSION = {"内置台词": "剧情式", "外置语音": "解说式"}
+NARRATIVE_BY_EXPRESSION = {"内置台词": "剧情式", "外置语音": "解说式", "内置解说": "解说式"}
 # 当前已支持外置语音的任务链产线（广告解说式、短剧解说/配音短剧）
 EXPRESSION_READY = ("fxai-ad-video", "fxai-short-drama")
 
 
 def resolve_expression(form):
     s = (form or "").strip()
+    if not s:
+        return DEFAULT_EXPRESSION
     if s in EXPRESSION_MAP:
         return EXPRESSION_MAP[s]
     for k, v in sorted(EXPRESSION_MAP.items(), key=lambda kv: -len(kv[0])):
         if k in s:
             return v
-    return ""
+    return DEFAULT_EXPRESSION
 
 
 def resolve_narrative(form):
@@ -73,10 +78,18 @@ FORM_MAP = {
     "广告": "fxai-ad-video", "宣传片": "fxai-ad-video", "产品视频": "fxai-ad-video",
     "招商片": "fxai-ad-video", "种草片": "fxai-ad-video", "产品演示": "fxai-ad-video",
     "品牌片": "fxai-ad-video", "旅游大片": "fxai-ad-video",
+    "带货视频": "fxai-ad-video", "卖货视频": "fxai-ad-video", "电商带货": "fxai-ad-video",
+    "电商卖货": "fxai-ad-video", "商品视频": "fxai-ad-video", "带货短片": "fxai-ad-video",
+    "商品演示视频": "fxai-ad-video", "带货": "fxai-ad-video", "卖货": "fxai-ad-video",
     "情景剧": "fxai-short-drama", "短剧": "fxai-short-drama", "微短剧": "fxai-short-drama",
     "剧情短片": "fxai-short-drama", "短剧集": "fxai-short-drama", "一集短剧": "fxai-short-drama",
     "数字人口播": "fxai-digital-human-video", "口播视频": "fxai-digital-human-video",
     "幻灯视频": "fxai-slide-video", "幻灯片口播": "fxai-slide-video",
+    "舞蹈成片": "fxai-dance-video", "舞蹈视频": "fxai-dance-video",
+    "跳舞视频": "fxai-dance-video", "齐舞视频": "fxai-dance-video",
+    "群舞视频": "fxai-dance-video", "广场舞视频": "fxai-dance-video",
+    "卡点舞视频": "fxai-dance-video", "女团舞成片": "fxai-dance-video",
+    "舞蹈": "fxai-dance-video", "编舞成片": "fxai-dance-video",
 }
 PIPELINE_LABEL = {
     "fxai-ad-video": "广告片",
@@ -85,9 +98,11 @@ PIPELINE_LABEL = {
     "fxai-singing-mv": "演唱式 MV",
     "fxai-digital-human-video": "数字人口播",
     "fxai-slide-video": "幻灯片口播",
+    "fxai-dance-video": "舞蹈成片",
 }
 # 有标准任务链建链入口的产线；其余两条走交接卡 + 手工入口指针
-CHAINED = ("fxai-ad-video", "fxai-short-drama", "fxai-story-mv", "fxai-singing-mv")
+CHAINED = ("fxai-ad-video", "fxai-short-drama", "fxai-story-mv",
+           "fxai-singing-mv", "fxai-dance-video")
 
 
 def resolve_pipeline(form, strict=False):
@@ -131,7 +146,7 @@ def _merged_brief(project, d):
              "上游创意层为通用供料层，以下方案包与派单卡是指导性供料，不是镜头骨架或硬约束；",
              "下游管线按自身规则消化，场景数/镜数/镜长/资产/门禁以本管线真相源为准。", "",
              "## 用户原始需求", d.get("brief", "")]
-    for name in (ce.PLAN_FILE, ce.HANDOFF_FILE):
+    for name in (ce.PLAN_FILE, ce.HANDOFF_FILE, "商品供料包.json", "舞蹈供料包.json"):
         p = os.path.join(project, name)
         if os.path.isfile(p):
             parts += ["", "## " + name, _read_text(p)]
@@ -148,9 +163,9 @@ def _expression_of(d, narrative=""):
          or d.get("requested_expression") or "")
     if e not in EXPRESSION_MODES:
         n = narrative or (d.get("locked_spec") or {}).get("narrative") or d.get("requested_narrative") or ""
-        e = {"剧情式": "内置台词", "解说式": "外置语音",
-             "内置台词": "内置台词", "外置语音": "外置语音"}.get(n, "")
-    return e
+        e = {"剧情式": "内置台词", "解说式": "内置解说",
+             "内置台词": "内置台词", "外置语音": "外置语音", "内置解说": "内置解说"}.get(n, "")
+    return e or DEFAULT_EXPRESSION
 
 
 def _ad_cmd(project, d, brief, narrative=""):
@@ -174,6 +189,9 @@ def _ad_cmd(project, d, brief, narrative=""):
                  derived or d.get("requested_narrative") or "")
     if narrative in ("解说式", "剧情式"):
         cmd.append("--narrative=" + narrative)
+    sound_mode = {"内置台词": "内置台词", "内置解说": "内置解说", "外置语音": "外置配音"}.get(expression, "")
+    if sound_mode:
+        cmd.append("--sound-mode=" + sound_mode)
     return cmd, ws, env, project
 
 
@@ -214,6 +232,20 @@ def _mv_cmd(project, d, brief, song, script, label, cast="", avatars=False):
     env = dict(os.environ)
     env["FXAI_WORKSPACE"] = ws
     return cmd, ws, env, downstream
+
+
+def _dance_cmd(project, d, brief):
+    spec = d.get("locked_spec") or {}
+    ho = d.get("handoff") or {}
+    ws = os.path.dirname(project)
+    cmd = [sys.executable, DANCE_INIT, os.path.basename(project),
+           "--brief=" + brief, "--workspace=" + ws,
+           "--style=" + str(spec.get("style") or ho.get("style") or "K-Pop"),
+           "--count=%g" % float(spec.get("count") or ho.get("count") or 1),
+           "--bpm=%g" % float(spec.get("bpm") or ho.get("bpm") or 120),
+           "--duration=%g" % (_duration_sec(spec.get("duration") or ho.get("duration")) or 22.5),
+           "--render-pipeline=" + str(ho.get("render_pipeline") or "mv-minimax-multiref.json")]
+    return cmd, ws, dict(os.environ), project
 
 
 def cmd_launch(args):
@@ -259,6 +291,9 @@ def cmd_launch(args):
                                             (d.get("locked_spec") or {}).get("narrative") or "立项环节定")))
         elif pipeline == "fxai-short-drama":
             print("表达方式：%s → --expression=%s" % (expression or "内置台词", expression or "内置台词"))
+        elif pipeline == "fxai-dance-video":
+            print("生产管线：%s" % ((d.get("handoff") or {}).get("render_pipeline")
+                                 or "mv-minimax-multiref.json"))
         print("交接物：%s / %s" % (ce.PLAN_FILE, ce.HANDOFF_FILE))
         print("注入需求字数：%d" % len(brief))
         return 0
@@ -276,6 +311,8 @@ def cmd_launch(args):
             cmd, cwd, env, downstream = _ad_cmd(project, d, brief, args.narrative)
         elif pipeline == "fxai-short-drama":
             cmd, cwd, env, downstream = _drama_cmd(project, d, brief, expression)
+        elif pipeline == "fxai-dance-video":
+            cmd, cwd, env, downstream = _dance_cmd(project, d, brief)
         elif pipeline == "fxai-story-mv":
             try:
                 cmd, cwd, env, downstream = _mv_cmd(

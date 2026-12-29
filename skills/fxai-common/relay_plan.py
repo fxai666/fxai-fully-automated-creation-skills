@@ -48,8 +48,11 @@ def explicit_flag(item):
     if not isinstance(item, dict):
         return None
     for k in _FLAG_KEYS:
-        if k in item:
-            return to_bool(item[k])
+        if k in item and item[k] is not None:
+            v = item[k]
+            if isinstance(v, str) and not v.strip():
+                continue
+            return to_bool(v)
     return None
 
 
@@ -177,6 +180,20 @@ def plan(keys, explicit=None, auto=True, subjects=None,
     flags, _ = plan_ex(keys, explicit=explicit, auto=auto, subjects=subjects,
                        relay_run_limit=relay_run_limit, max_run=max_run)
     return flags
+
+
+def plan_shots(shots, auto=True, relay_run_limit=RELAY_RUN_LIMIT, max_run=None):
+    """从段字典列表统一算 (flags, reasons)，短剧 / 剧情 MV / 广告共用同一入口。
+
+    段字典认 `scene`/`场景`（显式场景标识优先）、`images`/`素材`（人物在前、场景在后）、
+    以及 `relay`/`场景续接`/`续接` 等显式开关；三道门与链长上限全部由 plan_ex 唯一实现。
+    """
+    shots = list(shots or [])
+    return plan_ex([scene_key(s) for s in shots],
+                   explicit=[explicit_flag(s) for s in shots],
+                   auto=auto,
+                   subjects=[subject_key(s) for s in shots],
+                   relay_run_limit=relay_run_limit, max_run=max_run)
 
 
 def apply(rows, keys, explicit=None, auto=True, subjects=None,

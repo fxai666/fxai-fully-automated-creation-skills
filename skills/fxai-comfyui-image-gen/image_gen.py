@@ -7,9 +7,9 @@
 #
 # 模型维度：图片处理在注册表里登记为任务 "scene"，模型 slug 见 comfy_client.IMAGE_MODEL_SPEC：
 #   qwen21 = 千问2.1（默认，img-qwen21-process.json，画布 512~4096，标签 <imageN>）
-#   h3     = MiniMax H3（img-h3-process.json，画布 512~8192，标签 <Picture N>）
+#   h3     = MiniMax H3（img-h3-process.json，画布 512~8192，标签 <Picture N>，原生 16MP 档）
 # generate_image(..., model=None) → 任务默认模型（qwen21）；
-# generate_image(..., model="h3") → 按 H3 规范（尺寸上下限 / 标签格式 / 默认画布）校验与提交。
+# generate_image(..., model="h3") → 目标尺寸照传，技能内部按 H3 原生档送模并缩回目标尺寸。
 # 规范取 comfy_client.image_model_spec(model)，不在本模块写死任何模型参数。
 # =====================================================================
 
@@ -92,6 +92,18 @@ def _clamp_size(v, name="width", model=None):
     return C.clamp_image_size(v, name, model)
 
 
+def _fit_target(path, target_w, target_h, gen_w, gen_h):
+    """黑盒收尾：送模原生档尺寸 ≠ 目标尺寸时，LANCZOS 缩回目标尺寸。"""
+    if (gen_w, gen_h) == (target_w, target_h):
+        return
+    from PIL import Image
+    im = Image.open(path).convert("RGB")
+    if im.size != (target_w, target_h):
+        im = im.resize((target_w, target_h), Image.Resampling.LANCZOS)
+    im.save(path)
+    print("[gen] 缩回目标尺寸 %dx%d → %dx%d：%s" % (gen_w, gen_h, target_w, target_h, path), flush=True)
+
+
 # =====================================================================
 # 2.5) 穿搭/发型硬校验：唯一真相源是 comfy_client.check_outfit（顶部已做别名引用）
 #     词表与校验逻辑一律走公共件，本模块只保留引用，词表以公共件为准。
@@ -121,7 +133,8 @@ def generate_image(prompt, role="woman", width=None, height=None,
                   例：generate_image(["场景A","场景B","场景C"]) → [a.png, b.png, c.png]
                   批量走服务端工作流内循环（一次加载模型连出 N 张），比脚本串行调 N 次快。
   role        : "woman"(默认)/"man"/"both"/None(无角色参考)。人物图务必指定，固定自有角色五官
-  width/height: 像素；None = 该模型默认画布（qwen21 1280x720 / h3 1920x1080），越界按模型规范收敛
+  width/height: 目标像素；None = 该模型默认画布（qwen21 1280x720 / h3 1920x1080），越界按模型规范收敛。
+                h3 内部自动提到原生 16MP 档送模，出图后缩回本参数指定尺寸
   tag         : 输出文件名（不含扩展名）；None 则自动用时间戳。批量时自动加 _0/_1... 后缀
   comfy_subdir: ComfyUI 输出根下的子目录名（节点117「目录」）
   save_dir    : 本地成品落点；None 则用当前工作目录（建议从项目目录运行）
@@ -171,8 +184,12 @@ def generate_image(prompt, role="woman", width=None, height=None,
     if tag is None:
         tag = "img_%d" % int(time.time())
     save_dir = save_dir or DEFAULT_SAVE_DIR
-    width = _clamp_size(spec["size_default"][0] if width is None else width, "width", model)
-    height = _clamp_size(spec["size_default"][1] if height is None else height, "height", model)
+    req_w = int(spec["size_default"][0] if width is None else width)
+    req_h = int(spec["size_default"][1] if height is None else height)
+    gw, gh = C.native_canvas(req_w, req_h, model)
+    out_w, out_h = (req_w, req_h) if spec.get("native_mp") else (gw, gh)
+    if (gw, gh) != (out_w, out_h):
+        print("[gen] %s 原生档 %dx%d（目标 %dx%d）" % (spec["label"], gw, gh, out_w, out_h), flush=True)
 
     wf_path = resolve_wf("scene", model)  # model=None → 任务默认模型（qwen21 → img-qwen21-process.json）
     # 批量文件名 = fxai_filename_index(随机基数) + 循环序号(0..N-1)，连续可推算，用来逐张取回。
@@ -181,8 +198,8 @@ def generate_image(prompt, role="woman", width=None, height=None,
         # fxai_prompt 是加载器的「通用提示词」(节点149)：单图就是它本身；批量作兜底词(替换模式下用不到)。
         "fxai_prompt": prompts[0],
         "fxai_imageinput": _role_ref(role),
-        "fxai_width": width,
-        "fxai_height": height,
+        "fxai_width": gw,
+        "fxai_height": gh,
         "fxai_outputdir": comfy_subdir,
         # 服务端固定文件序号（配合「启用文件名覆盖」实现同名覆盖）；
         # 本地文件名由 tag 控制，服务端序号只需唯一，用随机值即可让并发任务各自落到不同名。
@@ -203,6 +220,7 @@ def generate_image(prompt, role="woman", width=None, height=None,
         _download(url, dst)
         if not png_ok(dst):
             raise RuntimeError("下载完成但 PNG 不完整(无 IEND)，疑似半张图：%s" % dst)
+        _fit_target(dst, out_w, out_h, gw, gh)
         print("[%s] DONE -> %s (%d bytes)" % (tag, dst, os.path.getsize(dst)), flush=True)
         return dst
 
@@ -221,6 +239,7 @@ def generate_image(prompt, role="woman", width=None, height=None,
             raise RuntimeError("批量第%d张下载失败(令牌=%s)：%s" % (i + 1, token, e))
         if not png_ok(dst):
             raise RuntimeError("批量第%d张 PNG 不完整(无 IEND)：%s" % (i + 1, dst))
+        _fit_target(dst, out_w, out_h, gw, gh)
         saved.append(dst)
         print("[%s] DONE[%d/%d] -> %s (%d bytes)" % (tag, i + 1, len(prompts), dst, os.path.getsize(dst)), flush=True)
     return saved
@@ -314,8 +333,10 @@ def rework_images(prompts, scenes, role="woman", width=None, height=None,
     if tag is None:
         tag = "img_%d" % int(time.time())
     save_dir = save_dir or DEFAULT_SAVE_DIR
-    width = _clamp_size(spec["size_default"][0] if width is None else width, "width", model)
-    height = _clamp_size(spec["size_default"][1] if height is None else height, "height", model)
+    req_w = int(spec["size_default"][0] if width is None else width)
+    req_h = int(spec["size_default"][1] if height is None else height)
+    gw, gh = C.native_canvas(req_w, req_h, model)
+    out_w, out_h = (req_w, req_h) if spec.get("native_mp") else (gw, gh)
     wf_path = resolve_wf("scene", model)
 
     # 序号基数：本次提交与下载共用同一个值，服务端存「基数 + 真实索引」
@@ -324,8 +345,8 @@ def rework_images(prompts, scenes, role="woman", width=None, height=None,
     params = {
         "fxai_prompt": prompts[0],
         "fxai_imageinput": _role_ref(role),
-        "fxai_width": width,
-        "fxai_height": height,
+        "fxai_width": gw,
+        "fxai_height": gh,
         "fxai_outputdir": comfy_subdir,
         "fxai_filename_index": base_index,
         "fxai_seed": _seed_rand(),
@@ -350,6 +371,7 @@ def rework_images(prompts, scenes, role="woman", width=None, height=None,
             raise RuntimeError("返修第%d张下载失败(令牌=%s)：%s" % (idx + 1, token, e))
         if not png_ok(dst):
             raise RuntimeError("返修第%d张 PNG 不完整(无 IEND)：%s" % (idx + 1, dst))
+        _fit_target(dst, out_w, out_h, gw, gh)
         saved.append(dst)
         print("[rework] DONE[第%d张] -> %s (%d bytes，覆盖原文件)"
               % (idx + 1, dst, os.path.getsize(dst)), flush=True)

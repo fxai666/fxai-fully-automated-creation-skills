@@ -19,6 +19,30 @@
 """
 import json
 import os
+import sys
+
+_COMMON = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "fxai-common"))
+if _COMMON not in sys.path:
+    sys.path.insert(0, _COMMON)
+import file_names as COMMON
+
+DEFAULT_LANDSCAPE = (1280, 720)
+DEFAULT_PORTRAIT = (720, 1280)
+DEFAULTS = (DEFAULT_LANDSCAPE, DEFAULT_PORTRAIT)
+_live_size = COMMON._live_size
+video_name_by_size = COMMON.video_name_by_size
+
+
+def default_size(orientation="landscape"):
+    return COMMON.default_size(orientation, DEFAULTS)
+
+
+def video_name(base, project="", orientation="landscape"):
+    return COMMON.video_name(base, project, orientation, DEFAULTS)
+
+
+def res_tag(project="", orientation="landscape"):
+    return COMMON.res_tag(project, orientation, DEFAULTS)
 
 # === 配置锚点（非文本，不进索引）===
 INDEX_NAME = "文件索引.json"
@@ -38,7 +62,8 @@ AD_PLANNING = "广告策划案.md"
 VOICE_SCRIPT = "口播稿.md"
 SCENE_DESIGN = "场景设计.md"
 STORYBOARD_TABLE = "分镜表.md"
-STORYBOARD = "分镜提示词.md"
+SIX_PROMPT = "六段式提示词.md"
+STORYBOARD = SIX_PROMPT
 PERF_CARD = "表演设计卡.md"          # A 路线人物出镜表演供料（fxai-acting-design）
 VOICE_TIMECODE = "配音时间码.json"   # 04 册配音时间码（声音环节产物）
 TIMELINE = "时间线.json"             # 画面侧时间线（ad_assemble.py slots 输入）
@@ -50,7 +75,8 @@ DELIVERY_MD = "交付清单.md"
 REPORT_LOG = "上报记录.json"
 
 # === 视频基名（后缀由实测分辨率动态拼）===
-VIDEO_BASE_VISUAL = "画面片"     # 画面混排输出的无声片
+VIDEO_BASE_VISUAL = "画面片"
+VIDEO_BASE_MASTER = "母版"
 VIDEO_BASE_FINAL = "成片"
 VIDEO_BASE_RAW = "主体"          # mix/attach 前的主体片
 
@@ -65,7 +91,7 @@ DEFAULT_PORTRAIT = (720, 1280)
 
 # 纳入文件索引改名的文本创作文档（.md 且需按 NN_任务名_NN_ 物理改名）
 ALL_TEXT = [
-    AD_BRIEF, AD_PLANNING, SCENE_DESIGN, STORYBOARD_TABLE, STORYBOARD, PERF_CARD,
+    AD_BRIEF, AD_PLANNING, SCENE_DESIGN, STORYBOARD_TABLE, SIX_PROMPT, PERF_CARD,
     DELIVERY_MD,
 ]
 # 保留逻辑原名的配置 / 数据锚点（不进索引改名体系）
@@ -75,64 +101,6 @@ ALL_ANCHOR_JSON = [
     VOICE_SCRIPT,   # 口播稿一句一行，下游按原名读
 ]
 ALL_MEDIA = [SCENE_IMAGE_1, CLIP_1, VOICE_WAV, BGM]
-
-
-def _live_size(project):
-    """取项目视频出片尺寸：优先 制作.json.video_size / render.size。"""
-    for rel in (MAKING_NAME,):
-        p = os.path.join(project or "", rel)
-        if not os.path.isfile(p):
-            continue
-        try:
-            with open(p, encoding="utf-8") as f:
-                d = json.load(f)
-        except (OSError, ValueError):
-            continue
-        for key in ("video_size", "size", "video"):
-            v = d.get(key)
-            if isinstance(v, (list, tuple)) and len(v) >= 2:
-                try:
-                    return int(v[0]), int(v[1])
-                except (TypeError, ValueError):
-                    pass
-            if isinstance(v, dict):
-                w, h = v.get("w") or v.get("width"), v.get("h") or v.get("height")
-                if w and h:
-                    try:
-                        return int(w), int(h)
-                    except (TypeError, ValueError):
-                        pass
-        r = d.get("render")
-        if isinstance(r, dict):
-            for key in ("size", "video_size"):
-                v = r.get(key)
-                if isinstance(v, (list, tuple)) and len(v) >= 2:
-                    try:
-                        return int(v[0]), int(v[1])
-                    except (TypeError, ValueError):
-                        pass
-    return None
-
-
-def default_size(orientation="landscape"):
-    """按方向给默认出片尺寸（横屏 1280x720 / 竖屏 720x1280）。"""
-    if str(orientation).strip() in ("竖屏", "portrait", "vertical"):
-        return DEFAULT_PORTRAIT
-    return DEFAULT_LANDSCAPE
-
-
-def video_name_by_size(base, w, h):
-    return "%s_%dx%d.mp4" % (base, int(w), int(h))
-
-
-def video_name(base, project="", orientation="landscape"):
-    size = _live_size(project) or default_size(orientation)
-    return video_name_by_size(base, size[0], size[1])
-
-
-def res_tag(project="", orientation="landscape"):
-    size = _live_size(project) or default_size(orientation)
-    return "%dx%d" % (size[0], size[1])
 
 
 def main():

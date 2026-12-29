@@ -21,9 +21,18 @@ agent_created: true
 | `references/04-队形与空间.md` | 多人齐舞的站位、换位、分层 |
 | `references/05-取词字典用法.md` | 从 `data/glossary.json` 取词的档位与组合公式 |
 | `references/06-被上层调用契约.md` | 上层 `fxai-h3-video-prompt` 自动取词时读 |
+| `references/07-舞种风格与节奏档案.md` | 选舞种、定 BPM/小节速度、取风格语汇时读 |
+| `references/08-编舞方法论与动作发展.md` | 编舞结构、六大技法、动机发展、拉班力效时读 |
+| `references/09-卡点八拍与音乐性.md` | 设计八拍网格、重音与音色分层、多人编排技法时读 |
+| `references/10-队形构图与空间调度.md` | 多人站位、九区八方位、线条情绪与队形变化时读 |
+| `references/11-舞蹈镜头设计与拍摄方式.md` | 同一分镜多镜头、机位景别角度、卡点切镜、运镜与结尾定格时读 |
 | `data/glossary.json` | 舞蹈动作术语库（明文，可编辑维护） |
 | `data/beats.json` | 卡点链模板 |
-| `scripts/dance_route.py` | 唯一检索入口；只跑命令，不通读源码 |
+| `data/styles.json` | 舞种风格×节奏×语汇结构化数据 |
+| `data/choreography.json` | 编舞技法×卡点×队形结构化数据 |
+| `data/camera.json` | 镜头设计×机位×切镜×定格结构化数据 |
+| `scripts/load_dance_feed.py` | 公共供料层加载入口：按供料方式直读 11 册正文与 5 份数据，附指纹验真 |
+| `scripts/dance_route.py` | 术语检索入口；只跑命令，不通读源码 |
 
 **确定本次要做什么之后，只读对应的那一两册，其余一律不读。**
 
@@ -38,10 +47,23 @@ agent_created: true
 7. **零命中如实回报**：术语库无强命中就说"无命中"，按通用舞步写，不自造冷僻术语。
 8. **本技能不带提示词**：不写 H3 六段式、不写 `<Subject N>`、不写触发词——这些归 `fxai-h3-video-prompt`（铁律：供料不包装）。
 9. **不碰打斗**：武术 / 兵器 / 格斗动作转 `fxai-combat-design`。
+10. **一个分镜可编多个镜头**：同一音乐分段按拍位编 2–3 个 `[Shot N]`，切法按音乐强弱与动作连贯性选硬切或柔和衔接，景别逐级推进、单镜一个主运镜，见 11 册。 <!-- std:allow -->
+11. **结尾定格 1.5–2 秒**：收势姿态 0.5 秒内到位，定格时长以绝对秒数写进提示词，按拍数写会随 BPM 漂移。
 
-## 资料库
+## 资料库与公共供料层
 
-`glossary.json` 舞蹈动作术语（30 条 / 14 类）、`beats.json` 卡点链模板（7 条 / 5 类）。各域字段与维护方式见 05 册。
+`glossary.json` 舞蹈动作术语（30 条 / 14 类）、`beats.json` 卡点链模板（7 条 / 5 类）、`styles.json` 舞种风格与节奏（29 种）、`choreography.json` 编舞技法与队形数据、`camera.json` 镜头设计与定格数据。各域字段与维护方式见 05 册。
+
+本技能是全管线通用的**舞蹈动作编排与镜头设计公共供料层**，与 `fxai-ecommerce-video`、`fxai-combat-design` 平级。广告片、短剧、MV、舞蹈成片等任一产线涉及舞蹈镜时，经 `fxai-standard/scripts/feeder_registry.py` 的 `dance` 层按 `plan / style / choreography / technique / beat / formation / camera / storyboard / h3_prompt / terms / query / public / full` 十三种供料方式直读同一份真源；`when_dance` 由 `dance_scope.py` 判定，无舞蹈镜的产线自动跳过。
+
+```bash
+python scripts/load_dance_feed.py --list
+python scripts/load_dance_feed.py --validate
+python scripts/load_dance_feed.py choreography
+python scripts/load_dance_feed.py query --query "旋转"
+python scripts/load_dance_feed.py --stamp h3_prompt "<项目根>"
+python scripts/load_dance_feed.py --check-stamp h3_prompt "<项目根>"
+```
 
 ## 被上层技能调用（接口契约）
 

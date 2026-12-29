@@ -3,7 +3,8 @@
 """标题卡文字 → 透明 PNG（一卡一张，尺寸/位置可配）。
 
 字号是**固定档**（`cardkit.TIERS`），不按画布比例算：
-按短边分 小(≤800) / 中(≤1200) / 大(≤1800) / 超大，同一档内所有分辨率同字号。
+按短边分 小(≤800) / 中(≤1200) / 大(≤1800) / 超大，同一档内所有分辨率同字号
+（阈值统一取 `fxai-common/screen_size.py::SHORT_EDGE_SMALL/MEDIUM/LARGE`）。
 768×1280、720×1280、1280×720 都是小档（主标 64）；1080×1920、1920×1080 都是中档（主标 96）。
 改字号只改那张表。
 
@@ -238,9 +239,9 @@ def resolve_side(position, W, H, seq=1):
 
 def make_cards(beats, W, H, out_dir, position="auto", prefix="title_", bottom_pad=None,
                top_pad=None, right_pad=None, right_align=False,
-               color=None, stroke_color=None):
+               color=None, stroke_color=None, tier=None):
     os.makedirs(out_dir, exist_ok=True)
-    T = K.tier_for(W, H)             # 固定字号档，不按画布比例算
+    T = tier or K.tier_for(W, H)     # 固定字号档，不按画布比例算（调用方可传缩放后的档）
     n = 0
     for idx, b in enumerate(beats, 1):
         title = (b.get("title") or "").strip()

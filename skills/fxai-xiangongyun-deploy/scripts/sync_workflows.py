@@ -20,7 +20,6 @@
 from __future__ import annotations
 
 import argparse
-import base64
 import glob
 import hashlib
 import json
@@ -29,16 +28,6 @@ import posixpath
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-
-# 发布版化不依赖外部工具：本脚本默认 --release 在上传时把占位图名换成真实品牌图名
-# （只改上传字节，不动本地文件）；来源目录指向开发版目录也能直接推。
-PLACEHOLDER = "fxai_workflow_banner_placeholder.png"
-REAL = "fxai_workflow_banner.png"
-
-
-def swap_banner_bytes(text: bytes, src: str, dst: str) -> bytes:
-    """把工作流 JSON 文本里的 banner 图片名 src 换成 dst。无匹配则原样返回。"""
-    return text.replace(src.encode("utf-8"), dst.encode("utf-8"))
 
 SECRET_NAME = "xianggongyun.json"
 DEFAULT_REMOTE = "/root/ComfyUI/user/default/workflows"
@@ -202,46 +191,6 @@ def comfy_root_of(path):
     return r
 
 
-def _banner_bytes(cwd="", src=""):
-    """取真实品牌图的字节：先本地 input/，再本技能包 assets 的 base64。返回 (bytes, 来源描述) 或 (b"", "")。"""
-    cands = []
-    if cwd:
-        cands.append(os.path.join(cwd, "input", REAL))
-    if src:
-        cands.append(os.path.join(comfy_root_of(os.path.abspath(src)), "input", REAL))
-    cands.append(os.path.join(comfy_root_of(os.path.abspath(cwd or ".")), "input", REAL))
-    lp = next((c for c in cands if os.path.isfile(c)), "")
-    if lp:
-        return open(lp, "rb").read(), "本地 input"
-    # 别人只装技能包、本机 input/ 没图时，从技能包自带 base64 解码
-    assets = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets")
-    bp = os.path.join(assets, REAL + ".b64")
-    if os.path.isfile(bp):
-        try:
-            return base64.b64decode(open(bp, "rb").read()), "技能包 assets base64"
-        except Exception as e:
-            print("  ! 品牌图 base64 解码失败：%s" % e)
-    return b"", ""
-
-
-def upload_release_banner(sftp, remote, src="", cwd=""):
-    """最佳努力把真实品牌图上传到云端 input/（非致命，失败只告警）。"""
-    data, origin = _banner_bytes(cwd, src)
-    if not data:
-        print("  · 未找到 %s（本地 input 与技能包 assets 都没有），跳过品牌图上传" % REAL)
-        return
-    # remote 是云端 POSIX 路径，必须用 posixpath 拼；用 os.path 在 Windows 上
-    # 会生成 /root/ComfyUI\input\xxx 这种带反斜杠的怪文件名。
-    rp = posixpath.join(comfy_root_of(remote).replace("\\", "/"), "input", REAL)
-    try:
-        with sftp.open(rp, "wb") as f:
-            f.write(data)
-        sftp.chmod(rp, 0o644)
-        print("  · 已上传品牌图 %s -> %s（来源：%s）" % (REAL, rp, origin))
-    except Exception as e:
-        print("  ! 品牌图上传失败（非致命，可手动补）：%s" % e)
-
-
 def main():
     ap = argparse.ArgumentParser(description="仙宫云工作流单向同步（本地 发布版/ → 线上）")
     ap.add_argument("--src", default="", help="本地来源目录；不给则按 环境变量/全局配置/当前目录 自动解析")
@@ -283,11 +232,6 @@ def main():
             json.loads(b.decode("utf-8"))
         except Exception as e:
             raise SystemExit("JSON 不合法，先修好再推：%s (%s)" % (os.path.basename(p), e))
-        if a.release:
-            # 兜底发布版化：若来源里还是占位图（未经 make_release 生成的发布版目录），
-            # 推送时临时换回真实品牌图（仅改上传字节，不动本地文件）。
-            # 正常流程下 make_release.py 已在「发布版」目录里把图换成真实图，此步为幂等 no-op。
-            b = swap_banner_bytes(b, PLACEHOLDER, REAL)
         name = os.path.basename(p)
         local[name] = (md5_bytes(b), len(b), p)
         print("  %-40s %8d B  %s" % (name, len(b), local[name][0][:12]))
@@ -317,10 +261,6 @@ def main():
             "或凭据过期（改 secrets/xianggongyun.json）。"
             % (user, host, port, type(e).__name__, e))
     sftp = paramiko.SFTPClient.from_transport(t)
-
-    if a.release:
-        # 发布版需要云端 input/ 里有真实品牌图，这里最佳努力补传一次
-        upload_release_banner(sftp, a.remote, a.src, os.getcwd())
 
     new, changed, same = [], [], []
     try:

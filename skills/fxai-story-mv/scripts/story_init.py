@@ -43,6 +43,31 @@ def _needs_load():
 NeedsFlow = _needs_load().NeedsFlow
 # === /理解需求通用类 ===
 
+def _advis_load():
+    d = os.path.dirname(os.path.abspath(__file__))
+    for _ in range(6):
+        c = os.path.join(d, "fxai-ad-visual-design", "scripts", "ad_visual_chain.py")
+        if os.path.isfile(c):
+            s = _fi_util.spec_from_file_location("ad_visual_chain", c)
+            m = _fi_util.module_from_spec(s); s.loader.exec_module(m)
+            return m
+        d = os.path.dirname(d)
+    raise RuntimeError("未找到 ad_visual_chain.py（fxai-ad-visual-design）")
+ADVIS = _advis_load()
+
+
+def _naming_load():
+    d = os.path.dirname(os.path.abspath(__file__))
+    for _ in range(6):
+        c = os.path.join(d, "fxai-standard", "scripts", "video_chain_naming.py")
+        if os.path.isfile(c):
+            s = _fi_util.spec_from_file_location("video_chain_naming", c)
+            m = _fi_util.module_from_spec(s); s.loader.exec_module(m)
+            return m
+        d = os.path.dirname(d)
+    raise RuntimeError("未找到 video_chain_naming.py（fxai-standard）")
+NAMING = _naming_load()
+
 # === 供料层资料注册表：每环节要程序化直读的供料资料，由注册表程序数据固化 ===
 def _feeder_load():
     d = os.path.dirname(os.path.abspath(__file__))
@@ -214,7 +239,8 @@ def write_song_md(path, theme, chars, nodes, reuse=False):
 
 
 
-def write_making(path, chars, char_rels, avatar_mode=False, avatar_pair_key=""):
+def write_making(path, chars, char_rels, avatar_mode=False, avatar_pair_key="",
+                 sound_mode=None):
     data = {
         "prompt_rules": {
             "story_mode": True,
@@ -228,6 +254,7 @@ def write_making(path, chars, char_rels, avatar_mode=False, avatar_pair_key=""):
         "prop_rels": {},
         "assets": {"char_rels": [], "scene_rels": [], "prop_rels": []},
         "music_model": "yue2",
+        "sound_mode": sound_mode or ADVIS.SOUND_MODES[0],
         "nodes": [],
         "timeline": {"enabled": False, "person": "", "stages": []},
     }
@@ -278,7 +305,7 @@ def write_project_def(path, song, theme, chars, char_rels, gcfg,
     return data
 
 
-def write_chain(path, gcfg, song=""):
+def write_chain(path, gcfg, song="", sound_mode=None):
     """登记剧情 MV 任务链：理解意图 → 立项 → 歌词 → 音乐 → 总纲规划 → 场景设计 → 逐镜表演 → 人物图 → 道具图 → 场景图 → H3提示词转换 → 渲染出片 → 收尾清理 → 验收交付。
 
     每个环节按单一职责 + 统一范式：来源入(生成/复用) → 本环节职责 → 门禁出(验最终产物)。
@@ -338,8 +365,8 @@ def write_chain(path, gcfg, song=""):
     V_FINAL = FN.video_name(FN.VIDEO_BASE_FINAL, _proj)
     _VWH = V_MASTER.rsplit("_", 1)[-1].rsplit(".", 1)[0]
     V_W, V_H = _VWH.split("x") if "x" in _VWH else ("1280", "768")
-    COVER_H = "封面_%sx%s.png" % (V_W, V_H)
-    COVER_V = "封面_1080x1440.png"
+    COVER_H = NAMING.cover_image(V_W, V_H)
+    COVER_V = NAMING.cover_image(1080, 1440)
 
     # 范式：每环节 来源入(source) → 职责(run) → 门禁出(gate)；状态由 chain_run.py 写回。
     # run = 本环节职责；gate = 出口门禁（验最终产物，来源无关，质检即门禁）；人工节点 run 可空。
@@ -400,7 +427,7 @@ def write_chain(path, gcfg, song=""):
                   F("27")],
          "gate": "%s %s --check . && %s %s ." % (Q, q(p_scene), Q, q(p_cine)),
          "role": "摄影指导"},
-        {"id": "storyboard", "name": "逐镜表演与提示词门禁", "source": "generate", "run": "",
+        {"id": "storyboard", "name": NAMING.standard("storyboard")["name"], "source": "generate", "run": "",
          "outputs": [FN.STORYBOARD],
          "spec": [S("03"),
                   S("05"),
@@ -429,7 +456,7 @@ def write_chain(path, gcfg, song=""):
         # 渲染只出母版（含模板自带音轨，不混音、不成片）；音频清洗与合成交给后续各环节。
         # 🔴 H3 转换通用管线节点（规范加载 + 确定性门禁 + 模型复核统一由节点壳封装）
         H3_NODE.node(py=py, run="%s %s --apply ." % (Q, q(p_h3)),
-                     name="H3提示词转换", outputs=[FN.SIX_PANEL_PROMPT],
+                     name=NAMING.standard("h3_prompt")["name"], outputs=[FN.SIX_PANEL_PROMPT],
                      intermediates=["_h3_payload.json"],
                      profile="narrative", review_id="mv_prompt",
                      上报目标="scene_image", role="提示词审核官", 生成角色="H3提示词工程师"),
@@ -483,6 +510,7 @@ def write_chain(path, gcfg, song=""):
          "outputs": [FN.AUDIO_REVIEW],
          "spec": [S("04")],
          "gate": "%s %s . --stage review-gate" % (Q, q(p_post))},
+        ADVIS.node(int(V_W), int(V_H)),
         {"id": "cleanup", "name": "收尾清理", "source": "generate",
          "run": "%s %s . --apply" % (Q, q(p_purge)),
          "outputs": [],
@@ -500,7 +528,8 @@ def write_chain(path, gcfg, song=""):
         "char_image": "美术指导", "prop_image": "美术指导", "scene_image": "美术指导",
         "strip_audio": "录音师", "sfx": "录音师", "merge_audio": "录音师",
         "audio_review": "录音师", "burn_subtitle": "剪辑师", "cover": "美术指导",
-        "finalize": "剪辑师", "cleanup": "制片人", "deliver": "交付质检官",
+        "finalize": "剪辑师", "ad_visual": "视觉设计师",
+        "cleanup": "制片人", "deliver": "交付质检官",
     }
     for i, t in enumerate(tasks):
         t.setdefault("上报目标", tasks[i - 1]["id"] if i else "")
@@ -515,8 +544,8 @@ def write_chain(path, gcfg, song=""):
         t["gate_result"] = ""
         t["feeds_loaded"] = False
     with open(path, "w", encoding="utf-8", newline="\n") as f:
-        json.dump({"pipeline": "story-mv", "tasks": tasks}, f,
-                  ensure_ascii=False, indent=2)
+        json.dump({"pipeline": "story-mv", "sound_mode": sound_mode or ADVIS.SOUND_MODES[0],
+                   "tasks": tasks}, f, ensure_ascii=False, indent=2)
         f.write("\n")
 
 
@@ -567,6 +596,8 @@ def main():
                     help="用户原始需求文本（第一步理解意图的输入源；原样落盘 需求.md）")
     ap.add_argument("--orientation", default="landscape", choices=("landscape", "portrait"),
                     help="画幅方向：landscape 横屏 / portrait 竖屏（默认横屏；决定文件名分辨率后缀）")
+    ap.add_argument("--sound-mode", default=ADVIS.SOUND_MODES[0], choices=ADVIS.SOUND_MODES,
+                    help="声音三模式：内置台词 / 外置配音 / 内置解说（别名内置旁白）")
     ap.add_argument("--refresh-feeds", metavar="项目目录",
                     help="只重刷既有项目任务链的 feeds 供料层（代码升级后同步老项目，不改状态/产物）")
     args = ap.parse_args()
@@ -615,7 +646,8 @@ def main():
     write_project_def(os.path.join(proj, FN.PROJECT_DEF), args.song, theme, chars, char_rels,
                       gcfg, avatar_mode=avatar_mode, avatar_pair_key=avatar_pair_key)
     write_making(os.path.join(proj, FN.MAKING_NAME), chars, char_rels,
-                 avatar_mode=avatar_mode, avatar_pair_key=avatar_pair_key)
+                 avatar_mode=avatar_mode, avatar_pair_key=avatar_pair_key,
+                 sound_mode=args.sound_mode)
     # 先把实测尺寸写进 制作.json，write_chain 才能按实测生成视频文件名后缀。
     _size_w, _size_h = FN.default_size(args.orientation)
     _mk_path = os.path.join(proj, FN.MAKING_NAME)
@@ -628,7 +660,7 @@ def main():
             _f.write("\n")
     except (OSError, ValueError):
         pass
-    write_chain(os.path.join(proj, FN.CHAIN_NAME), gcfg, args.song)
+    write_chain(os.path.join(proj, FN.CHAIN_NAME), gcfg, args.song, sound_mode=args.sound_mode)
     # 立项时即落盘文件索引：把任务链声明的创作文档登记为「逻辑名 -> NN_任务名_NN_原名」，
     # 之后各脚本按逻辑名读写、适配器据此转物理名，改名只动字典不碰脚本。
     fi.build(proj)

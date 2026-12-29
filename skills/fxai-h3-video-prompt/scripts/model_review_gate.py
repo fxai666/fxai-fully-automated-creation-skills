@@ -371,6 +371,20 @@ _AUTO_EXCLUDE = (
 )
 
 
+def _fi_resolve(project, spec):
+    """逻辑名经文件索引解析成物理路径（任务链 gate 传的是逻辑名，落盘后物理名带序号）。"""
+    try:
+        import importlib.util as _iu
+        p = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__)))), "fxai-standard", "scripts", "file_index.py")
+        s = _iu.spec_from_file_location("_mrg_fi", p)
+        m = _iu.module_from_spec(s)
+        s.loader.exec_module(m)
+        return m.path(project, spec)
+    except Exception:
+        return ""
+
+
 def _collect_units(project, inputs):
     """通用输入适配器：按 --input 动态收集检查单元；不写死文件名、镜数或项目名。"""
     import glob as _glob
@@ -384,8 +398,12 @@ def _collect_units(project, inputs):
             paths.extend(_glob.glob(cand, recursive=True))
         elif os.path.isfile(cand):
             paths.append(cand)
+        else:
+            rp = _fi_resolve(project, spec)
+            if rp and os.path.isfile(rp):
+                paths.append(rp)
         # 可选产物不存在时跳过；若最终一个单元都没有，下面会明确报错
-    if not paths:
+    if not paths and not inputs:
         for ext in ("*.md", "*.txt", "*.json"):
             paths.extend(_glob.glob(os.path.join(project, ext)))
     units, seen = [], set()

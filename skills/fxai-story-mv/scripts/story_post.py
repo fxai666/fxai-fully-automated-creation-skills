@@ -55,6 +55,7 @@ import drama_pipeline as DP  # noqa: E402  ffmpeg/ffprobe 路径唯一出口
 import video_encode as VENC  # noqa: E402  交付码率唯一出口（母版源头压一次）
 import project_assets  # noqa: E402  成品资产登记唯一出口
 import subject_registry  # noqa: E402  角色固有标志唯一真相源（防封面丢蝶翼等特征）
+import video_chain_naming as NAMING  # noqa: E402  全链路命名规范唯一登记入口
 
 
 def _load_fi():
@@ -73,8 +74,8 @@ def _load_fi():
 
 fi = _load_fi()
 
-MASTER = "母版_1280x768.mp4"
-FINAL = "成片_1280x768.mp4"
+MASTER = NAMING.master_video(1280, 768)
+FINAL = NAMING.final_video(1280, 768)
 MUSIC = "音乐.wav"
 SFX_DIR = "音效"
 MIX_PREVIEW = os.path.join("_tmp", "audio", "配乐试听.wav")
@@ -949,8 +950,8 @@ def _cover_size_check(root):
     """封面与视频尺寸一致性：一致即过，不一致才缩放到视频尺寸。"""
     from PIL import Image
     w, h = _video_size(root)
-    for name in ("封面_%dx%d.png" % (w, h),
-                 "封面_%dx%d_生图带字.png" % (w, h)):
+    for name in (NAMING.cover_image(w, h),
+                 NAMING.cover_image(w, h, suffix="生图带字")):
         p = os.path.join(root, name)
         if not os.path.isfile(p):
             continue
@@ -964,13 +965,15 @@ def _cover_size_check(root):
 
 def cover_gate(root):
     w, h = _video_size(root)
-    horiz = os.path.join(root, "封面_%dx%d.png" % (w, h))
-    vert = os.path.join(root, "封面_1080x1440.png")
+    horiz_name = NAMING.cover_image(w, h)
+    vert_name = NAMING.cover_image(1080, 1440)
+    horiz = os.path.join(root, horiz_name)
+    vert = os.path.join(root, vert_name)
     errs = []
     if not os.path.isfile(horiz):
-        errs.append("缺横版封面 封面_%dx%d.png" % (w, h))
+        errs.append("缺横版封面 %s" % horiz_name)
     if not os.path.isfile(vert):
-        errs.append("缺竖版封面 封面_1080x1440.png")
+        errs.append("缺竖版封面 %s" % vert_name)
     if errs:
         print("[封面门禁] 未通过：" + "；".join(errs))
         return 1
@@ -996,7 +999,7 @@ def finalize(root):
         sys.path.insert(0, poster_dir)
     import poster
     w, h = _video_size(root)
-    cover_png = os.path.join(root, "封面_%dx%d.png" % (w, h))
+    cover_png = os.path.join(root, NAMING.cover_image(w, h))
     master = os.path.join(root, MASTER)
     out = os.path.join(root, FINAL)
     for f, label in ((cover_png, "视频尺寸封面"), (master, MASTER)):

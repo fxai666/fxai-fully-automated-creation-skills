@@ -11,10 +11,10 @@
   },
   "2": {
     "inputs": {
-      "lora_data": "[{\"lora_name\":\"minimax_h3_ref2v_turbo_8step_768p_bf16.safetensors\",\"model_strength\":1.0,\"clip_strength\":-1,\"trigger_words\":[],\"enabled\":true,\"invert\":false,\"fade_start\":1,\"fade_end\":1},{\"lora_name\":\"h3_character_swap.safetensors\",\"model_strength\":1,\"clip_strength\":-1,\"trigger_words\":[],\"enabled\":true,\"invert\":false,\"fade_start\":1,\"fade_end\":1},{\"lora_name\":\"H3人脸去油.safetensors\",\"model_strength\":0.7,\"clip_strength\":-1,\"trigger_words\":[],\"enabled\":false,\"invert\":false,\"fade_start\":1,\"fade_end\":1},{\"lora_name\":\"Motion_Repair.safetensors\",\"model_strength\":0.45,\"clip_strength\":-1,\"trigger_words\":[],\"enabled\":true,\"invert\":false,\"fade_start\":1,\"fade_end\":1}]",
+      "lora_data": "[{\"lora_name\":\"minimax_h3_ref2v_turbo_8step_768p_bf16.safetensors\",\"model_strength\":1.0,\"clip_strength\":-1,\"trigger_words\":[],\"enabled\":true,\"invert\":false,\"fade_start\":1,\"fade_end\":1},{\"lora_name\":\"h3_character_swap.safetensors\",\"model_strength\":1,\"clip_strength\":-1,\"trigger_words\":[],\"enabled\":true,\"invert\":false,\"fade_start\":1,\"fade_end\":1},{\"lora_name\":\"H3人脸去油.safetensors\",\"model_strength\":0.7,\"clip_strength\":-1,\"trigger_words\":[],\"enabled\":false,\"invert\":false,\"fade_start\":1,\"fade_end\":1},{\"lora_name\":\"Motion_Repair.safetensors\",\"model_strength\":0.45,\"clip_strength\":-1,\"trigger_words\":[],\"enabled\":true,\"invert\":false,\"fade_start\":1,\"fade_end\":1},{\"lora_name\":\"minimax_h3_lms.safetensors\",\"model_strength\":0.3,\"clip_strength\":-1,\"trigger_words\":[],\"enabled\":true,\"invert\":false,\"fade_start\":1,\"fade_end\":1}]",
       "lora_wrap": "",
       "model": [
-        "37",
+        "1",
         0
       ]
     },
@@ -221,11 +221,17 @@
   },
   "17": {
     "inputs": {
-      "sigmas": "1.0, 0.988235, 0.972973, 0.952381, 0.923077, 0.878049, 0.8, 0.631579, 0.196721, 0.0"
+      "scheduler": "normal",
+      "steps": 8,
+      "denoise": 1,
+      "model": [
+        "38",
+        0
+      ]
     },
-    "class_type": "ManualSigmas",
+    "class_type": "BasicScheduler",
     "_meta": {
-      "title": "9步独立Sigmas (SweetsmileV2)"
+      "title": "8 步（配 turbo 8步 LoRA）"
     }
   },
   "18": {
@@ -314,7 +320,7 @@
         0
       ],
       "initial_value1": [
-        "27",
+        "21",
         0
       ],
       "initial_value2": [
@@ -348,42 +354,11 @@
       "title": "⑧ 合并成片（无重编码 + 原音轨）"
     }
   },
-  "26": {
-    "inputs": {
-      "batch_index": 0,
-      "length": [
-        "12",
-        2
-      ],
-      "image": [
-        "20",
-        0
-      ]
-    },
-    "class_type": "ImageFromBatch",
-    "_meta": {
-      "title": "⑤b 裁回本段真实帧数（补的尾巴置空）"
-    }
-  },
-  "27": {
-    "inputs": {
-      "batch_index": -1,
-      "length": 1,
-      "image": [
-        "39",
-        0
-      ]
-    },
-    "class_type": "ImageFromBatch",
-    "_meta": {
-      "title": "⑤c 取本段末帧（影调后·接缝前）→ 下一段接缝锚点"
-    }
-  },
   "28": {
     "inputs": {
       "最大偏移": 12,
       "图片序列": [
-        "39",
+        "20",
         0
       ],
       "参考帧": [
@@ -394,20 +369,6 @@
     "class_type": "FxAiSeamColorMatch",
     "_meta": {
       "title": "⑤d 接缝色彩对齐（整段平移到上一段色阶）"
-    }
-  },
-  "37": {
-    "inputs": {
-      "速度档位": "不加速",
-      "采样步数": 8,
-      "模型": [
-        "1",
-        0
-      ]
-    },
-    "class_type": "FxAiMiniMaxBlockCache",
-    "_meta": {
-      "title": "块缓存加速（不加速 = 原速，想快换「均衡」）"
     }
   },
   "38": {
@@ -421,28 +382,6 @@
     "class_type": "ModelAttentionBackend",
     "_meta": {
       "title": "注意力后端（INT8 · 必须挂）"
-    }
-  },
-  "39": {
-    "inputs": {
-      "方式": "fxai_tone_mode",
-      "采样区": "八方位",
-      "强度": 1,
-      "最大调整": 20,
-      "逐帧": false,
-      "平滑帧数": 15,
-      "图片序列": [
-        "26",
-        0
-      ],
-      "参考序列": [
-        "12",
-        0
-      ]
-    },
-    "class_type": "FxAiToneMatch",
-    "_meta": {
-      "title": "⑤c 影调对齐（背景拉回源片）"
     }
   },
   "40": {
@@ -508,6 +447,20 @@
       "cnr_id": "fxai-toolkit",
       "aux_id": "fxai666/fxai-toolkit",
       "ver": "69ebff1e60b2a71d1bea716c578375e9f9ec86ed"
+    }
+  },
+  "49": {
+    "inputs": {
+      "卸载所有模型": true,
+      "清空CUDA显存": true,
+      "输入": [
+        "22",
+        0
+      ]
+    },
+    "class_type": "FxAiReleaseResources",
+    "_meta": {
+      "title": "凤希AI - 释放资源"
     }
   }
 }

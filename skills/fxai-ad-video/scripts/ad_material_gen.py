@@ -28,6 +28,7 @@ def _load(name, rel, key=None):
 
 SG = _load("scene_gen", os.path.join("fxai-scene-gen", "scene_gen.py"), "ad_sg")
 fi = _load("file_index", os.path.join("fxai-standard", "scripts", "file_index.py"), "ad_fi_mat")
+C = _load("comfy_client", os.path.join("fxai-workflow", "comfy_client.py"), "ad_comfy_mat")
 
 # 分镜参考图 → 角色库相对路径 + 锚定身份（全部复用现成四视图，不重生）
 ROLE_REF = {
@@ -35,28 +36,82 @@ ROLE_REF = {
     "views/000.png": ("views/000.png", "机器人女主"),
     "charview/elf_heroine": ("charview/elf_heroine.png", "小精灵女主"),
     "charview/alien_heroine": ("charview/alien_heroine.png", "外星人女主"),
+    "charview/hanfu_heroine.png": ("charview/hanfu_heroine.png", "古装女主"),
 }
 
 
 def _storyboard(project):
-    p = fi.path(project, "分镜提示词.md")
-    if not os.path.isfile(p):
-        p = os.path.join(project, "分镜提示词.md")
+    board = fi.path(project, "分镜表.md")
+    if os.path.isfile(board):
+        text = open(board, encoding="utf-8").read()
+        blocks = re.split(r"(?=^##\s*镜头\s*\d+)", text, flags=re.M)
+        refs, shots = {}, {}
+        for b in blocks:
+            m = re.match(r"^##\s*镜头\s*(\d+)", b)
+            if not m:
+                continue
+            n = int(m.group(1))
+            def row(key):
+                mm = re.search(r"^\|\s*%s\s*\|\s*([^|]+)\|" % key, b, re.M)
+                return mm.group(1).strip() if mm else ""
+            r = row("参考图")
+            hits = [x.strip() for x in re.findall(r"`([^`]+)`", r)]
+            scene_hits = [x for x in hits if not x.startswith("charview/") and x.endswith(".png")]
+            if scene_hits:
+                refs[n] = scene_hits[0]
+            visual = "；".join(x for x in (row("起始状态"), row("动作")) if x)
+            shots[n] = visual
+        if shots:
+            return refs, shots
+    p = fi.path(project, "六段式提示词.md")
     text = open(p, encoding="utf-8").read()
-    # 参考图表：| 镜头 N | `服务端编号` | ...
-    refs = {}
-    for m in re.finditer(r"\|\s*镜头\s*(\d+)\s*\|\s*`([^`]+)`\s*\|", text):
-        refs[int(m.group(1))] = m.group(2).strip()
-    # 每镜详细描述代码块
-    shots = {}
-    for m in re.finditer(r"##\s*镜头\s*(\d+)（[^）]*）[^\n]*\n", text):
-        n = int(m.group(1))
+    heads = list(re.finditer(r"^##\s*场景[一二三四五六七八九十百]+[^\n]*?（(\d+(?:\.\d+)?)s）[^\n]*$", text, re.M))
+    refs, shots = {}, {}
+    for idx, m in enumerate(heads, 1):
         rest = text[m.end():]
-        nxt = re.search(r"\n##\s*镜头\s*\d+", rest)
+        nxt = re.search(r"^##\s+", rest, re.M)
         block = rest[:nxt.start()] if nxt else rest
-        dm = re.search(r"###\s*详细描述\s*```text\n(.*?)\n```", block, re.S)
-        shots[n] = dm.group(1).strip() if dm else ""
+        rm = re.search(r"\*\*参考图\*\*：([^\n]+)", block)
+        if rm:
+            pm = re.search(r"`([^`]+)`", rm.group(1))
+            if pm:
+                refs[idx] = pm.group(1).strip()
+        dm = re.search(r"###\s*详细描述\s*\n+```text\n(.*?)\n```", block, re.S)
+        shots[idx] = dm.group(1).strip() if dm else ""
     return refs, shots
+
+
+def _scene_prompt(project):
+    """场景设计.md 中的空景「场景图提示词」：有独立空景时场景图不注入人物，人物交给四视图参考。"""
+    out = {}
+    path = fi.path(project, "场景设计.md")
+    if not os.path.isfile(path):
+        return out
+    for b in re.split(r"(?=^##\s*场景\s*\d+)", open(path, encoding="utf-8").read(), flags=re.M):
+        m = re.match(r"^##\s*场景\s*(\d+)", b)
+        if not m:
+            continue
+        pm = re.search(r"```text\s*\n(.*?)\n\s*```", b, re.S)
+        if pm:
+            out[int(m.group(1))] = pm.group(1).strip().replace("人物站位", "空位")
+    return out
+
+
+def _scene_numbers(project):
+    out = {}
+    board = fi.path(project, "分镜表.md")
+    if not os.path.isfile(board):
+        return out
+    idx = 0
+    for line in open(board, encoding="utf-8"):
+        m = re.match(r"^##\s*镜头\s*(\d+)", line.strip())
+        if m:
+            idx = int(m.group(1))
+            continue
+        m = re.match(r"^\|\s*所属场景\s*\|\s*场景\s*(\d+)", line.strip())
+        if m and idx:
+            out[idx] = int(m.group(1))
+    return out
 
 
 def _visual_prompt(detail):
@@ -85,13 +140,19 @@ def main():
     if not shots:
         print("[素材生成] 未解析到分镜镜头，先完成分镜设计", file=sys.stderr)
         return 1
+    scene_prompts = _scene_prompt(project)
+    scene_numbers = _scene_numbers(project)
     img_dir = os.path.join(project, "图片")
     os.makedirs(img_dir, exist_ok=True)
+    pending = []
     for n in sorted(shots):
         key = "场景%d" % n
         rel = "图片/%s.png" % key
         dst = os.path.join(project, rel)
         meta = sources.get(key)
+        if isinstance(meta, dict) and meta.get("server") and meta.get("rel") and os.path.isfile(dst):
+            print("[素材生成] 已登记且就位，跳过重生：%s" % rel, flush=True)
+            continue
         if isinstance(meta, dict) and meta.get("mode") == "reuse" and meta.get("rel"):
             src = os.path.join(project, meta["rel"])
             if os.path.isfile(src) and os.path.getsize(src) > 4096:
@@ -101,7 +162,12 @@ def main():
         ref = refs.get(n, "")
         role, identity = ROLE_REF.get(ref, (None, None))
         visual = _visual_prompt(shots[n])
-        if role:
+        sc_no = scene_numbers.get(n, 1)
+        if sc_no in scene_prompts:
+            prompt = "%s。画面零文字，无字幕无水印。" % scene_prompts[sc_no].rstrip("。")
+            role_arg = None
+            outfit_in_ref = False
+        elif role:
             prompt = ("<image1> 是%s，穿着与参考图保持一致，不做改变。"
                       "画面零文字，无字幕无水印。\n%s" % (identity, visual))
             role_arg = role
@@ -110,14 +176,31 @@ def main():
             prompt = "%s。画面零文字，无字幕无水印。" % visual
             role_arg = None
             outfit_in_ref = False
-        tag = "ad_%s_%d" % (os.path.basename(project)[:12], n)
-        cached, _rel = SG.gen_scene_image(
-            prompt, role=role_arg, w=w, h=h, tag=tag,
-            subdir="song_ref_scene", outfit_in_ref=outfit_in_ref,
-            allow_no_outfit=True, timeout=1800)
-        shutil.copyfile(cached, dst)
-        sources[key] = {"mode": "generate", "rel": rel, "ref": ref}
-        print("[素材生成] 镜头%d -> %s（%d B）" % (n, rel, os.path.getsize(dst)), flush=True)
+        pending.append({
+            "n": n, "key": key, "rel": rel, "dst": dst, "ref": ref,
+            "item": {"prompt": prompt, "role": role_arg,
+                     "tag": "ad_%s_%d" % (os.path.basename(project)[:12], n),
+                     "outfit_in_ref": outfit_in_ref},
+        })
+
+    # 批量出图：底座单次提交的 fxai_imageinput 是全局单值，按 (role, outfit_in_ref) 分组，每组一次提交。
+    groups = {}
+    for row in pending:
+        gk = (str(row["item"]["role"]), bool(row["item"]["outfit_in_ref"]))
+        groups.setdefault(gk, []).append(row)
+    for (role_key, outfit_in_ref), rows in groups.items():
+        items = [dict(row["item"], num=i) for i, row in enumerate(rows)]
+        results = SG.gen_scene_batch(
+            items, w=w, h=h, subdir="song_ref_scene",
+            allow_no_outfit=True, outfit_in_ref=outfit_in_ref, timeout=1800)
+        for row, (cached, _rel) in zip(rows, results):
+            shutil.copyfile(cached, row["dst"])
+            up_name = C.upload_image(row["dst"], subdir="图片",
+                                     filename=os.path.basename(row["dst"]))
+            sources[row["key"]] = {"mode": "generate", "rel": row["rel"],
+                                   "server": "图片/" + up_name, "ref": row["ref"]}
+            print("[素材生成] 镜头%d -> %s（%d B，服务端 图片/%s）"
+                  % (row["n"], row["rel"], os.path.getsize(row["dst"]), up_name), flush=True)
     making["scene_sources"] = sources
     with open(mk_path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(making, f, ensure_ascii=False, indent=2)

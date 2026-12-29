@@ -12,6 +12,7 @@ description: ComfyUI 客户端公共层（工作流 JSON + comfy_client.py），
 | `SKILL.md` | 本文件：服务端铁律/地址传参/本机优先/占位符/接口/等任务/仙宫云 |
 | `comfy_client.py` | 统一客户端（submit/download/占位符注入/校验）；参考图 `ref` 路径语义真相源在 `fxai-common`。**改逻辑或排障才读** |
 | `workflow_readiness.py` · `build_readiness_models.py` · `readiness_models.json` | **私有能力「模型信息配置 + 就绪门」**：登记表把工作流别名↔落盘真名↔身份指纹↔魔搭地址串成一条（单一真相源）；提交前 `submit_workflow` 走服务端接口探依赖、fail-open、未就绪给安装引导；`--audit` 出包前检查全部工作流。`submit_workflow` 提交或改登记表才读 |
+| `audit_api_wiring.py` | **API 工作流接线体检**：对照服务端 `/object_info` 扫全部技能包模板，查未知节点、缺必填输入、悬空连线、输出槽越界；UI/节点版本升级后跑一次 |
 | `xgy_guard.py` | 仙宫云看门狗（探活/开机/关机）——**配仙宫云或关机才读** |
 | `output_layout.py` | 产物目录命名 |
 | `*.json` | 工作流（`resolve_wf` 解析文件名；`_api` 版自包含模板，非 `_api` 版走占位符注入），改节点才看 |
@@ -51,6 +52,13 @@ description: ComfyUI 客户端公共层（工作流 JSON + comfy_client.py），
 
 - 工作流 JSON 内部预埋 `fxai_xxx` 占位符，如 `fxai_seed` / `fxai_prompt` / `fxai_lyrics` / `fxai_outputdir` / 参考图路径，由 `submit_workflow` 带引号 token 注入。
 - **锁死的参数焊死在节点里**（如音乐工作流 node45 的 `max_duration: 360`）。
+
+## API 接线与 UI 节点版本同步
+
+- 🔴 **循环节点只接公开槽位**：`FxAiForLoopStart` 的 `index`（槽 1）是公开的真实索引，`value1..19`（槽 2..20）是过程值，末尾 `循环索引` 是内部递推位、前端不显示。脚本与 API 模板一律用槽 1 作真实索引，槽 ≥3 为过程值。
+- 🔴 **循环结束节点从槽 0 起算**：`FxAiForLoopEnd` 输出 `value1..19` 对应槽 `0..18`，用 `[循环结束节点, N]` 必须已在同节点接好 `initial_value(N+1)`，否则该槽为 `None`（`FxAiVideoMerger` 拿到 `None` 会直接报 `_path_isdir`）。改模板前对照 `fxai-toolkit/workflows/` 同名 UI 工作流逐线核对。
+- `FxAiImageSaveV1` 文件名输入为 `图片名称`（INT 连线自动转字符串），旧名 `图片序号` 已失效。
+- UI / `fxai-toolkit` 节点改版后跑 `python fxai-workflow/audit_api_wiring.py`，按 `/object_info` 全量核对接线，有输出即修复。
 
 ## 接口速查
 

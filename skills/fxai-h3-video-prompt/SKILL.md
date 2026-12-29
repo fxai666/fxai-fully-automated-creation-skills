@@ -1,6 +1,6 @@
 ---
 name: fxai-h3-video-prompt
-description: MiniMax Hailuo H3 视频提示词写作规范（用户级，通用）。覆盖我们用到的两条分支——【首尾帧 FL2VA + 音频参考】（单场景/多场景）与【全参考 Ref2VA + 音频参考】（多参考），并强调"音频=原音频、不另行设计音轨"、"提示词必须契合文案内容与场景（含道具）"；另有「对白镜头（短剧分镜）写法硬规范」，覆盖站位/距离/视线/谁对谁说话/台词归属/运镜顺序。需要为自建 MiniMax 数字人 MV / 数字人口播视频写或审 H3 提示词、写/审短剧分镜提示词、排查人物/场景不一致或镜头乱动时使用。MV 与数字人口播共用这一套规范；配合 fxai-audio-video / fxai-singing-mv / fxai-digital-human-video / fxai-short-drama 使用；**打斗镜另需先向 fxai-combat-design 取招式术语与物理短语**（取词契约见 `load_h3_spec.py 05` / `06` 与铁律 11）；**舞蹈镜另需先向 fxai-dance-design 取三段式骨架与卡点链**（契约见该技能 `references/06`，权重与触发词见本技能 `load_h3_spec.py 07`）；**触发词（Combat Base V2/V3 用 `prfight2` / `prfin1`；Camera Motion LoRA 用 `camera motion`）挂载、动作→对白与力量链规范见 `load_h3_spec.py 07` 与铁律 13**——短剧管线 `build_lines_data(auto_triggers=True)` 已按镜型自动挂载，MV / 口播走 `build_ref2va_prompt(..., trigger_words=…)` 显式传。不做：音频分段计算（→fxai-audio-video）、生成任务提交与等待（→fxai-workflow / fxai-comfyui-watcher）。
+description: MiniMax Hailuo H3 视频提示词写作规范（用户级，通用）。覆盖我们用到的两条分支——【首尾帧 FL2VA + 音频参考】（单场景/多场景）与【全参考 Ref2VA + 音频参考】（多参考），并强调"音频=原音频、不另行设计音轨"、"提示词必须契合文案内容与场景（含道具）"；另有「对白镜头（短剧分镜）写法硬规范」，覆盖站位/距离/视线/谁对谁说话/台词归属/运镜顺序。需要为自建 MiniMax 数字人 MV / 数字人口播视频写或审 H3 提示词、写/审短剧分镜提示词、排查人物/场景不一致或镜头乱动时使用。MV 与数字人口播共用这一套规范；配合 fxai-audio-video / fxai-singing-mv / fxai-digital-human-video / fxai-short-drama 使用；**打斗镜另需先向 fxai-combat-design 取招式术语与物理短语**（取词契约见 `load_h3_spec.py 05` / `06` 与铁律 11）；**舞蹈镜另需先向 fxai-dance-design 取三段式骨架与卡点链**（契约见该技能 `references/06`，权重与触发词见本技能 `load_h3_spec.py 07`）；**🔴 当前公共口径：未挂 Camera Motion / Combat LoRA，全产线一律不写 `camera motion` / `prfight2` / `prfin1`（`TRIGGER_WORDS_ENABLED=False`，详见 07 册开头与铁律 13）**。不做：音频分段计算（→fxai-audio-video）、生成任务提交与等待（→fxai-workflow / fxai-comfyui-watcher）。
 ---
 
 # MiniMax H3 视频提示词写作规范（我们管线专用）
@@ -21,16 +21,16 @@ description: MiniMax Hailuo H3 视频提示词写作规范（用户级，通用�
 | `load_h3_spec.py 04` | 通用技巧 7 条、pipeline 对接、段数、契合文案、铁律 |
 | `load_h3_spec.py 05` | 物体级物理行为（碰撞/弹跳/散射/轨迹）。关键词库 |
 | `load_h3_spec.py 06 / 10` | 06：运镜 LoRA 词表；**10：运镜与镜头调度通用范式 + §七生成阶段落地映射（所有片型，对白短剧同样适用——写运镜、写切镜前必读）** |
-| `load_h3_spec.py 07` | **写提示词前先读**：镜型→触发词对照表、位置、动作→对白 / 力量链 / 三件套权重 / 同门触发词（含 Dance） |
+| `load_h3_spec.py 07` | **写提示词前先读**：开头「当前公共口径」（触发词全产线关闭）＋历史镜型→触发词对照表、动作→对白 / 力量链 / 三件套权重 / 同门触发词（含 Dance） |
 | `load_h3_spec.py 08` | 🔴 **音频复用（audio reuse）写/审提示词前必读**：MiniMax H3 模型级唯一事实源——指定唯一发声者、人数不限、无台词不写 `<d>`、第一帧开口、按人声窗口写时间轴；MV（`sing`）与口播（`speak`）共用，业务特化各看自家程序数据 |
 | `load_h3_spec.py` + `scripts/h3_spec_data.py` | 🔴 **写/审 H3 提示词前程序直读**：`python load_h3_spec.py`（距离画面写法/兵器肉搏两套/官方幅度·速度·落点词表/特效当主角 + 创作层→模型转译表）。规范正文唯一真源在 `h3_spec_data.py`，本表与链上 `spec` 只记命令，不复述正文；门禁 `_audit_h3_distance` 由同一份数据派生 |
 | `references/base-modes-en.txt` | 官方字段：T2VA / I2VA / FL2VA / L2VA |
 | `references/full-reference-en.txt` | 官方字段：Ref2VA 六段式字段、标签 |
-| `h3_format_gate.py` + `load_h3_spec.py 09` | **门禁实现（源码）**：`audit_ref2va_six_segment` / `audit_short_drama_six_segment` / `review_all` / `render_six_segment_md()`；自检跑 `python scripts/h3_gate_maintain.py --check` |
+| `h3_format_gate.py` + `load_h3_spec.py 09` | **门禁实现（源码，唯一事实源）**：`H3_COMMON_GATE` / `enforce_h3_conversion()` / `audit_ref2va_six_segment` / `audit_short_drama_six_segment` / `retention_body()`；语义判据交模型复核 `model_review_gate.py`；自检跑 `python scripts/h3_gate_maintain.py --check` |
 
 **确定模式后只加载对应那一册，其余一律不读。** 官方 txt 只在逐字段核对时翻。
 
-门禁唯一事实源 `h3_format_gate.py`；镜头设计范式判据块与 `_AUDITORS` 同在该文件，由 `review_all(prompts)` 统一入口供短剧 / MV / 剧情 MV 共用。
+门禁唯一事实源 `h3_format_gate.py`，全产线（广告 / 短剧 / MV / 剧情 MV / 数字人口播）统一走 `enforce_h3_conversion()` 公共出口；确定性门禁只查可数事实与固定槽位，语义好坏交模型复核 `model_review_gate.py` 终检。
 
 ## 0. 我们管线的模式映射（决定写哪套）
 
@@ -56,15 +56,15 @@ description: MiniMax Hailuo H3 视频提示词写作规范（用户级，通用�
 
 ## 铁律速查（常驻）
 
-必过的 17 条：**主体定义只写身份词一句（类目清单归延续分析）**｜音频原音频 + 音色词留空｜两种格式各自成篇｜段数用 `h3_segment_count(时长)` 算｜参考图必定义并引用｜六段小标题按管线走中/英文、内容一律中文｜运镜一条主线、动作写轨迹、视线写落点｜画风与时长档｜打斗镜先取词｜触发词必挂｜台词只挂人物。逐条见 04。
+必过的 17 条：**主体定义只写人物特征与性别中心语、不写身份词（外观全交延续分析保留）**｜音频原音频 + 音色词留空｜两种格式各自成篇｜段数用 `h3_segment_count(时长)` 算｜参考图必定义并引用｜六段小标题按管线走中/英文、内容一律中文｜运镜一条主线、动作写轨迹、视线写落点｜画风与时长档｜打斗镜先取词｜🔴 触发词公共关闭、一律不写（待真挂 LoRA 后再恢复）｜台词只挂人物。逐条见 04。
 
 🔴 **动作时点只写时间戳（硬门禁 `_audit_speech_content_time`）**：详细描述里的动作时点只写时间戳或「说句中段 / 说话中间」。复述台词片段「说到××时 / 念到××时 / 讲到××时」会被 H3 当成额外台词，与 `<d>` 正式台词叠加成胡言乱语，门禁拦截此写法。全范式统一用时间戳表达。
 
-🔴 **打斗镜补充**：触发词 `prfight2` / `prfin1`、动作→对白、五环因果链、力量链、门禁硬拦，详见 `load_h3_spec.py 07`。
+🔴 **打斗镜补充**：动作→对白、五环因果链、力量链、门禁硬拦详见 `load_h3_spec.py 07`；触发词 `prfight2` / `prfin1` 属历史 LoRA 规则，当前公共关闭、一律不写入提示词。
 
 ## 🔴 主体定义只指认（全局铁律，任何分支适用）
 
-一句话写「这是谁 / 这是什么」，外观类目归 `fully_preserved`；描述不复述外观。短剧 / MV / 口播 / 角色替换同一口径。完整模板见 `load_h3_spec.py 04`「铁律 17 展开」。
+一句话只写**人物特征与性别中心语**（`女人` / `猫耳女人` / `带翅膀女人` / `机械机体女人` …），**不写身份词**（创作者 / 职场精英 / 护理者 / 精灵 / 天使）；外观全交 `延续分析` 的「五官发型、服装配饰等全部外观完全保留」锁定，描述不复述外观。短剧 / MV / 口播 / 广告 / 角色替换同一口径。完整模板见 `load_h3_spec.py 04`「铁律 17 展开」。
 
 ## 自查速览（写完必过）
 

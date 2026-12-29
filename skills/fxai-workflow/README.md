@@ -15,7 +15,7 @@
 - **类别（category）**：用连字符的业务前缀，标明业务域
  - `mv` —— 音乐 MV（单/多/多参考）
  - `img` —— 千问2.1 生图（图片处理/三视图/四视图）
- - `music` —— 音乐生成（SA3 专用配乐 / Yue2 / MiniMax Music 3）
+ - `music` —— 音乐生成（SA3 专用配乐 / Yue2 / MiniMax Music 3 / ACE 出歌·对唱·配乐）
  - `shortdrama` —— 短剧（影视剧场双采版）
  - `narrate` —— 数字人口播（**待接入**）
  - `dance` —— 舞蹈（**待接入**）
@@ -24,6 +24,7 @@
  - `qwen21` —— 千问2.1（图片生成，视图/场景图）
  - `yue2` —— Yue2（音乐生成，出歌）
  - `sa3` —— Stable Audio 3（**专用配乐**：纯器乐垫底、seconds 精确等长，配乐默认走这条）
+ - `ace` —— ACE 音乐生成（出歌 / 男女对唱 / 纯器乐配乐；`[Instrumental]` 出配乐，须指定时长上限）
  - （未来可扩展：`kling` / `sdxl` / `yue3` …）
 - **用途（purpose）**：`single` / `multi` / `multiref` / `process` / `threeview` / `fourview` / `yue2` / `filmdrama` …
 - **`_api` 后缀（可选）**：表示「自包含 API 模板」——内部已写死参数、运行时由代码直接改节点，不依赖 `fxai_xxx` 占位符替换。
@@ -38,20 +39,15 @@
 | `mv-minimax-single.json` | `9.json` | mv | 单场景 | 占位符版 | fxai-singing-mv（`WF_MV_SINGLE`） |
 | `mv-minimax-multi.json` | `11.json` | mv | 多场景 | 占位符版 | fxai-singing-mv（`WF_MV_MULTI`） |
 | `mv-minimax-multiref.json` | `12.json` | mv | 多参考(Ref2VA) | 占位符版 | fxai-singing-mv（`WF_MV_MULTIREF`） |
-| `mv-minimax-multiref.json.bak` | `12.json.bak` | mv | 多参考(旧版备份) | 占位符版 | 历史备份，不参与运行 |
 | `img-qwen21-process.json` | `16.json` | img | 图片处理(场景图) | 占位符版 | fxai-scene-gen（`WF_IMG`） |
 | `img-qwen21-threeview.json` | `17.json` | img | 三视图 | 占位符版 | fxai-fourview-gen（`WF_THREEVIEW`） |
 | `img-qwen21-fourview.json` | `18.json` | img | 四视图 | 占位符版 | fxai-fourview-gen（`WF_FOURVIEW`） |
 | `music-yue2-api.json` | `19.json`（占位符版） | music | Yue2 音乐生成 | 占位符版（seed/风格/歌词三个占位符，可传参） | fxai-singing-mv（`WF_MUSIC`）、fxai-yue2、fxai-slide-video |
 | `music-sa3-api.json` | `音乐配乐SA3.json`（本机 ComfyUI 用户工作流） | music | **专用配乐 BGM** | 占位符版（`fxai_prompt`/`fxai_seed`/`fxai_music_duration`） | fxai-slide-video（`sv_bgm.py`，**配乐默认档**） |
-| `music-minimax3-api.json` | `MiniMax Music 3` 导出 | music | 出歌 / 男女对唱 | 自包含 API 版 | fxai-slide-video（带唱档） |
+| `music-minimax3-api.json` | `MiniMax Music 3` 导出 | music | 出歌 / 男女对唱 | 自包含 API 版 | fxai-slide-video（带唱档）、`resolve_wf("music","minimax3")` |
+| `music-ace-api.json` | `Ace音乐生成.json`（UI 版导出 API，去掉 PreviewAudio 预览节点） | music | ACE 出歌 / 男女对唱 / 纯器乐配乐（`fxai_music_duration` 必填） | 占位符版（`fxai_prompt`/`fxai_lyrics`/`fxai_music_duration`/`fxai_seed`） | `resolve_wf("music","ace")`、fxai-slide-video（`sv_bgm.py` 配乐档）；调用规范见 `MUSIC_MODEL_SPEC["ace"]`、规范册 14 |
 | `music-yue2-cover-api.json` | `Yue2音乐翻唱.json`（UI 版导出 API，去掉 FxAiBrandNotice 信息节点） | songcover | Yue2 音乐翻唱（参考音频抽 ABC 旋律，换风格/歌词重唱） | 占位符版（`fxai_audioinput`/`fxai_prompt`/`fxai_lyrics`/`fxai_seed`/`fxai_outputdir`） | fxai-yue2-cover（`resolve_wf("songcover","yue2")`）、极简画布 `songcover.json` |
-| `mv-minimax-single-api.json` | `MiniMax无限时长数字人MV单场景双采版V1API.json` | mv | 单场景 | 自包含 API 版 | 备份/对照 |
-| `mv-minimax-multi-api.json` | `MiniMax无限时长数字人MV多场景双采版V1API.json` | mv | 多场景 | 自包含 API 版 | 备份/对照 |
-| `mv-minimax-multiref-api.json` | `MiniMax无限时长数字人MV多参考V2(双采版)API.json` | mv | 多参考 | 自包含 API 版 | 备份/对照 |
 | `img-h3-process.json` | （新建，对齐 `img-qwen21-process.json` 占位符规范） | img | 图片处理(MiniMax H3) | 占位符版（`fxai_prompt`/`fxai_seed`/`fxai_imageinput`/`fxai_outputdir`/`fxai_width`/`fxai_height`） | fxai-comfyui-image-gen / fxai-scene-gen（`resolve_wf("scene","h3")`，规范见 `IMAGE_MODEL_SPEC`） |
-| `img-qwen21-threeview-api.json` | `千问2.1三视图V1API.json` | img | 三视图 | 自包含 API 版 | 备份/对照 |
-| `img-qwen21-fourview-api.json` | `千问2.1四视图V1API.json` | img | 四视图 | 自包含 API 版 | 备份/对照 |
 | `shortdrama-minimax-filmdrama-api.json` | `MiniMax影视剧场双采版V1API.json`（原 fxai-short-drama/assets） | shortdrama | 影视剧场(批量+合并) | 自包含 API 版 | fxai-short-drama（`drama_pipeline.DEFAULT_WORKFLOW`） |
 | `vc-melband-vocalsep-api.json` | 服务端「人声分离」工作流导出（fxai-toolkit 节点） | vc | 人声分离(Mel-Band RoFormer) | 自包含 API 版 | fxai-vocal-separate（`WF_VOCALSEP`，默认模型 `melband`） |
 | `vc-uvr-vocalsep-api.json` | （占位模板） | vc | 人声分离(换模型备用) | 占位模板 | 备用，不参与运行 |

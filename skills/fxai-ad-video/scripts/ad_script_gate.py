@@ -40,7 +40,14 @@ def _read(path):
 
 
 def audit(project):
-    path = os.path.join(project, SCRIPT)
+    try:
+        fi_spec = _iu.spec_from_file_location(
+            "file_index", os.path.join(os.path.dirname(os.path.dirname(HERE)), "fxai-standard", "scripts", "file_index.py"))
+        fi = _iu.module_from_spec(fi_spec)
+        fi_spec.loader.exec_module(fi)
+        path = fi.path(project, SCRIPT)
+    except Exception:
+        path = os.path.join(project, SCRIPT)
     if not os.path.isfile(path):
         return ["缺产物 %s" % SCRIPT]
     text = _read(path).strip()

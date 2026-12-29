@@ -6,8 +6,10 @@
 **不读 ComfyUI 本地 output 目录**（服务端可能不在本机，本机路径不可靠）。
 
 音乐规格：**默认纯器乐**（铺垫不抢口播），也可按内容要带唱——带不带由内容定，不做强制工序。
-  默认 `minimax3`（`music-minimax3-api.json`，MiniMax Music 3，输出 32kHz 立体声）。
-  备选 `yue2`（`music-yue2-api.json` 占位符版，可传风格/歌词/种子）。
+  默认 `sa3`（Stable Audio 3 专用配乐，纯器乐、时长精确等长）。
+  可选模型清单与送模判据的唯一真相源 = `fxai-workflow/comfy_client.py` 的 `bgm_models()` /
+  `validate_bgm_calling()`，由 `MUSIC_MODEL_SPEC[*]["bgm"]` 登记（当前 sa3 / yue2 / minimax3 / ace）。
+  ACE 配乐：空歌词或 `[Instrumental]` 出纯器乐，也可带唱/男女对唱，时长上限 600s。
 
 两档人声：
   `--vocal none`（默认）= 纯器乐。Caption 的 Vocal Details 只写正向的「纯器乐，全部为乐器演奏声」+ lyrics `[Instrumental]`，
@@ -68,12 +70,17 @@ SA3_DEFAULT_CAPTION = (
     "natural decay at the end."
 )
 
+# ACE 纯器乐配乐共用这份英文白名单 caption（与 SA3 同一来源，只列「要什么乐器」，不写否定词）
+ACE_BGM_DEFAULT_CAPTION = SA3_DEFAULT_CAPTION
+
 INSTRUMENTAL_LYRICS = "[Instrumental]"
 
 # 只给了歌词、没写人声描述时的兜底人声（气声轻唱、靠后，最不容易抢口播）
 DEFAULT_VOCAL = "轻柔人声轻唱，气声，人声靠后，不抢正面口播"
 
-MAX_DURATION = {"minimax3": 300, "sa3": 1000}   # 模型上限（yue2 工作流把 max_duration 锁在 360，无需传；sa3 为精确秒数 1~1000）
+# 请求秒数上限（与 MUSIC_MODEL_SPEC 对齐：ace 600 / minimax3 300 / yue2 锁 360）
+# sa3 为精确秒数 1~1000；yue2 工作流把 max_duration 锁在 360，无需传
+MAX_DURATION = {"minimax3": 300, "sa3": 1000, "ace": 600}
 
 # 带唱配乐默认音量更低：有词会和口播抢注意力，垫底要更靠后
 VOL_INSTRUMENTAL = 0.20
@@ -97,6 +104,11 @@ def _cc():
     return comfy_client
 
 
+def bgm_models():
+    """配乐档可用模型（唯一真相源 = comfy_client.MUSIC_MODEL_SPEC 的 bgm 登记）。"""
+    return list(_cc().bgm_models())
+
+
 def _probe(path):
     """返回 (秒, 采样率, 声道, 位深)；读不出来抛错。"""
     with wave.open(str(path), "rb") as w:
@@ -110,10 +122,12 @@ def build_caption(model="sa3", style=None, vocal=None):
     model = (model or "sa3").strip().lower()
     vocal_txt = (vocal or "").strip()
     # SA3 是专用配乐模型：英文提示词、天然无人声、没有歌词通道，不套 M3 的三段式
-    if model == "sa3":
-        if is_vocal(vocal_txt):
-            raise SystemExit("SA3 是专用配乐模型（纯器乐），不支持带唱；要带唱请用 --bgm-model minimax3")
-        return (style or SA3_DEFAULT_CAPTION)
+    if model == "sa3" and is_vocal(vocal_txt):
+        raise SystemExit("SA3 是专用配乐模型（纯器乐），不支持带唱；"
+                         "要带唱请用 --bgm-model minimax3 / yue2 / ace")
+    # SA3 / ACE 纯器乐：英文白名单 caption，只列「要什么乐器」，不写否定词
+    if model in ("sa3", "ace") and not is_vocal(vocal_txt):
+        return (style or (ACE_BGM_DEFAULT_CAPTION if model == "ace" else SA3_DEFAULT_CAPTION))
     if is_vocal(vocal_txt):
         base = style or (
             "bpm 88，温暖克制的现代流行 / 城市民谣。情绪松弛、有呼吸感，"
@@ -144,15 +158,16 @@ def gen_bgm(out_dir, duration=60, style=None, model="sa3", seed=0,
     """
     cc = _cc()
     model = (model or "sa3").strip().lower()
-    # 模型清单以 fxai-workflow 的 WORKFLOWS 为准（单一真相源），本技能不另列一份
-    if model not in cc.WORKFLOWS["music"]:
+    # 配乐档模型清单以 fxai-workflow 的 MUSIC_MODEL_SPEC[*]["bgm"] 为准（单一真相源）
+    if model not in cc.bgm_models():
         raise SystemExit("--bgm-model 只支持 %s，收到：%s"
-                         % (" / ".join(cc.WORKFLOWS["music"]), model))
+                         % (" / ".join(cc.bgm_models()), model))
 
     vocal_txt = (vocal or "").strip()
     lyrics_txt = (lyrics or "").strip()
     if model == "sa3" and is_vocal(vocal_txt):
-        raise SystemExit("SA3 是专用配乐模型（纯器乐），不支持带唱；要带唱请用 --bgm-model minimax3")
+        raise SystemExit("SA3 是专用配乐模型（纯器乐），不支持带唱；"
+                         "要带唱请用 --bgm-model minimax3 / yue2 / ace")
     if model == "sa3":
         lyrics_txt = INSTRUMENTAL_LYRICS
     has_lyrics = bool(lyrics_txt) and lyrics_txt != INSTRUMENTAL_LYRICS
@@ -188,6 +203,9 @@ def gen_bgm(out_dir, duration=60, style=None, model="sa3", seed=0,
     want = int(duration or 0) or 60
     if cap:
         params["fxai_music_duration"] = int(max(15, min(want, cap)))
+    # 送模前按 MUSIC_MODEL_SPEC 硬校验（ACE 复用时长/4096/标签/对唱判据）
+    cc.validate_bgm_calling(model, caption, lyrics_txt,
+                            params.get("fxai_music_duration"), want_vocal=want_vocal)
 
     cc.require_comfyui()
     print("[bgm] 提交配乐任务（%s，请求 %ss，%s）…"
@@ -200,8 +218,9 @@ def gen_bgm(out_dir, duration=60, style=None, model="sa3", seed=0,
     print("[bgm] DONE %s（%.1fs，%dHz/%dch/%dbit，令牌 %s）" % (dst, secs, rate, ch, bits, remote),
           flush=True)
     if secs + 0.5 < want * 0.8:
+        alts = " / ".join(m for m in ("yue2", "ace") if m != model) or "其它模型"
         print("[bgm][warn] 生成时长 %.1fs 明显短于请求 %ss —— 混音端会循环补足；"
-              "想更长可换 --bgm-model yue2 或拆两段" % (secs, want), flush=True)
+              "想更长可换 --bgm-model %s 或拆两段" % (secs, want, alts), flush=True)
     return {"ok": True, "wav": str(dst), "remote": remote, "model": model,
             "duration": secs, "sample_rate": rate, "channels": ch, "bits": bits,
             "requested": want, "vocal": (vocal_txt if want_vocal else "none"),
@@ -218,7 +237,7 @@ def ensure(out_dir, duration=60, style=None, model="sa3", **kw):
     except Exception as e:
         raise SystemExit(
             "配乐自动生成失败：%s\n"
-            "  ① ComfyUI 是否在跑（%s）；② 模型 minimax3 是否已装（见 fxai-singing-mv 09 册）；\n"
+            "  ① ComfyUI 是否在跑（%s）；② 所选模型是否已装（sa3 / yue2 / minimax3 / ace）；\n"
             "  ③ 实在不行先手动放一首到 配乐/，改用 --bgm 配乐/xxx.wav。" % (e, _WF)
         )
 
@@ -227,15 +246,15 @@ def main():
     ap = argparse.ArgumentParser(
         description="幻灯片配乐自动生成（默认纯器乐，可按内容改为带唱；走 ComfyUI 接口取产物）")
     ap.add_argument("--out-dir", required=True, help="保存目录（一般 <项目>/配乐）")
-    ap.add_argument("--duration", type=int, default=60, help="请求时长秒（上限 300，短了混音端会 loop）")
+    ap.add_argument("--duration", type=int, default=60, help="请求时长秒（按模型上限：sa3 1000 / ace 600 / minimax3 300 / yue2 360；短了混音端会 loop）")
     ap.add_argument("--style", help="风格/气质描述（默认内置 caption；纯器乐时按白名单补「纯器乐·乐器演奏」）")
     ap.add_argument("--vocal", default="none",
                     help="人声：none（默认，纯器乐）或描述如「轻柔女声哼唱」（须配 --lyrics）")
     ap.add_argument("--lyrics", help="带唱时的歌词文本")
     ap.add_argument("--lyrics-file", dest="lyrics_file", help="带唱时从文件读歌词（.txt，UTF-8）")
-    ap.add_argument("--model", default="sa3", choices=["sa3", "minimax3", "yue2"],
+    ap.add_argument("--model", default="sa3", choices=bgm_models(),
                     help="默认 sa3（Stable Audio 3 专用配乐模型：纯器乐、时长精确、出片严格等长）；"
-                         "minimax3 / yue2 是通用音乐模型（会漂人声）")
+                         "ace / minimax3 / yue2 是通用音乐模型（ace 空歌词出纯器乐，也支持带唱/男女对唱）")
     ap.add_argument("--seed", type=int, default=0, help="0 = 随机")
     ap.add_argument("--name", help="文件名前缀（默认 bgm_时间戳）")
     ap.add_argument("--timeout", type=int, default=5400, help="等待出结果的最长秒数")

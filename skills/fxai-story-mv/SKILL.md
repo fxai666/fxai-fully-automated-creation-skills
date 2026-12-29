@@ -45,7 +45,7 @@ python <fxai-standard>/scripts/chain_run.py <项目> run
 
 ```bash
 P=~/.workbuddy/skills/fxai-standard/scripts/fxai_project.py
-python "$P" init  "<项目>" --title <名称> --category mv --skill fxai-story-mv
+python "$P" init  "<项目>" --title <名称> --category storymv --skill fxai-story-mv
 ```
 
 ## 指针

@@ -354,9 +354,7 @@ def check_shot_durations(shots, min_seconds=None, max_seconds=None, engine=None)
 
 
 # ------------------------- 台词语速（排时间轴用）-------------------------
-# 3.9 字/秒是默认标准语速（2026-12-23 用户定）；快说 / 慢说按该镜实际节奏
-# 在单镜 `rate`（或 `语速`）字段动态覆写，不改全局标准值；未声明一律用 3.9。
-SPEECH_CHARS_PER_SECOND = 3.9
+SPEECH_CHARS_PER_SECOND = 3.8
 SPEECH_BREATH_SECONDS = 0.2        # 每两句之间的气口
 # 时长精算范式（2026-12-22 用户定，2026-12-23 补并行/串行口径）：
 #   action_timing="concurrent"（边说边做、动作为辅助）→ 时长 = 对白秒，不叠加动作拍；
@@ -386,7 +384,7 @@ def speech_seconds(text, rate=None):
 
 
 def _shot_rate(shot, rate=None):
-    """单镜语速：镜级 rate / "语速" 动态覆写；未声明用全局标准 3.9 字/秒。"""
+    """单镜语速：镜级 rate / "语速" 动态覆写；未声明用全局标准值。"""
     v = None
     if isinstance(shot, dict):
         v = shot.get("rate")
@@ -1384,6 +1382,19 @@ TRIGGER_FIGHT = "prfight2"
 TRIGGER_FINISH = "prfin1"
 _TRIGGER_ORDER = (TRIGGER_CAMERA, TRIGGER_FIGHT, TRIGGER_FINISH)
 
+# 2026-12-26 用户定（全产线公共口径）：当前 H3 工作流未挂载 Camera Motion / Combat LoRA，
+# 触发词写了也不生效，只会污染提示词；公共转换层统一关闭触发词注入并清理历史触发词行。
+# 待工作流真正挂上对应 LoRA 且填好 trigger_words 后，再把此开关改回 True。
+TRIGGER_WORDS_ENABLED = False
+
+
+def strip_trigger_words(prompt):
+    """清掉「详细描述」首行的 LoRA 触发词行（camera motion / prfight2 / prfin1）。"""
+    return re.sub(
+        r"(?m)^[ \t]*(?:camera motion|prfight2|prfin1)"
+        r"(?:[ \t]*,[ \t]*(?:camera motion|prfight2|prfin1))*[ \t]*\r?\n?",
+        "", prompt or "")
+
 # 六段式段落标题（中英两套：短剧管线用中文名，MV/口播管线用英文名）
 _SEC_HEAD = (r"subject_definitions|summary|retention_analysis|detailed_description|"
              r"overall_soundscape|non_diegetic_music|主体定义|摘要|延续分析|详细描述|整体音效|非叙事音乐")
@@ -1444,6 +1455,8 @@ def _desc_body(prompt):
 def resolve_trigger_words(shot):
     """判定本镜该挂哪些触发词，返回按标准顺序排列的 list（空 list = 不挂，即纯文戏镜）。
 
+    TRIGGER_WORDS_ENABLED=False（全产线未挂 LoRA）时恒返回空列表，不注入任何触发词。
+
     判定优先级（高 → 低）：
     1. shot["trigger_words"]：显式指定，str（逗号分隔）或 list。
        - None / 缺省 → 落到下一级自动判定；
@@ -1454,6 +1467,8 @@ def resolve_trigger_words(shot):
        注意：**「终结」命中即隐含打斗镜**——终结镜正文写的是「擦身 / 落地 / 定格 / 群敌溃散」
        这类结果，打斗词密度天然低，只靠 `_FIGHT_RE` 会整镜漏挂。
     """
+    if not TRIGGER_WORDS_ENABLED:
+        return []
     explicit = shot.get("trigger_words", None)
     if explicit is not None:
         if isinstance(explicit, str):
@@ -1492,10 +1507,13 @@ _TRIGGER_LINE_RE = re.compile(
 def inject_trigger_words(prompt, words):
     """把触发词行插进「详细描述 / detailed_description」标题的下一行（独占一行）。
 
+    - TRIGGER_WORDS_ENABLED=False → 清掉已有触发词行并返回（当前全产线无 LoRA 挂载）。
     - words 为空 → 原样返回（纯文戏镜整行不写）。
     - 提示词里已有触发词行 → 就地合并（补齐缺的词、去重、按标准顺序重排），不另起一行。
     - 找不到该标题 → 退回插在整条提示词最前，并打印提示（正常六段式不会走到这一步）。
     """
+    if not TRIGGER_WORDS_ENABLED:
+        return strip_trigger_words(prompt)
     if not words:
         return prompt
     line = ", ".join(words)
@@ -1686,7 +1704,7 @@ def _apply_seed(wf, seed=None):
         math_id = str(int(math_id) + 1)
     wf[math_id] = {
         "class_type": "FxAiMathInt",
-        "inputs": {"a": [loop_id, 2], "b": base, "operation": "add"},
+        "inputs": {"a": [loop_id, 1], "b": base, "operation": "add"},
     }
     wf[noise_id]["inputs"]["noise_seed"] = [math_id, 0]
     print("[随机种子] 基种子 %d，循环内按镜号递增（每镜一个种子）" % base, flush=True)

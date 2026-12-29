@@ -132,7 +132,7 @@ def _gate_display(tid, gate_cmd):
 
 
 def _prompt_note(tid):
-    if tid != "prompt":
+    if tid not in ("prompt", "h3_prompt"):
         return ""
     return (
         "\n> 🔴 **提示词格式不变**：`六段式提示词.md` 由 `%s` 按 H3 六段式"

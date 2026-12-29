@@ -21,7 +21,7 @@ python <fxai-standard>/scripts/chain_run.py <项目> status        # 看各环�
 python <fxai-standard>/scripts/chain_audit.py <项目>             # 整链验收打分（≥90 合格）
 ```
 
-14 个环节（前序过门禁才进下一序）。设计三段「场景设计 → 分镜设计 → 镜头设计」与短剧 / 剧情 MV 同构，两种叙事模式共用：
+15 个环节（前序过门禁才进下一序）。设计三段「场景设计 → 分镜设计 → H3提示词转换」与短剧 / 剧情 MV 同构，两种叙事模式共用：
 
 | # | 任务名称 | id | 单一职责 | 来源 |
 |---|---|---|---|---|
@@ -31,14 +31,15 @@ python <fxai-standard>/scripts/chain_audit.py <项目>             # 整链验�
 | 4 | 口播脚本 | script | 一句一行写口播稿，按档位控字数 | generate |
 | 5 | 场景设计 | scene_design | 场景清单/场景内故事线/视觉基调/场景图提示词 | generate |
 | 6 | 分镜设计 | storyboard | 逐镜切分：卖点/台词或旁白归属/动作/参考图，画面零文字 | generate |
-| 7 | 镜头设计 | shot_design | 逐镜 H3 六段式镜头提示词（喂模型真值），单方向动作 | generate |
+| 7 | H3提示词转换 | h3_prompt | 逐镜 H3 六段式镜头提示词（喂模型真值），单方向动作 | generate |
 | 8 | 素材生成 | material | 场景图/参考图/既有素材到位 | mixed |
 | 9 | 配音节拍 | voice | 多段配音+时间码对齐（按叙事模式分流） | generate |
 | 10 | 画面混排 | visual | 时间线填槽/拼接成无声画面片（按叙事模式分流） | generate |
 | 11 | 后期包装 | package | 标题卡/贴片/片尾卡/字幕/封面 | generate |
 | 12 | 成片组装 | assemble | 混音+片尾卡+拼装成片，交付编码（按叙事模式分流） | generate |
-| 13 | 收尾清理 | cleanup | 删白名单外过程文件 | generate |
-| 14 | 验收交付 | deliver | 出交付清单，验全套交付规范 | generate |
+| 13 | 广告视觉设计 | ad_visual | 群像合影主视觉与渠道封面，过三道出图质检门 | generate |
+| 14 | 收尾清理 | cleanup | 删白名单外过程文件 | generate |
+| 15 | 验收交付 | deliver | 出交付清单，验全套交付规范 | generate |
 
 ## 二、环节 → 角色映射（角色能力独立实现）
 
@@ -52,7 +53,7 @@ python <fxai-standard>/scripts/chain_audit.py <项目>             # 整链验�
 | 口播脚本 | 广告文案 | `data/roles/广告文案.json` | `scripts/ad_script_gate.py` |
 | 场景设计 | 摄影指导 | `data/roles/摄影指导.json` | `scripts/ad_design_gate.py`（公用签名·场景参数） |
 | 分镜设计 | 分镜师 | `data/roles/分镜师.json` | `scripts/ad_design_gate.py`（公用签名·分镜参数） |
-| 镜头设计 | H3提示词工程师 | `data/roles/H3提示词工程师.json` | `scripts/ad_design_gate.py`（公用签名·镜头参数） |
+| H3提示词转换 | 提示词审核官 | `data/roles/提示词审核官.json` | `fxai-h3-video-prompt/scripts/h3_pipeline_node.py --gate`（规范加载 + 确定性门禁 + 模型复核） |
 | 素材生成 | 美术指导 | `data/roles/美术指导.json` | `scripts/ad_material_gate.py` |
 | 配音节拍 | 录音师 | `data/roles/录音师.json` | `chain_gate.py files` |
 | 画面混排 | 剪辑师 | `data/roles/剪辑师.json` | `chain_gate.py files` |
@@ -75,7 +76,7 @@ python <fxai-standard>/scripts/chain_audit.py <项目>             # 整链验�
 
 立项单定死 `narrative_mode`（同时写进 `制作.json` 与 `任务链.json` 顶层），设计三段两模式共用骨架、内容侧重由模式字段驱动，生成段按模式整链分流，与 MV 的「提供声音型 / 剧情式」同构，判据见 04 册：
 
-- **设计三段共用**：场景设计 → 分镜设计 → 镜头设计两模式都做，都演绎剧情；差别在镜头设计里剧情式写 `<d>` 镜内台词、解说式不写台词（声音外置）。
+- **设计三段共用**：场景设计 → 分镜设计 → H3提示词转换两模式都做，都演绎剧情；差别在H3提示词转换里剧情式写 `<d>` 镜内台词、解说式不写台词（声音外置）。
 - **生成段分流**：
 
 | 模式 | 设计三段内容侧重 | 配音节拍 | 画面混排 | 成片组装 |
@@ -100,12 +101,12 @@ python scripts/load_ad_feed.py --locks                 # 公共锁定义
 python scripts/load_ad_feed.py --validate              # 自检：环节齐/锁引用有效/role 一致
 ```
 
-供料数据按单一职责拆在 `feeders/`：`_common_locks.py`（跨环节共用的 5 类锁：品牌/身份/商品数据/规格/合规）+ 14 个环节各自一份（如 `planning.py` 只声明策划要消费的物料）。设计三段按广告侧重挂公共供料层：`scene_design` 取 `directing/scene` + `image_design/scene`、`storyboard` 取 `directing/storyboard` + `acting/expression`、`shot_design` 取 `h3_spec/writing|camera` + `directing/prompt` + `acting/interaction`（均走 `fxai-standard/scripts/feeder_registry.py`）。角色各自消费的物料见其角色数据「专业依据」中的 `--feeds-for` 指针。
+供料数据按单一职责拆在 `feeders/`：`_common_locks.py`（跨环节共用的 5 类锁：品牌/身份/商品数据/规格/合规）+ 14 个环节各自一份（如 `planning.py` 只声明策划要消费的物料）。设计三段按广告侧重挂公共供料层：`scene_design` 取 `directing/scene` + `image_design/scene`、`storyboard` 取 `directing/storyboard` + `acting/expression`、`h3_prompt` 取 `h3_spec/writing|camera` + `directing/prompt` + `acting/interaction`（均走 `fxai-standard/scripts/feeder_registry.py`）。角色各自消费的物料见其角色数据「专业依据」中的 `--feeds-for` 指针。
 
 ## 六、单一职责与零越界
 
 - 一个环节只做本环节职责，只执行本节点 run/gate 定义的动作；发现别环节的事，溯源到该环节定义，禁止就地代做（14 册零越界）。
 - 质检是门禁的一种实现，并入出图节点门禁（素材生成 gate 直接跑 `ad_material_gate.py` 验最终图），不单设「图质检」节点。
-- **广告法合规**（绝对化用语 / 功效承诺 / 品类禁语）：判据唯一真相源在 `scripts/ad_compliance.py`，词表不手抄进规范册、不复制到各门禁；项目级禁语从 `制作.json.banned_words` 读。**前置**：`--list` 清单作为同一条 feeds 在「口播脚本」（文案）与「镜头设计」（台词）生成前直读注入，凭据 `--stamp` / `--check-stamp` 闭环；**后置**：两处复用同一份签名——文案走 `audit()`（口播脚本门禁），镜内台词走 `audit_lines()`（镜头设计门禁 `--lines`，策划门禁 `audit()`）。AI 标识走公共件 `fxai-common/aigc_mark.py`。
+- **广告法合规**（绝对化用语 / 功效承诺 / 品类禁语）：判据唯一真相源在 `scripts/ad_compliance.py`，词表不手抄进规范册、不复制到各门禁；项目级禁语从 `制作.json.banned_words` 读。**前置**：`--list` 清单作为同一条 feeds 在「口播脚本」（文案）与「H3提示词转换」（台词）生成前直读注入，凭据 `--stamp` / `--check-stamp` 闭环；**后置**：两处复用同一份签名——文案走 `audit()`（口播脚本门禁），镜内台词走 `audit_lines()`（H3提示词转换门禁 `--lines`，策划门禁 `audit()`）。AI 标识走公共件 `fxai-common/aigc_mark.py`。
 - 交付视频总比特率上限 2000 kbps（`video_bitrate.py` 实测），从最高质量源一次成型，不为凑数值二次压缩。
 """
