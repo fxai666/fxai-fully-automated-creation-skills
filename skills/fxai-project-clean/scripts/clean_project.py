@@ -40,6 +40,7 @@ ANCHOR_FILES = {
 # 交付物：按文件名 pattern 判定，覆盖各视频管线的通用交付命名。
 DELIVER_PATTERNS = (
     re.compile(r"^成片_.*\.(mp4|mov|mkv)$", re.I),
+    re.compile(r"^原版_.*\.(mp4|mov|mkv)$", re.I),
     re.compile(r"^母版_.*\.(mp4|mov|mkv)$", re.I),
     re.compile(r"^配乐_.*\.(mp4|mov|mkv)$", re.I),  # 剧情 MV 按需预览的配乐视频（默认链路不产出）
     re.compile(r"^封面_.*\.(png|jpg|jpeg|webp)$", re.I),            # 横/竖版封面成品

@@ -496,16 +496,16 @@ def finish_with_cover(png, video, ass, out=None, frames=10, fps=None,
     ★ 音轨：MV 的正片音轨本身就是配乐，封面段用 25Hz 垫音（同 attach_to_video），
       不需要再混 BGM（「BGM 最后混」那条是短剧/幻灯片场景，MV 不适用）。
 
-    编码出口：码率参数只走 fxai-common/video_encode.py 的 delivery_venc()（目标 1600k / 上限 1800k），
+    编码出口：码率参数只走 fxai-common/video_encode.py 的 delivery_venc()（按短边档位取目标与上限），
     本函数不写死 -b:v / -crf；完成后 assert_delivery_bitrate() 验收。
 
     ★ AI 标识（2026-12-12 用户定，由本函数统一落地，不靠事后手工补）：
       1) 显式角标：全局配置 `brand.ai_mark_text` 有值才叠；`aigc_mark.make_mark_png()` 现生成
-         品牌角标 PNG，overlay 在 concat **之后**，所以封面段与正片都常驻，位置右下距边 24px；
+         品牌角标 PNG，overlay 在 concat **之后**，有配置时封面段与正片都常驻，位置右下距边 24px；
          配置未设时 `make_mark_png()` 返回 None，本函数跳过叠加。
       2) 隐式标识：`project` 给了就在编码完成后 `aigc_mark.embed(out, project)` 写 AIGC 元数据并回读校验；
          不给 project 时只叠角标（供纯拼图场景），由调用方补隐式标识。
-      `mark=False` 只在确实不需要角标的临时预览用，交付件不得关。
+      `mark=False` 可显式关闭叠加；全局配置未设文案时自动跳过叠加，隐式标识不受影响。
     """
     import audio_video as av
     _common = os.path.join(os.path.dirname(os.path.dirname(SKILL)), "fxai-common")
@@ -633,7 +633,7 @@ def finish_with_cover(png, video, ass, out=None, frames=10, fps=None,
         print("[finish_with_cover] 隐式 AI 标识已写入并回读通过（%s）" % project)
     if verify:
         kbps = venc.assert_delivery_bitrate(out, ffprobe)
-        print("[finish_with_cover] 交付码率 %.0f kbps ≤ 1800 ✓" % kbps)
+        print("[finish_with_cover] 交付码率 %.0f kbps 在档位上限内 ✓" % kbps)
         if mark_png:
             print("[finish_with_cover] 右下角「%s」角标已常驻（含封面段）" % amark.mark_text())
     return out

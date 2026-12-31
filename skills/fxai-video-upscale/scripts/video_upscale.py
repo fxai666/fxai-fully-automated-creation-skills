@@ -104,6 +104,54 @@ def mp4_ok(path):
         return False
 
 
+def master_name(w, h):
+    """超分产物按公共命名登记落盘：母版_<宽>x<高>.mp4（超分后的尺寸）。"""
+    p = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                     "fxai-standard", "scripts", "video_chain_naming.py")
+    try:
+        import importlib.util
+        s = importlib.util.spec_from_file_location("video_chain_naming", p)
+        m = importlib.util.module_from_spec(s)
+        s.loader.exec_module(m)
+        return m.master_video(w, h)
+    except Exception:
+        return "母版_%dx%d.mp4" % (w, h)
+
+
+def retire_old_master(dst, out_dir, video, src_size):
+    """超分成功后清掉旧母版：项目里只留一份母版，以新的为准。
+
+    仅删两种确定对应源片的旧母版：① 母版_<源宽>x<源高>.mp4；
+    ② 以 母版_ 开头且与传入源视频同名的本地文件。原版_*.mp4 与服务端原片不动。
+    """
+    gone = []
+    cands = []
+    if src_size:
+        cands.append(master_name(src_size[0], src_size[1]))
+    base = os.path.basename(video)
+    if base.startswith("母版_"):
+        cands.append(base)
+    for nm in dict.fromkeys(cands):
+        p = os.path.join(out_dir, nm)
+        if os.path.abspath(p) != os.path.abspath(dst) and os.path.isfile(p):
+            os.remove(p)
+            gone.append(nm)
+    if gone:
+        print("[upscale] 旧母版已替换：%s → %s" % ("、".join(gone), os.path.basename(dst)), flush=True)
+    mj = os.path.join(out_dir, "制作.json")
+    if os.path.isfile(mj):
+        try:
+            import json as _json
+            with open(mj, "r", encoding="utf-8") as f:
+                d = _json.load(f)
+            if d.get("master_video") and d.get("master_video") != os.path.basename(dst):
+                d["master_video"] = os.path.basename(dst)
+                with open(mj, "w", encoding="utf-8", newline="\n") as f:
+                    f.write(_json.dumps(d, ensure_ascii=False, sort_keys=True, indent=2) + "\n")
+        except Exception:
+            pass
+
+
 def segment_seconds(fps, out_mpx):
     "分段时长：单段帧数按「帧数 × 输出百万像素 ≤ VRAM_FRAMES_MPX」算，再封顶 SEG_MAX 秒。"
     if fps <= 0:
@@ -130,7 +178,7 @@ def upscale(video, out_dir="", seed=42,
       seed     随机种子，缺省 42
       subdir   服务端保存子目录
       timeout  等终态上限秒数
-      name     本地文件名，缺省 <源文件名>_up2x.mp4
+      name     本地文件名，缺省 母版_<输出宽>x<输出高>.mp4（同名直接覆盖，成功后替换旧母版）
       url      指定 ComfyUI 地址（缺省走本机优先 → 配置 → 127.0.0.1:8188）
       dry_run  只打印参数不提交
       width/height  生成控制器宽高，0 即按源视频取
@@ -203,10 +251,11 @@ def upscale(video, out_dir="", seed=42,
     print("[upscale] 服务端产物令牌: %s（执行 %.0f 秒）" % (token, cost), flush=True)
 
     if not name:
-        stem = os.path.splitext(os.path.basename(video))[0]
-        name = "%s_up%sx.mp4" % (stem, ("%g" % scale))
+        name = master_name(out_w, out_h)
     fname = name if name.lower().endswith(VIDEO_EXT) else name + ".mp4"
     dst = os.path.join(out_dir, fname)
+    if os.path.isfile(dst):
+        os.remove(dst)
     C._download(token, dst, url=base)
 
     if not mp4_ok(dst):
@@ -218,6 +267,7 @@ def upscale(video, out_dir="", seed=42,
             "成片时长明显短于源片：源 %.2f 秒 / 成片 %.2f 秒，只拿到了部分段。"
             "检查工作流 111 号节点的「结束索引」是否为 -1：%s" % (src_dur, out_dur, dst))
 
+    retire_old_master(dst, out_dir, video, (pw, ph))
     print("[upscale] 完成：%s（%.1f MB）" % (dst, os.path.getsize(dst) / 1048576.0), flush=True)
     print("[upscale] 耗时：%.0f 秒（%.2f 秒/帧，按 %.0f 帧计）"
           % (cost, cost / max(1.0, out_dur * fps), out_dur * fps), flush=True)
@@ -234,7 +284,7 @@ def main():
     ap.add_argument("--auto-shutdown", action="store_true", help="跑完自动关机（默认关）")
     ap.add_argument("--subdir", default="", help="服务端保存子目录（默认 %s）" % SUBDIR_DEFAULT)
     ap.add_argument("--out-dir", default="", help="本地落点目录（默认当前目录）")
-    ap.add_argument("--name", default="", help="本地文件名（默认 <源名>_up2x.mp4）")
+    ap.add_argument("--name", default="", help="本地文件名（默认 母版_<输出宽>x<输出高>.mp4，同名覆盖并替换旧母版）")
     ap.add_argument("--timeout", type=int, default=14400, help="等终态上限秒数（默认 14400）")
     ap.add_argument("--url", default="", help="指定 ComfyUI 地址（默认本机优先）")
     ap.add_argument("--dry-run", action="store_true", help="只打印要提交的参数，不真跑")

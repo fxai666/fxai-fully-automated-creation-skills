@@ -66,12 +66,12 @@ def build_chain(project, name, brief, scene, style, bpm, duration, meter, out):
         ("clean", "收尾清理", "generate", ["_清理验收.json"],
          [S("07")], "项目清理", "qc", None),
         ("deliver", "验收交付", "generate", [out, "交付清单.md"],
-         [S("07")], "交付验收", "clean", None),
+         [S("07"), _cmd("fxai-standard/scripts/load_std_spec.py", "01")], "交付验收", "clean", None),
     ]
     py = _q(sys.executable)
     needs = os.path.join(SKILLS, "fxai-understand-needs", "scripts", "needs.py")
     intent = NeedsFlow(".").first_node(
-        name="理解需求", spec=[S("00"), "fxai-understand-needs/references/01-对话澄清与确认.md"],
+        name="理解需求", spec=[S("00"), "fxai-understand-needs/load_needs_spec.py 01"],
         gate_cmd="%s %s . gate" % (py, _q(needs)), role="配乐需求分析师")
     tasks = [intent]
     for tid, tname, src, outs, spec, role, upstream, feeds in task_defs:

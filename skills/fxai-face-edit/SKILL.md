@@ -19,16 +19,16 @@ agent_created: true
 
 ## 工作流模式与按需规则（具名注册）
 
-按名字路由：模式名写进 `需求.工作流模式`；新增一项登记一行 + `references/` 加一册。
+按名字路由：模式名写进 `需求.工作流模式`；新增一项登记一行 + `scripts/workflow_spec_data.py` 加一键。
 
 | 类型 | 名字 | 触发词 | 规则册 |
 |---|---|---|---|
-| 模式 | 默认角色替换 | 换人、角色替换、换套衣服 | `references/06` |
-| 模式 | 全场景替换 | 全场景替换、换全部场景、场景道具都换掉、按原片动作复刻并换景 | `references/08`（含配乐，必做） |
-| 模式 | 主体替换 | 主体替换、仅替换主体、只换主体、只换这一个、场景不动只换主体 | `references/10`（场景/机位/画质/音轨不动） |
-| 模式 | 只换脸 | 只换脸、只换面部、保留服装换脸、头像换脸 | `references/11`（一张头像只换脸，发型/服装/体型/场景全保留） |
-| 模式 | 口播唇形同步 | 换声音、换配音、对口型、唇形同步、只换音频 | `references/12` 第五节（不传参考图，音频模式 `原音频`，主体绑视频里的人） |
-| 按需规则 | 指定人物删除 | 删掉画面里某个人、去掉另一个人、只留一位、删除指定人物 | `references/09`（挂接到任一模式） |
+| 模式 | 默认角色替换 | 换人、角色替换、换套衣服 | `load_swap_spec.py 06` |
+| 模式 | 全场景替换 | 全场景替换、换全部场景、场景道具都换掉、按原片动作复刻并换景 | `load_swap_spec.py 08`（含配乐，必做） |
+| 模式 | 主体替换 | 主体替换、仅替换主体、只换主体、只换这一个、场景不动只换主体 | `load_swap_spec.py 10`（场景/机位/画质/音轨不动） |
+| 模式 | 只换脸 | 只换脸、只换面部、保留服装换脸、头像换脸 | `load_swap_spec.py 11`（一张头像只换脸，发型/服装/体型/场景全保留） |
+| 模式 | 口播唇形同步 | 换声音、换配音、对口型、唇形同步、只换音频 | `load_swap_spec.py 12` 第五节（不传参考图，音频模式 `原音频`，主体绑视频里的人） |
+| 按需规则 | 指定人物删除 | 删掉画面里某个人、去掉另一个人、只留一位、删除指定人物 | `load_swap_spec.py 09`（挂接到任一模式） |
 
 模式口径见 `08`、`10`、`11`；未写模式名按需求判定。按需规则与模式叠加，不写进 `需求.工作流模式`；删谁留谁写进 `需求.人物改写`。
 
@@ -36,17 +36,17 @@ agent_created: true
 
 | 文件 | 什么时候读 |
 |---|---|
-| `references/05-人脸精修ComfyUI链.md` | 走本机整片精修时：工作流、占位符、调参、接缝、排障 |
-| `python scripts/load_swap_spec.py 06`（程序规范数据，原 `references/06`） | 本机换人 / 换脸：LoRA、提示词、主体绑定、镜头切段、逐镜质检闭环、排障；全文内嵌在 `specs/spec_06.py`，任务链执行时由 feeds 程序直读，AI 不翻 MD |
+| `scripts/load_swap_spec.py 05` | 走本机整片精修时：工作流、占位符、调参、接缝、排障 |
+| `python scripts/load_swap_spec.py 06`（程序规范数据，原 `load_swap_spec.py 06`） | 本机换人 / 换脸：LoRA、提示词、主体绑定、镜头切段、逐镜质检闭环、排障；全文内嵌在 `specs/spec_06.py`，任务链执行时由 feeds 程序直读，AI 不翻 MD |
 | `python scripts/load_swap_spec.py 07`（程序规范数据，原 `references/07`） | 建档 / 交付：目录、清单字段、对比片画幅、命名、提示词人读版 Markdown 排版；全文内嵌在 `specs/spec_07.py` |
-| `references/08-全场景替换工作流.md` | 全场景替换：拆镜头、分组模板、配乐、验收 |
-| `references/09-指定人物删除.md` | 删人物 / 只留一位：源片预处理、验收、清单 |
-| `references/10-主体替换工作流.md` | 主体替换：只换主体不动场景、模板、保留段、验收 |
-| `references/11-只换脸工作流.md` | 只换脸：一张头像、只换脸、发型/服装/体型全保留、模板、验收 |
-| `python scripts/load_swap_spec.py 12`（程序规范数据，原 `references/12`） | 立项 / 执行角色替换任务链：8 节点序列（按需 9 节点含仙宫云贴片）、门禁、具名模式挂接、口播唇形同步、原片对比、主体绑定规则；全文内嵌在 `specs/spec_12.py` |
+| `scripts/load_swap_spec.py 08` | 全场景替换：拆镜头、分组模板、配乐、验收 |
+| `scripts/load_swap_spec.py 09` | 删人物 / 只留一位：源片预处理、验收、清单 |
+| `scripts/load_swap_spec.py 10` | 主体替换：只换主体不动场景、模板、保留段、验收 |
+| `scripts/load_swap_spec.py 11` | 只换脸：一张头像、只换脸、发型/服装/体型全保留、模板、验收 |
+| `python scripts/load_swap_spec.py 12`（程序规范数据，原 `load_swap_spec.py 12`） | 立项 / 执行角色替换任务链：8 节点序列（按需 9 节点含仙宫云贴片）、门禁、具名模式挂接、口播唇形同步、原片对比、主体绑定规则；全文内嵌在 `specs/spec_12.py` |
 | `scripts/load_swap_spec.py` / `specs/spec_*.py` | 角色替换链规范加载器：各节点 feeds 的读取命令入口，`--list` 列全部规范键与指纹，`--stamp/--check-stamp` 落验加载凭据；规范全文唯一真相源在 `specs/`，任务链全程程序直读、零 MD 翻阅 |
 | `scripts/swap_init.py` / `scripts/swap_prompt_gate.py` | 建链立项（`--sticker` 按需追加仙宫云贴片环节；生成任务链 + 文件索引 + 标准六段式提示词骨架）/ 提示词六段式标准格式门禁 |
-| `scripts/swap_sticker.py` | 仙宫云信息贴片（按需）薄封装：转调独立技能 `fxai-xiangongyun-infocard/scripts/xgy_infocard.py`，按公共命名规范输出 `成片_<宽>x<高>_仙宫云.mp4`（MP4，AIGC 标）；立项带 `--sticker` 时用 |
+| `scripts/swap_sticker.py` | 仙宫云信息贴片（按需）薄封装：转调独立技能 `fxai-xiangongyun-infocard/scripts/xgy_infocard.py`，按公共命名规范输出 `成片_<宽>x<高>_仙宫云.mp4`；立项带 `--sticker` 时用 |
 | `assets/全场景替换提示词-*.md`、`assets/纯器乐配乐caption-*.md` | 全场景替换选提示词模板与 BGM caption 档位时 |
 | `assets/主体替换提示词-*.md` | 主体替换选提示词模板时（默认＝人物、动物＝动物与静物） |
 | `assets/只换脸提示词-默认.md` | 只换脸选提示词模板时 |
@@ -95,20 +95,20 @@ python "$C" <项目> run-all    # 从首个未完成跑到全通，门禁失败�
 7. 🔴 **等结果不长时间阻塞**：收到「仍在运行 / 你会被自动通知」即停，长等改用单次查状态。
 8. 🔴 **产物只落当前工作区**：`--out-dir` 缺省取当前目录，产物名由服务端返回名定。
 9. **他人肖像**：默认只处理自有素材；他人照片当头像属权利自负，交付时说明来源。
-10. 🔴 **整片视频先跑门禁定链路**：开工前报耗时预估；精修走 `face_restore.py`，换脸 / 换人走 `char_swap.py`。换脸 / 换人先跑 `shot_gate.py` 测切点：多镜头逐镜切段、单镜头默认均分。**交付前两道质检门禁必须退出码 0**：`shot_qc.py --scan-step 4` 全片扫描（中点帧会漏中段），`shot_seam_check.py` 接缝校验（复用旧片段前先用 `--mode align` 核时间轴，缺切点即错位不可硬接）。 <!-- std:allow -->
+10. 🔴 **整片视频先跑门禁定链路**：开工前报耗时预估；精修走 `face_restore.py`，换脸 / 换人走 `char_swap.py`。换脸 / 换人先跑 `shot_gate.py` 测切点；交付前跑 `shot_qc.py --scan-step 4`、`shot_seam_check.py` 两道质检，判据以脚本为准。 <!-- std:allow -->
 11. 🔴 **本机链的输入都是「服务端可读路径」**：传 ComfyUI 那台机器上的路径；服务装在本机时两者一致。
-12. 🔴 **换脸 / 换人换什么由提示词口径定**：默认角色替换连脸带发型服装一起换；「脸对、衣服别动」走 `references/11` 只换脸模式；只修清晰度、不换身份走 `face_restore.py`。`--ref` 多张只认第一张。
-13. 🔴 **配乐按 `references/08` 第五节**：要新配乐每次重新生成，caption 写完整三段式含 `Vocal Details` 并过无人声验收；沿用源片音轨为默认口径。
+12. 🔴 **换脸 / 换人换什么由提示词口径定**：默认角色替换连脸带发型服装一起换；「脸对、衣服别动」走 `load_swap_spec.py 11` 只换脸模式；只修清晰度、不换身份走 `face_restore.py`。`--ref` 多张只认第一张。
+13. 🔴 **配乐按 `load_swap_spec.py 08`**：要新配乐每次重新生成，caption 写完整三段式含 `Vocal Details` 并过无人声验收；沿用源片音轨为默认口径。
 14. 🔴 **分辨率按显存档位给默认，不追源片长边**：`char_swap.py` 不传 `--max-side` 时由 `default_max_side()` 取档（≤16G→960 / 其余→1280）；**不得因源片分辨率高就抬档**，也不得写回 1080。 <!-- std:allow -->
 
 ## 指针（跨技能依赖）
 
 - 本机优先的路由口径、等后台任务纪律 → `fxai-common`。
-- 规范体检、项目清单 → `fxai-standard`（`references/01-产出铁律.md`）。
+- 规范体检、项目清单 → `fxai-standard`（`scripts/load_std_spec.py 01`）。
 
 ## 项目清单（页面按它显示进度）
 
-产物目录建好即建档、每段更新；子命令见 fxai-standard `references/01-产出铁律.md`。
+产物目录建好即建档、每段更新；子命令见 fxai-standard `scripts/load_std_spec.py 01`。
 
 ```bash
 P=~/.workbuddy/skills/fxai-standard/scripts/fxai_project.py

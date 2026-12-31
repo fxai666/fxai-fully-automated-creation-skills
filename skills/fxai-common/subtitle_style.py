@@ -45,8 +45,18 @@ STYLE_PRESETS = {
                "primary": "&H00EAE0FF", "outline": "&H002E1E3C"},
     "ice": {"label": "F 冰蓝（清冷/空灵）",
             "primary": "&H00FFF1DF", "outline": "&H00462818"},
+    "drama_publish": {"label": "短剧上架发布标准（纯白字+纯黑粗描边）",
+                      "primary": "&H00FFFFFF", "outline": "&H00000000",
+                      "font": "Noto Sans SC", "outline_width": 3.5,
+                      "shadow": 1.2, "margin_bottom_ratio": 0.16,
+                      "margin_side_ratio": 0.09, "bold": 1, "spacing": 0.5},
 }
 DEFAULT_STYLE = "mint"
+DRAMA_PUBLISH_STYLE = "drama_publish"
+DRAMA_PUBLISH_FIXED_SIZE = {"vertical": 44, "vertical_hd": 64,
+                            "landscape": 36, "landscape_hd": 48}
+DRAMA_PUBLISH_MAX_CHARS = 12
+DRAMA_PUBLISH_MIN_SECONDS = 0.55
 
 
 def is_landscape(w, h):
@@ -69,16 +79,100 @@ def fixed_font_size(w, h):
                               else "vertical"]
 
 
-def ass_header(w=1280, h=768, style=None):
-    """生成 ASS 文件头（字幕样式唯一出口）。
+def drama_publish_font_size(w, h):
+    if is_landscape(w, h):
+        return DRAMA_PUBLISH_FIXED_SIZE["landscape_hd" if int(w) > HORIZONTAL_HD_MIN_W
+                                       else "landscape"]
+    return DRAMA_PUBLISH_FIXED_SIZE["vertical_hd" if int(w) > VERTICAL_HD_MIN_W
+                                    else "vertical"]
 
-    - PlayResX/Y 必须传视频真实分辨率，否则 libass 按错误画布算坐标。
-    - Fontsize 取 fixed_font_size(w, h)：横屏宽 ≤1400→32 / >1400→36、竖屏宽 ≤960→32 / >960→40。
-    - MarginV ∝ 高只是**下边距**定位，与字号无关（768→60，1280→100）。
-    - 事件行 Text 写纯文本，不挂 \\fad 等内联特效标签（本机 libass 会当字面烧出）。
-    """
+
+DRAMA_PUBLISH_BREAK_HEADS = (
+    "第二天", "现在", "可是", "但是", "所以", "因为", "然后", "后来", "其实",
+    "原来", "你们", "我们", "他们", "这个", "那个", "怎么", "为什么", "有没有",
+    "不是", "就是", "还是", "已经", "不要", "如果", "虽然", "而且", "接着",
+    "马上", "立刻", "刚才", "毕竟", "只要", "只有", "就算", "林", "陆", "苏", "孟",
+    "替", "把", "被", "让", "给", "拿", "跟", "对", "从", "去", "来",
+)
+
+DRAMA_PUBLISH_NO_TAIL = (
+    "没", "不", "都", "也", "就", "才", "还", "已", "曾", "正", "在", "要", "会",
+    "能", "可", "敢", "肯", "得", "地", "的", "了", "着", "过", "把", "被", "让",
+    "给", "跟", "对", "从", "向", "往", "替", "和", "与", "及", "或", "有", "无",
+    "很", "太", "更", "最", "真", "竟", "忽", "然", "刚", "又", "再", "只", "仅",
+    "却", "但", "而", "因", "为", "所", "以", "于", "之", "其", "这", "那", "哪",
+    "谁", "什", "么", "怎", "多", "少", "每", "各", "某", "先", "一", "二", "三",
+    "四", "五", "六", "七", "八", "九", "十",
+)
+
+
+def _semantic_cut(chunk, target, max_chars):
+    lo, hi = max(2, target - 4), min(len(chunk) - 2, target + 4, max_chars)
+    cands = []
+    for i in range(lo, hi + 1):
+        if chunk[i - 1] in DRAMA_PUBLISH_NO_TAIL:
+            continue
+        if i >= 2 and (chunk[i - 2:i] in DRAMA_PUBLISH_BREAK_HEADS
+                       or chunk[i - 1:i + 1] in DRAMA_PUBLISH_BREAK_HEADS):
+            continue
+        bonus = -1.5 if chunk[i:].startswith(DRAMA_PUBLISH_BREAK_HEADS) else 0.0
+        cands.append((abs(i - target) + bonus, i))
+    if cands:
+        return min(cands)[1]
+    return min(target, max_chars, len(chunk) - 1)
+
+
+def split_drama_subtitle(text, max_chars=DRAMA_PUBLISH_MAX_CHARS):
+    s = re.sub(r"\s+", "", str(text or ""))
+    if len(s) <= max_chars:
+        return [s] if s else []
+    parts = []
+    for chunk in re.split(r"(?<=[，。！？、；：,.!?;:])", s):
+        chunk = chunk.strip()
+        if not chunk:
+            continue
+        while len(chunk) > max_chars:
+            n = len(chunk)
+            k = (n + max_chars - 1) // max_chars
+            target = (n + k - 1) // k
+            cut = _semantic_cut(chunk, target, max_chars)
+            parts.append(chunk[:cut])
+            chunk = chunk[cut:]
+        if chunk:
+            parts.append(chunk)
+    merged = []
+    for p in parts:
+        if merged and len(merged[-1]) + len(p) <= max_chars:
+            merged[-1] += p
+        else:
+            merged.append(p)
+    return merged
+
+
+def ass_header(w=1280, h=768, style=None):
+    """生成 ASS 文件头（字幕样式唯一出口）。"""
     w, h = int(w) if w else 1280, int(h) if h else 768
-    st = STYLE_PRESETS.get(style or DEFAULT_STYLE, STYLE_PRESETS[DEFAULT_STYLE])
+    name = style or DEFAULT_STYLE
+    st = STYLE_PRESETS.get(name, STYLE_PRESETS[DEFAULT_STYLE])
+    if name == DRAMA_PUBLISH_STYLE:
+        fs = drama_publish_font_size(w, h)
+        mv = max(60, int(round(h * st["margin_bottom_ratio"])))
+        ml = mr = max(30, int(round(w * st["margin_side_ratio"])))
+        return (
+            "[Script Info]\n"
+            "ScriptType: v4.00+\n"
+            "PlayResX: %d\nPlayResY: %d\nWrapStyle: 0\n\n" % (w, h)
+            + "[V4+ Styles]\n"
+            "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+            "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
+            "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+            "Style: Default,%s,%d,%s,&H000000FF,%s,&H50000000,"
+            "%d,0,0,0,100,100,%.1f,0,1,%.1f,%.1f,2,%d,%d,%d,1\n\n"
+            % (st["font"], fs, st["primary"], st["outline"], st["bold"],
+               st["spacing"], st["outline_width"], st["shadow"], ml, mr, mv)
+            + "[Events]\n"
+            "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Text\n"
+        )
     fs = fixed_font_size(w, h)
     mv = max(24, int(round(h * 0.078)))
     return (
@@ -96,9 +190,10 @@ def ass_header(w=1280, h=768, style=None):
     )
 
 
-def assert_fixed_header(ass_text, w, h):
+def assert_fixed_header(ass_text, w, h, style=None):
     """门禁：ASS 头必须带真实分辨率 PlayRes 与固定档字号，否则抛错。"""
-    expect = fixed_font_size(w, h)
+    expect = (drama_publish_font_size(w, h) if style == DRAMA_PUBLISH_STYLE
+              else fixed_font_size(w, h))
     # ASS 的 Fontsize 只是 Format 字段名，真实字号在 `Style: Default,字体,字号,...` 第三列
     m = re.search(r"^Style:\s*Default,[^,]+,(\d+)\s*,", ass_text, re.M)
     fs = int(m.group(1)) if m else -1

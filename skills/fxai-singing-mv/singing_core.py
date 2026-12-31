@@ -1195,7 +1195,7 @@ def build_story_segment_prompt(char_descs, sdesc, cam, camf, act, seg, next_seg=
         _char_kinds.append(_k)
         subj_defs.append("<Subject %d> 是 <Picture %d> 中的%s。" % (i, i, _ident))
     # ★ 场景/道具主体定义一律用白名单身份词「场景 / 道具」（h3_format_gate._IDENT_WHITELIST）；
-    #   场景行列全统一属性清单 SCENE_ATTRS，与延续分析逐项一致（唯一出口 scene_definition_body）。
+    #   场景行只写简单句；延续分析按 SCENE_ATTRS 保留（唯一出口 scene_definition_body）。
     subj_defs.append("<Subject %d> %s" % (scene_idx, _scene_definition_body(scene_idx)))
     _prop_descs = prop_descs or []
     for _j, _pd in enumerate(_prop_descs, 1):

@@ -217,12 +217,17 @@ def check_video(path, src=None):
         out.append(_res("AIGC 隐式标识", True, "Label=1 且字段齐全"))
     except Exception as exc:
         out.append(_res("AIGC 隐式标识", False, str(exc),
-                        "交付前走 aigc_mark.embed(path, project)；显式角标与隐式标识两者都要有"))
+                        "交付前走 aigc_mark.embed(path, project)"))
 
     try:
         import video_encode
-        video_encode.assert_delivery_bitrate(path)
-        out.append(_res("交付码率", True, "视频码率在 1800 kbps 上界内"))
+        info = video_encode.check_file(path)
+        if not info["ok"]:
+            raise RuntimeError("实测 %.0f kbps 超过「%s」档上限 %d kbps"
+                               % (info["kbps"], info["tier"] or "兜底", info["tier_max_kbps"]))
+        out.append(_res("交付码率", True, "实测 %.0f kbps 在「%s」档上限 %d kbps 内（短边 %dpx）"
+                        % (info["kbps"], info["tier"] or "兜底", info["tier_max_kbps"],
+                           info["short_side"])))
     except Exception as exc:
         out.append(_res("交付码率", False, str(exc)[:200],
                         "用 video_encode.encode_delivery_2pass() 重编，别各自写 -b:v / -crf"))

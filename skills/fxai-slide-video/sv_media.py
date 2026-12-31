@@ -108,19 +108,38 @@ def speech_subtitles(lines, audios, out_dir, name="字幕", words_dir=None, marg
         transcript = cache / ("words_%02d.txt" % i)
         signature = hashlib.sha256(audio.read_bytes()).hexdigest()
         marker = transcript.with_suffix(".sha256")
-        if not transcript.exists() or not marker.exists() or marker.read_text().strip() != signature:
-            # 走 whisper 服务接口（地址由全局配置决定），逐段词级时间戳
-            sub.whisper_client().write_transcript(str(audio), str(transcript), words=True,
-                                                  language="zh", condition=False)
-            marker.write_text(signature)
         duration = dur(audio)
         _MIN = MINSEC + 0.05          # 目标下限（留 50ms 余量，抵消 SRT 毫秒取整）
-        try:
-            cues = sub.align_speech_captions([line], sub.parse_words(transcript), MAXC, 4.0, _MIN)
-        except ValueError as e:
-            # 匹配率不足（方言 / 重口音）→ 按时长均分兜底
-            print("[speech] 第%d段对齐失败（%s）→ 按时长均分兜底" % (i, e), flush=True)
+        h3tl = _h3_timeline(out_dir)  # H3 配音登记：时间轴程序可算，为主参考
+        if h3tl is not None:
+            # H3 时间轴直出：每镜档时长精确已知，段内按字数比例铺（=H3 档内语速折算），
+            # whisper 只作辅助校验用、不参与出轴也不阻塞。
+            print("[speech] 第%d段 H3 档位时间轴直出" % i, flush=True)
             cues = _even_cues(line, duration, _MIN)
+        elif not transcript.exists() or not marker.exists() or marker.read_text().strip() != signature:
+            try:
+                # 走 whisper 服务接口（地址由全局配置决定），逐段词级时间戳
+                sub.whisper_client().write_transcript(str(audio), str(transcript), words=True,
+                                                      language="zh", condition=False)
+                marker.write_text(signature)
+            except Exception as e:
+                # 服务不可用不阻塞：文案固定，按段时长均分兜底（whisper 仅辅助定位）
+                print("[speech] whisper 不可用（%r）→ 第%d段按时长均分兜底" % (e, i), flush=True)
+                cues = _even_cues(line, duration, _MIN)
+            else:
+                try:
+                    cues = sub.align_speech_captions([line], sub.parse_words(transcript), MAXC, 4.0, _MIN)
+                except ValueError as e:
+                    # 匹配率不足（方言 / 重口音）→ 按时长均分兜底
+                    print("[speech] 第%d段对齐失败（%s）→ 按时长均分兜底" % (i, e), flush=True)
+                    cues = _even_cues(line, duration, _MIN)
+        else:
+            try:
+                cues = sub.align_speech_captions([line], sub.parse_words(transcript), MAXC, 4.0, _MIN)
+            except ValueError as e:
+                # 匹配率不足（方言 / 重口音）→ 按时长均分兜底
+                print("[speech] 第%d段对齐失败（%s）→ 按时长均分兜底" % (i, e), flush=True)
+                cues = _even_cues(line, duration, _MIN)
         # 裁进本段音频范围；提速后语音紧凑，末条常被音频时长裁到过短（<MINSEC）——
         # 先往前借静音空隙补足，借不到就与上一条合并（不超字数上限），保证最短时长。
         local = [[max(0.0, float(c[0])), min(duration, float(c[1])), c[2]] for c in cues]
@@ -184,6 +203,21 @@ def split_text(t, maxc=MAXC):
     if buf:
         merged.append(buf)
     return merged
+
+def _h3_timeline(out_dir):
+    """读项目 delivery.json 的 h3 配音登记（tts_h3 写入）。有则返回 h3 字典，
+    无则 None。时间轴规则在程序里：每镜档时长=17k+5 档，段内按字数比例铺。"""
+    for cand in (pathlib.Path(out_dir) / "delivery.json",
+                 pathlib.Path(out_dir).parent / "delivery.json"):
+        if cand.is_file():
+            try:
+                d = json.loads(cand.read_text(encoding="utf-8"))
+                if d.get("h3") and d["h3"].get("segments"):
+                    return d["h3"]
+            except Exception:
+                pass
+    return None
+
 
 def _even_cues(line, duration, min_sec, max_sec=4.0):
     """语音对齐匹配率不足时的兜底：按各条字数把本段音频时长均分。
@@ -516,8 +550,12 @@ def concat(parts, out, tmp=None):
     with open(lst, "w", encoding="utf-8") as f:
         for p in parts:
             f.write("file '%s'\n" % pathlib.Path(p).as_posix())
+    # 🔴 不用 -c copy：各段 AAC 有 priming 样本/时间基差异，流复制拼接会把音轨
+    #    拼稀碎（成片大片区间无音频帧）。统一重编码音轨重排时间戳，视频重编码防时长膨胀。
     r = subprocess.run([ffmpeg_bin(), "-y", "-f", "concat", "-safe", "0", "-i", str(lst),
-                        "-c", "copy", str(out)], capture_output=True, text=True)
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+                        "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+                        str(out)], capture_output=True, text=True)
     if r.returncode != 0:
         raise SystemExit("拼接失败：" + (r.stderr or "")[-400:])
     return out

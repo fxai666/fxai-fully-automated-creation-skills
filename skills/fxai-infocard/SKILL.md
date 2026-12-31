@@ -50,12 +50,10 @@ python -B scripts/overlay_infocards.py --video in.mp4 \
 1. 🔴 内容是另外写的辅助补充，不从口播文案自动提炼。
 2. 🔴 背景半透明，透出底层画面；`bg_alpha` 按主题默认值。
 3. 🔴 视频帧从不逐帧编辑：只做一次 overlay 合成，原视频与原音轨原样保留。
-4. 🔴 `fade` 排在 `scale` 之前，链序固定 `format=rgba → fade → scale → overlay`。
-5. 🔴 `-loop 1` 输入配 `-shortest`，否则编码不结束。
-6. 🔴 overlay 的 x/y 不写嵌套 `if()`；pop 缩放放 `scale`，overlay 用 `overlay_w` / `overlay_h` 居中。
-7. 🔴 信息贴片是可选步骤：没有补充内容就不做。
-8. 🔴 字体只走白名单：得意黑 → 微软雅黑 → Noto Sans SC → PIL 默认；交付清单记录字体名与协议。
-9. 🔴 加工归属走项目清单：开工 `fxai_project.py context` 定位项目，产物写回项目目录，成片登记 `video` 段。
+4. 🔴 ffmpeg 命令按 `fxai-common/deliver_check.py --ffmpeg` 自检。
+5. 🔴 信息贴片是可选步骤：没有补充内容就不做。
+6. 🔴 字体只走白名单：得意黑 → 微软雅黑 → Noto Sans SC → PIL 默认；交付清单记录字体名与协议。
+7. 🔴 加工归属走项目清单：开工 `fxai_project.py context` 定位项目，产物写回项目目录，成片登记 `video` 段。
 
 ## 指针
 

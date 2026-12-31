@@ -18,8 +18,10 @@
     （图片多才允许 image/）。
   - 文本格式：项目内（过程区除外）与清单 deliver 段的 .txt 一律不合规，文本交付物用 .md。
   - 清单素材路径：交付清单.json 任一字段值出现本机盘符绝对路径即不合规，服务端素材只记相对路径。
+  - 原片登记：制作.json 的 result_token 为 video/merged|<文件名> 的项目，交付清单须有「原片」行（本地 原版_<宽>x<高>.mp4 + 服务端原片文件名），且本地原片文件在项目根，见 01 册。
   - 生成服务地址：_fxai_project.json 须有 runtime.生成服务地址（http(s)），提交生成时写入。
   - 分段生成保存目录（fxai_outputdir）：_fxai_project.json 须有 runtime.fxai_outputdir（服务端固定目录白名单内），所有生成视频的管线项目均须写入。
+  - 项目定义目录字段：project_def.json 须写全 slug / server_subdir / video_subdir（均白名单合法），且 video_subdir 与 runtime.fxai_outputdir 一致；建档即写，验收硬拦。
   - 提示词文档：项目根须有 六段式提示词.md（兼容旧名 提示词.md），六段小标题齐全且每段一个独立代码块（程序落盘）。
   - 项目清单：项目根须写 _fxai_project.json（category + title），缺项即不合规。
   - 项目记忆：项目根须有 `_fxai_memory.md`，且项目目录内自带记忆空间
@@ -28,8 +30,8 @@
 
 退出码：0 = 干净；1 = 有不合规项；2 = 目录不存在。
 全部判据默认即失败（2026-12-06 起不再分「提示项」）：过程目录 / 归档目录 / 过程区残留 /
-过程文件 / 分层目录 / 历史版本 / 清单缺失 / 文本格式 / 清单路径 / 服务地址 / 提示词文档 /
-项目记忆（含记忆空间）任一项不满足即退出码 1。`--strict` 保留为兼容参数，行为与默认一致。
+过程文件 / 分层目录 / 历史版本 / 清单缺失 / 文本格式 / 清单路径 / 服务地址 / 保存目录 /
+项目定义目录字段 / 提示词文档 / 项目记忆（含记忆空间）任一项不满足即退出码 1。`--strict` 保留为兼容参数，行为与默认一致。
 不删除、不移动、不修改任何文件——只出报告，整改由调用方执行。
 """
 import sys
@@ -300,6 +302,40 @@ def check_runtime_out_dir(root):
     return ''
 
 
+def check_project_def_dirs(root):
+    """生成视频项目须在 project_def.json 写全目录三字段，并与 fxai_outputdir 一致。"""
+    if not is_gen_project(root):
+        return ''
+    p = os.path.join(root, 'project_def.json')
+    if not os.path.isfile(p):
+        return '缺 project_def.json（须记录 slug/server_subdir/video_subdir）'
+    try:
+        with open(p, 'r', encoding='utf-8') as fp:
+            pd = json.load(fp)
+    except (OSError, ValueError) as e:
+        return 'project_def.json 解析失败：%s' % e
+    if not isinstance(pd, dict):
+        return 'project_def.json 不是对象'
+    slug = str(pd.get('slug') or '').strip()
+    sd = str(pd.get('server_subdir') or '').strip()
+    vd = str(pd.get('video_subdir') or '').strip()
+    if not re.match(r'^[A-Za-z0-9_]+$', slug):
+        return '缺或不合法 slug（项目真实 token，字母/数字/下划线）'
+    from fxai_project import _server_subdir_ok
+    for k, v in (('server_subdir', sd), ('video_subdir', vd)):
+        ok, white = _server_subdir_ok(v)
+        if not ok:
+            return 'project_def.%s「%s」不在服务端固定目录白名单内（%s）' % (k, v, white)
+    try:
+        with open(os.path.join(root, MANIFEST), 'r', encoding='utf-8') as fp:
+            out = str(((json.load(fp).get('runtime') or {}).get('fxai_outputdir') or '')).strip()
+    except (OSError, ValueError, AttributeError):
+        out = ''
+    if out and vd != out:
+        return 'project_def.video_subdir「%s」与 runtime.fxai_outputdir「%s」不一致' % (vd, out)
+    return ''
+
+
 def check_delivery_refs(root):
     """交付清单里出现本机盘符绝对路径即判不合规；返回命中字段路径与值。"""
     p = os.path.join(root, '交付清单.json')
@@ -324,6 +360,71 @@ def check_delivery_refs(root):
 
     walk(obj, '')
     return bad
+
+
+def delivery_list_path(root):
+    for name in ('交付清单.md', '交付清单.json'):
+        p = os.path.join(root, name)
+        if os.path.isfile(p):
+            return p
+    try:
+        import file_index as fi
+        p = fi.path(root, '交付清单.md')
+        if os.path.isfile(p):
+            return p
+    except Exception:
+        pass
+    return ''
+
+
+def check_original_row(root):
+    """result_token 为 video/merged|<文件> 的生成视频项目，交付清单须登记「原片」行。
+
+    返回 '' 表示通过或 N/A，否则返回不合规原因。
+    """
+    mj = os.path.join(root, '制作.json')
+    if not os.path.isfile(mj):
+        return ''
+    try:
+        with open(mj, 'r', encoding='utf-8') as fp:
+            tok = str(json.load(fp).get('result_token') or '').strip()
+    except Exception:
+        return ''
+    if not tok.startswith('video/merged|'):
+        return ''
+    fn = tok.split('|', 1)[1].strip()
+    if not fn:
+        return '制作.json.result_token 缺原片文件名'
+    p = delivery_list_path(root)
+    if not p:
+        return '缺 交付清单.md，无法登记原片 %s' % fn
+    try:
+        with open(p, 'r', encoding='utf-8') as fp:
+            body = fp.read()
+    except Exception as e:
+        return '交付清单读取失败：%s' % e
+    if '原片' not in body:
+        return '交付清单缺「原片」行：须登记 %s 与服务端路径' % fn
+    if fn not in body:
+        return '交付清单「原片」行未写出服务端原片文件名 %s' % fn
+    local = ''
+    try:
+        import glob
+        origs = sorted(glob.glob(os.path.join(root, '原版_*.mp4')))
+        if origs:
+            local = os.path.basename(origs[0])
+    except Exception:
+        local = ''
+    if local:
+        if local not in body:
+            return '交付清单「原片」行未写出本地文件名 %s' % local
+        if not os.path.isfile(os.path.join(root, local)):
+            return '缺本地原片 %s（须从服务端原片下载到项目根）' % local
+    else:
+        import glob
+        if not glob.glob(os.path.join(root, '原版_*.mp4')):
+            return '缺本地原片 原版_<宽>x<高>.mp4（须从服务端原片下载到项目根）'
+    return ''
 
 
 def check_prompt_doc(root):
@@ -422,7 +523,9 @@ def main(argv):
     abs_refs = check_delivery_refs(root)
     runtime_err = check_runtime_url(root)
     out_err = check_runtime_out_dir(root)
+    def_err = check_project_def_dirs(root)
     prompt_err = check_prompt_doc(root)
+    orig_err = check_original_row(root)
     api_err = check_api_gate(root)
     soft = (len(stray) + len(procs) + len(layers) + len(stale)
             + (1 if tmp_left['files'] else 0)
@@ -430,8 +533,8 @@ def main(argv):
     # 全部判据默认硬失败（2026-12-06 用户定：能程序判断的一律当失败项，
     # --strict 为兼容参数，行为同默认）。
     failed = (bool(junk) or bool(text_wrong) or bool(abs_refs) or bool(runtime_err)
-              or bool(out_err) or bool(prompt_err) or bool(api_err)
-              or (not mem['ok']) or soft > 0)
+              or bool(out_err) or bool(def_err) or bool(prompt_err) or bool(orig_err)
+              or bool(api_err) or (not mem['ok']) or soft > 0)
 
     if as_json:
         print(json.dumps({
@@ -448,7 +551,9 @@ def main(argv):
             'abs_refs': abs_refs,
             'runtime_url': runtime_err or 'OK',
             'fxai_outputdir': out_err or 'OK',
+            'project_def_dirs': def_err or 'OK',
             'prompt_doc': prompt_err or 'OK',
+            'original_row': orig_err or 'OK',
             'api_gate': api_err or 'OK',
             'manifest': man,
             'memory': mem,
@@ -502,10 +607,36 @@ def main(argv):
         except Exception:
             _seg = ''
         print('分段生成保存目录（fxai_outputdir）：OK（video/%s）' % _seg)
+    if def_err:
+        print('项目定义目录字段：不合规 — %s（见 01 册「项目定义目录字段」）' % def_err)
+    elif not gen:
+        print('项目定义目录字段：N/A（本项目无 ComfyUI 分段生成提交）')
+    else:
+        try:
+            with open(os.path.join(root, 'project_def.json'), 'r', encoding='utf-8') as fp:
+                _pd = json.load(fp)
+            print('项目定义目录字段：OK（slug=%s，server_subdir=%s，video_subdir=%s）'
+                  % (_pd.get('slug'), _pd.get('server_subdir'), _pd.get('video_subdir')))
+        except Exception:
+            print('项目定义目录字段：OK')
     if prompt_err:
         print('提示词文档：不合规 — %s（见 07 册「人读版排版」）' % prompt_err)
     elif not gen:
         print('提示词文档：N/A（本项目无生成提示词）')
+    if orig_err:
+        print('原片登记：不合规 — %s（见 01 册「交付清单强制登记原片行」）' % orig_err)
+    elif not gen:
+        print('原片登记：N/A（本项目无 AI 合并原片）')
+    else:
+        try:
+            with open(os.path.join(root, '制作.json'), 'r', encoding='utf-8') as fp:
+                _tok = str(json.load(fp).get('result_token') or '')
+        except Exception:
+            _tok = ''
+        if _tok.startswith('video/merged|'):
+            print('原片登记：OK（%s）' % _tok.split('|', 1)[1].strip())
+        else:
+            print('原片登记：N/A（制作.json 无 video/merged 原片令牌）')
     if api_err:
         print('接口唯一出口不合规 %d 处（服务端请求只经封装方法，禁用 ComfyUI 原生接口）：' % len(api_err))
         print('\n'.join(brief(api_err, 15)))

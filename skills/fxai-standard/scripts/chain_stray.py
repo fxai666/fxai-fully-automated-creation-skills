@@ -43,6 +43,7 @@ DANCE_HANDOFF = {"舞蹈供料包.json"}
 RUN_SCRIPT_RE = re.compile(r"^run_ep\d+\.py$")
 PID_RE = re.compile(r"^ep\d+_pid\.txt$")
 DELIVERY_RE = re.compile(r"^\d+_.*_交付验收\.md$")
+ORIGINAL_VIDEO_RE = re.compile(r"^原版_\d+x\d+\.mp4$")
 OS_FILES = {"Thumbs.db", "desktop.ini"}
 
 
@@ -94,6 +95,8 @@ def scan(project):
     for name in sorted(os.listdir(project)):
         p = os.path.join(project, name)
         if not os.path.isfile(p):
+            continue
+        if ORIGINAL_VIDEO_RE.match(name):
             continue
         if name in legal:
             continue

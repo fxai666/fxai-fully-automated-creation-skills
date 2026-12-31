@@ -84,9 +84,9 @@ def node(width, height, style="ensemble", ratio="landscape"):
         "run": "%s %s . --style %s --ratio %s" % (py, _q(script), style, ratio),
         "outputs": [cover],
         "spec": [
-            "fxai-ad-visual-design/references/01-广告视觉知识库.md",
-            "fxai-ad-visual-design/references/02-广告图片供料层.md",
-            "fxai-ad-visual-design/references/03-封面规格与质检.md",
+            "fxai-ad-visual-design/scripts/load_ad_visual_spec.py 01",
+            "fxai-ad-visual-design/scripts/load_ad_visual_spec.py 02",
+            "fxai-ad-visual-design/scripts/load_ad_visual_spec.py 03",
         ],
         "feeds": [{
             "layer": "ad_visual_feed", "stage": "supply", "role": "视觉设计师",

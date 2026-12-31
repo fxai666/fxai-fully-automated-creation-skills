@@ -25,7 +25,7 @@ TEXT = """# 六段式提示词（H3 出片用）· <项目名>
 
 ```text
 <Subject 1> 是 <Picture 1> 中的<类型词>。
-<Subject 2> 是 <Picture 2> 中的场景，包括场景环境、背景、空间层次、对比度、锐度与清晰度、噪点与颗粒、运动模糊、画面质感与画面中所有元素。
+<Subject 2> 是 <Picture 2> 中的场景。
 ```
 
 ### 摘要
@@ -38,7 +38,7 @@ TEXT = """# 六段式提示词（H3 出片用）· <项目名>
 
 ```text
 <Subject 1> (appears in [Shot 1]): fully_preserved - <Picture 1>中人物造型、五官发型、服装配饰等全部外观完全保留。
-<Subject 2> (appears in [Shot 1]): fully_preserved - <Picture 2>中场景环境、背景、空间层次、对比度、锐度与清晰度、噪点与颗粒、运动模糊、画面质感与画面中所有元素等完全保留。
+<Subject 2> (appears in [Shot 1]): fully_preserved - <Picture 2>中场景环境、背景、空间层次、画面质感与画面中所有元素完全保留。
 ```
 
 ### 详细描述

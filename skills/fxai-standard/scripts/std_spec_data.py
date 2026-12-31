@@ -115,7 +115,7 @@ SPEC = {
   - 源素材：剧本 / 分镜、歌词与字幕、参考图、封面图、原始音频 / 视频。
   
   除这三类之外一律删除：
-  - **渲染中间件**：逐段产物（`成片_段N_*`、`NNN.mp4`）、合并原片、无封面母版、
+  - **渲染中间件**：逐段产物（`成片_段N_*`、`NNN.mp4`）、合并原版、无封面母版、
     试排版本、抽帧图、临时转码、试听片段、对比样片；
   - **旧版与变体**：改稿 / 重录 / 重拼，**同名覆盖**即止，不另存、不改名留存；
   - 🔴 **不做本地备份**：改文件直接改，不生成 `.bak` / `副本` / `改前` / `v2` / `_backup*` 任何副本，
@@ -136,8 +136,9 @@ SPEC = {
   - 判据：`check_project_clean.py` 的 `text_format` 项为空（非 strict 亦失败）；命中项给出应改的 `.md` 文件名。
   - 提示词另须过六段式与占位符门禁：`char_swap.py` 的 `validate_prompt()` 在提交前校验六段齐全、无 `【】`，缺段或带占位符即拒收；段名中英等价（复用 `fxai-h3-video-prompt` 的 `SEG_ALIAS`）。
 - 🔴 **交付清单里的服务端素材只记相对路径**：参考图 / 音频 / 视频等资源字段写 `<子目录>/<文件名>`，字段值出现本机盘符绝对路径即判不合规；判据为 `check_project_clean.py` 的 `abs_refs` 项为空，细则见 10 册。
+- 🔴 **原版必须下载一份到项目根，命名 `原版_<宽>x<高>.mp4`（全部生成视频产线共用）**：凡 `制作.json.result_token` 为 `video/merged|<文件名>` 的生成视频项目（舞蹈／MV／剧情 MV／演唱 MV／广告／带货／番剧等走合并产物的产线），把服务端合并原版下载到项目根，文件名按公共命名登记 `video_chain_naming.py::original_video`（`原版_<宽>x<高>.mp4`，宽高取实测出片尺寸），与 `成片_<宽>x<高>.mp4`、`母版_<宽>x<高>.mp4` 同后缀。`母版_*.mp4` 与原版逐字节一致时即原版副本，不一致时以 `原版_*.mp4` 为准。交付清单须有一行「原版」，写全五项——本地文件名 `原版_<宽>x<高>.mp4`、服务端令牌与绝对路径（`video/merged|<文件名>` → `<服务端 ComfyUI 根目录>\fxai\video\merged\<文件名>`，根目录随实际落盘实例走）、规格（宽×高、帧率、帧数、时长、码率）、MD5、与 `母版_*.mp4` 的关系。超分与一切二次加工取本地 `原版_<宽>x<高>.mp4`（或服务端原版）。判据：`check_project_clean.py` 的 `original_row` 项为 `OK`。
 - 🔴 **提交生成时强制记录实际服务地址**：生成类脚本在提交前调 `fxai_project.py runtime <项目根> --url <实际地址> --backend <后端>`，把 `comfy_url()` 解析出的地址写入 `_fxai_project.json` 的 `runtime.生成服务地址`；清单不存在即中止提交，不允许自动补建或事后手写。判据为 `check_project_clean.py` 的 `runtime_url` 项为 `OK`。
-- 🔴 **所有生成视频的管线项目强制记录fxai_outputdir**：`fxai_project.py init` 按类别/技能从 `scripts/render_out_dirs.py` 写入 `_fxai_project.json` 的 `runtime.fxai_outputdir`（舞蹈／MV／广告／带货 `mv_multiref`、短剧／剧情 MV `sucai`、数字人 `dh_multiref`、幻灯片 `dh_scene`、角色替换 `视频替换`）；提交时按实际生产管线调 `fxai_project.py runtime <项目根> --url ... --out-dir <目录>` 覆盖，取值校验在 `fxai-workflow/comfy_client.py::SERVER_SUBDIR_WHITELIST` 固定目录白名单内。判据为 `check_project_clean.py` 的 `fxai_outputdir` 项为 `OK`，与 `runtime_url` 同为全视频产线共用口径。
+- 🔴 **所有生成视频的管线项目强制登记服务端目录三字段（建档即写全、验收硬拦）**：`project_def.json` 必写 `slug`（项目真实 token，字母/数字/下划线）、`server_subdir`（项目服务端图片/参考图目录令牌 `shortdrama_<slug>`）、`video_subdir`（生成视频分段固定保存目录，按类别/技能取 `scripts/render_out_dirs.py::out_dir` 映射：舞蹈／MV／广告／带货 `mv_multiref`、短剧／剧情 MV `sucai`、数字人 `dh_multiref`、幻灯片 `dh_scene`、角色替换 `视频替换`）；`_fxai_project.json` 必写 `runtime.fxai_outputdir`，且等于 `project_def.video_subdir`。唯一派生实现在 `scripts/render_out_dirs.py::project_dirs/ensure_project_def_dirs`，`fxai_project.py init` 建档即幂等补齐三字段，各产线 init 直接调用同一函数，不各自另写；提交时按实际生产管线调 `fxai_project.py runtime <项目根> --url ... --out-dir <目录>` 覆盖，并同步 `project_def.video_subdir`。取值校验在 `fxai-workflow/comfy_client.py::SERVER_SUBDIR_WHITELIST` 固定目录集合与项目 token（`shortdrama_<slug>` / `<歌名>_vocalsep`）内，唯一判据函数 `fxai-workflow/comfy_client.py::is_valid_server_subdir`。判据为 `check_project_clean.py` 的 `project_def_dirs` 与 `fxai_outputdir` 两项均为 `OK`，与 `runtime_url` 同为全视频产线共用口径。
 - 🔴 **提示词文档由程序落盘并在交付时强制验收**：生成类脚本提交前把本次实际提示词真值经公共渲染器写成项目根 `六段式提示词.md`（完整版式＝标题 + 说明 + `## 镜头 N` 镜头节 + 六段各独立代码块 + `## 本片参数`，版式判据见角色替换 07 册 / MV 10 册；兼容旧名 `提示词.md`）。判据为 `check_project_clean.py` 的 `prompt_doc` 项为 `OK`：缺文件、无镜头节、段名不全、段落未各自成块或块内为空，非 strict 也失败。
 - **三项判据只对生成项目生效**（2026-12-06）：纯本地项目（封面 HTML 渲染、剪辑合成、转写烧字幕）输出 `N/A`、不判失败；生成项目的界定见 `check_project_clean.py::is_gen_project`（有 `提示词.md`，或交付清单「生成链路.后端/脚本」非空，或已记 `runtime.生成服务地址`）。
 
@@ -159,8 +160,8 @@ SPEC = {
 
 ## 对比视频画幅（跨技能共用）
 
-- 🔴 **拼接方向由源片画幅决定**：源片宽 ≥ 高（横屏 / 方形）→ `原片对比.mp4` 用 `vstack` 上下堆叠，上格原片、下格成片；源片宽 < 高（竖屏）→ 用 `hstack` 左右并排，左格原片、右格成片。
-- **判据取且只取源片** `<项目>/<原片>.mp4` 的 ffprobe `width` / `height`；成片与既有对比片的画幅只作尺寸参照。
+- 🔴 **拼接方向由源片画幅决定**：源片宽 ≥ 高（横屏 / 方形）→ `原版对比.mp4` 用 `vstack` 上下堆叠，上格原版、下格成片；源片宽 < 高（竖屏）→ 用 `hstack` 左右并排，左格原版、右格成片。
+- **判据取且只取源片** `<项目>/<原版>.mp4` 的 ffprobe `width` / `height`；成片与既有对比片的画幅只作尺寸参照。
 - 两路输入先统一到同一 `W×H` 再拼：横屏输出 `W×2H`，竖屏输出 `2W×H`。帧率、帧数、音轨与成片一致，音轨取成片。
 - 标签方位随拼接方向改：上下堆叠按上 / 下格对齐，左右并排按左 / 右格对齐。
 - 生成命令、锁帧与 `交付清单.json` 字段 → `fxai-face-edit/references/07`；宣传贴片消费走内部自用贴片技能，不随公开包分发。
@@ -171,20 +172,6 @@ SPEC = {
 - **规整滤镜用 `fps=N` 滤镜 + `-r N` 输出**：`setpts=N/(N*TB)` 配 `-fps_mode passthrough` 会写出「容器帧数报满、末帧无法解码」的产物；本机实测一条 6.033 秒 30fps 片，容器标 181 帧而实际只解码出 180 帧。
 - **抽帧产物逐一校验存在且非空**：ffmpeg 遇到不可解码的目标帧会返回 0 并跳过写文件，缺图直到拼验收网格时才暴露。抽帧调用后当场校验，缺失即报错。
 - **共用实现**：`fxai-standard/scripts/video_frames.py` 提供 `decoded_frames()` 与 `assert_frames()`，一处实现多处调用；`fxai-face-edit/scripts/make_compare.py` 生成对比片后接 `assert_frames()`。门禁判据见 `scripts/load_std_spec.py 04`「视频帧数验收契约」。
-
-## 成片品牌标识（跨技能共用）
-
-- 🔴 **AI 标识必须加，文案固定为品牌位**：所有成片画面右下角常驻一枚半透明圆角角标，文案取全局配置 `~/.workbuddy/fxai_global.json` 的 `brand.ai_mark_text`（当前值 `凤希AI生成`）。**这是品牌植入位**：画面角标只写全局配置里的品牌文案，简介文案不代替画面角标。
-- **位置与样式**：右下角，距右 / 下边各 24px；深色半透明底（RGBA 12,14,20,175）、圆角 12、白色文字；角标宽度按文案实测宽度自适应（`textlength` + 左右各 22px 内边距），不挤压、不截字。
-- 🔴 **文案唯一来源是全局配置**：脚本只从全局配置读品牌名；配置缺失或读取失败时，兜底值同为 `凤希AI生成`。
-- **交付清单同步**：`最终交付.AI标识` 写实际角标文案（`画面右下角「凤希AI生成」角标`），不写「AI 生成」。
-- 🔴 **角标生成只在公共件里实现一次**：`fxai-common/aigc_mark.make_mark_png()`（PNG，返回宽高）+ `mark_args()`（ffmpeg 输入参数）+ `overlay_filter()`（右下 24px 叠加片段）。产线（后期处理、MV 烧字幕、封面一次成型、角色替换链）一律 import 调用，不各自用 PIL 现画一套；文案只从 `brand.ai_mark_text` 取。
-- 🔴 **隐式标识与显式标识同一次封装写入**：成片封装时同步写 `-metadata`，并带 `-movflags +use_metadata_tags+faststart`（自定义键不加 `use_metadata_tags` 会被 mp4 容器静默丢弃）。字段按 GB 45438-2025 §6.1＋附录 E：
-  - 键 `AIGC`，值为 JSON 字符串：`{"AIGC":{"Label":"1","ContentProducer":"<署名>","ProduceID":"<内容编号>","ReservedCode1":"","ContentPropagator":"<署名>","PropagateID":"<内容编号>","ReservedCode2":""}}`；`Label=1` 表示确定为 AI 生成合成，首次写入时传播方与编号同生成方。
-  - 同时写通用字段 `title` / `artist` / `author` / `copyright` / `comment` / `description`，署名取全局 `brand.ai_mark_text` 的主体名，编号取「项目名_日期」。
-  - 出片后强制回读 `ffprobe -show_entries format_tags` 校验 `AIGC` 键存在且 `Label=1`，不通过即判出片失败；只写在 `_tmp/` 的中间产物不算。
-  - 🔴 写入与验收统一走公共件 `fxai-common/aigc_mark.py` 的 `embed()` / `verify()`（共用实现在公共目录，字段规范只在本节，产线只调用、不复写）。交付验收把它列为必检项：所有最终交付视频逐个过 `verify()`，未过即停交付；验收实现判据见 04 册。
-
 
 ## 项目清单
 
@@ -455,7 +442,7 @@ python ~/.workbuddy/skills/fxai-workflow/shot_query.py resume <prompt_id>   # �
 - 内置 `POST /free` 只置 `unload_models` / `free_memory` 标记，实际卸载在 `prompt_worker` 循环里由下个 prompt 消费，既不立即也不彻底；队列线程终止后标记无人消费。卸载验收以同步硬回收接口为准。
 - 工作流自有权重块与缓存不进 ComfyUI 的模型管理表，`unload_all_models()` 与 `free_memory()` 都碰不到。判据须取**设备级空闲显存实测值**，以「模型列表已空」代替验收属放行残留。
 - **500 自愈的边界**：显存实况正常且错误日志无显存特征 → 判为服务不健康，停手把重启交回给人；卸载步骤失败或验证未回落 → 停手请人重启；自愈成功只重投一轮，额度用完仍失败按原错误抛出。全程不代启、不自行重启、不无限重试。
-- 门禁未过一律停在提交前并给出非零退出码；验收记录写项目临时目录，供交付清单回溯。判据的静态受检方式见 04 册「判据与分级」。
+- 门禁未过一律停在提交前并给出非零退出码；验收记录写项目临时目录，供交付清单回溯。判据以 `check_standard.py` 为准。
 
 ### 三类动作的分工
 
@@ -489,8 +476,7 @@ ComfyUI 是服务端模式，进程管理归「凤希本地AI控制台」，调�
 | 禁令清单 | 只写「怎么做」的最终执行规则，见 02 册 |
 | 原因解释（为什么这么做） | 删目的从句，留规则本身 |
 
-> 判定词禁的是「记录我方操作过程」：平台推荐用词、话题标签、违禁词表、判据词表、
-> 措辞清单、功能名、对观众的话术，撞词正常保留（豁免见 02 / 04 册）。
+> 判定词只管「记录我方操作过程」，内容用词按 `check_standard.py` 放行。
 
 ## 配置读写
 
@@ -509,43 +495,16 @@ ComfyUI 是服务端模式，进程管理归「凤希本地AI控制台」，调�
 
 - 🔴 **只写最终执行规则与判据**：读文档的人能照做照查；过程与原因不进文档。
 - 🔴 **规则条目不附现成句子**：要说明一条规则，写判据（什么样算命中、什么样不算），
-  不附可直接照抄的成句——成句会被当模板逐条套，是文案机械化的根源。
-  可执行判据：`check_standard.py` 的 `DEMO_MARK`（见 04 册判据表），行内命中即 ERROR。
+  不附可直接照抄的成句。可执行判据见 `check_standard.py`。
   字段级文档只给格式占位（括号里写该填什么类型），不给填好的值。
 
-## 过程叙述禁入
+## 过程叙述与放行
 
-判定词表（行内命中即 ERROR，语境放行与标记放行见下）：
-
-| 族 | 判定词 |
-|---|---|
-| 修复/问题类 | 已修、踩坑、试错、症状、复测 <!-- std:allow --> |
-| 数据/成果类 | 实测数据、演示产物、成果演示、上一版 <!-- std:allow --> |
-| 时间/变更类 | 以前、原来、原来怎么样、不再、导致、后来我们、后来发现、改成现在这样 <!-- std:allow --> |
-| 用户/反馈类 | 用户发现、用户点名、用户反馈 <!-- std:allow --> |
-| 示例类 | 示例、样例、范例、示范、范句 <!-- std:allow --> |
-| 心得类 | 心得 <!-- std:allow --> |
-
-**边界口径（用户澄清定稿）**：判定词禁的是「记录我方操作过程」，不是「这些字出现在
-内容里」——平台推荐用词、话题标签、违禁词表、判据词表、措辞清单、功能名、接口名、
-对观众的话术，撞词正常保留。
-
-### 两级放行（体检存量兼容机制）
-
-1. **语境放行（EXEMPT_CTX）**：行内（或紧邻的上文标题行）出现 用词 / 词表 / 措辞 /
-   标签 / 话题 / 可选 / 枚举 / 话术 / 提示语 / 感受词 / 关键词 / 违禁 / 判据 / 命中 /
-   功能名 / 接口名 / 叙述 / 规则 时，该行不判过程叙述。
-2. **标记放行（ALLOW_MARKS）**：行尾加隐藏标记，显式放过：
-   - Markdown：`<!-- std:allow -->`
-   - 脚本：`# std:allow`
-   用于规则正文引用判定词本身的场合（如本册的词表说明、技能里引「试错/踩坑」
-   作为内容要求）。
-
-以上两级属体检的存量兼容机制；新增执行规则统一按下一节走正向白名单判据，该标记留作存量阅读、不占用。
+判定词表、语境放行、标记放行与否定式判据一律以 `check_standard.py` 为准，本册不复制。
 
 ## 句式规范
 
-- 🔴 **执行规则一律写正面白名单：只写「应该怎么做 / 只做什么」**，肯定句给可执行判据（否定式词表见 04 册）。禁令句式一律写成「做 Y 达成同一目的」的肯定句。
+- 🔴 **执行规则一律写正面白名单：只写「应该怎么做 / 只做什么」**，肯定句给可执行判据；判据见 `check_standard.py`。
 - **因果句改正面规则**：「只认 A 会数成 0 张」→「正则须同时匹配 A 与 B」。
 - **删后果括号**：「（发表后无法补开）」「会报 47001」类整删。
 - **删原因从句**：「保证第一帧…」类目的从句整删，留规则本身。
@@ -650,7 +609,7 @@ ComfyUI 是服务端模式，进程管理归「凤希本地AI控制台」，调�
 
 ## 自查
 
-改完跑 `python scripts/check_standard.py <技能目录>`，ERROR 0 再收工（只有这一个层级）。
+改完跑 `python scripts/check_standard.py <技能目录>`，退出码 0 再收工。
 """,
     "03": r"""# 03 · 技能结构规范
 
@@ -658,12 +617,7 @@ ComfyUI 是服务端模式，进程管理归「凤希本地AI控制台」，调�
 
 ## SKILL.md（每个技能的入口）
 
-- 🔴 **≤12KB**（文件体积，右键属性即得）：超了把细节降级到 references，不靠压表述过关——判据压成一行会丢判据本身。
-  口径：按字节判；中英混排实测字节/字符比 1.68~1.70，12KB ≈ 7200 字符，纯中文 12KB 约 4090 汉字。行数不论，内容多少以体积为准。
-- 🔴 **路由三要素**（缺一即 ERROR）：
-  1. **文件清单表**：一张表列全 `references/*.md`（列头含「文件 | 什么时候读」）。
-  2. **什么时候读**：每册一句话说清触发场景。
-  3. **只读对应册**：明确写「确定本次要做什么之后，只读对应的那一册，其余一律不读」。
+- 🔴 **SKILL.md 入口结构**：文件清单表 + 什么时候读 + 只读对应册其余不读；体积与结构判据见 `check_standard.py`。
 - **frontmatter 三件套**：`name`（= 目录名）、`description`（一句话定位 + 触发词 +
   不做什么）、`agent_created: true`。
 - **结构**：定位一段 → 文件清单表 → 直接开跑（最常用命令）→ 铁律速查（常驻，编号）→
@@ -696,27 +650,22 @@ ComfyUI 是服务端模式，进程管理归「凤希本地AI控制台」，调�
   | 产物 | `<工作区>/<项目名>/`（铁律 4） |
 - 文档举目录写占位形式（`<交付目录>/<项目名>`），不落真实盘符。
 - 服务端实例路径（`/root/…`、`/workspace/…`）是部署目标，不属本条规定范围。
-- 判据：`check_standard.py` 命中盘符绝对路径即 ERROR；`C:\Windows` / `C:/Windows`
-  作系统目录缺省值放行。
-- 🔴 **浏览器运行时唯一实现归 `fxai-standard/scripts/ensure_chrome.py`**：检测、取值顺序与缺失补装全在 11 册写全；其他技能引用处只留一行指针，`scripts/` 里出现独立的 `*chrome*.py` 即 ERROR。
+- 浏览器运行时唯一实现归 `fxai-standard/scripts/ensure_chrome.py`：检测、取值顺序与缺失补装全在 11 册写全；其他技能引用处只留一行指针。
 
 ## 目录整洁
 
-- 垃圾文件零残留：`__pycache__/`、`.pyc`、`.DS_Store`、`Thumbs.db`、备份副本。
-- **孤儿脚本判定**：现役入口（SKILL.md / references / 被引用脚本）零引用、零提及 →
-  彻底删除，不留归档副本。
-- 删除后跑 `py_compile` 全量通过 + `check_standard.py --junk` 复检 0 项。
+判据以 `check_standard.py --junk` 为准；过程文件进 `_tmp/`，现役入口零引用的脚本直接删除，不留归档副本。
 """,
     "04": r"""# 04 · 规范体检（check_standard.py / check_project_clean.py）
 
-> **何时读**：跑规范体检、查判据口径、用豁免标记时。
+> **何时读**：跑规范体检时。
 
 ## 两个工具的分工
 
 | 工具 | 查什么 | 何时跑 |
 |---|---|---|
-| `check_standard.py <技能目录>` | 技能包自身：文档判据、SKILL.md 体积、路由三要素、项目清单契约、垃圾文件 | 改完 SKILL.md / references / scripts |
-| `check_project_clean.py <项目目录>` | 项目交付目录：过程文件残留、是否建了 `_tmp/`、清单与记忆是否合规 | 每个项目交付前 |
+| `check_standard.py <技能目录>` | 技能包自身 | 改完 SKILL.md / references / scripts |
+| `check_project_clean.py <项目目录>` | 项目交付目录 | 每个项目交付前 |
 
 ## check_standard.py
 
@@ -725,85 +674,7 @@ python scripts/check_standard.py <技能目录> [--junk] [--fix]
 python scripts/check_standard.py --skills-root <技能根目录> [--junk] [--fix]
 ```
 
-- 扫描 `<技能目录>` 下 `.md / .py / .json / .js / .sh`，逐文件逐行判定。
-- `--junk`：加查垃圾文件与孤儿目录（`__pycache__` / `.pyc` / 备份副本等）。
-- `--skills-root`：批量扫该目录下全部 `fxai-*` 技能，逐行汇总 ERROR 数。
-- `--fix`：给产出型技能自动补项目清单指针段（幂等，已含即跳过；补后超 12KB 报 ERROR 且不写盘）。
-- 退出码：有 ERROR 返回 1，否则 0；收工标准 = ERROR 0（只有这一个层级，命中即失败）。
-- 整改任何技能后跑一遍；全量治理用 `--skills-root` 一条命令覆盖全包。
-- **GPU 提交前门禁按代码判**：`fxai-standard` 的 `scripts/check_gpu_gate.py` 须提供 `gate()` 与同步硬回收；`fxai-workflow` 的 `comfy_client.py` 须在 `POST /prompt` 之前调用 `gpu_gate()`。缺席、实现不完整或接线位置在后即 ERROR。判据落在真正提交的东西上，查文档措辞不算数；规则正文见 01 册「GPU 提交前门禁」。
-- **500 / 显存自愈按代码判**：同一实现须提供 `self_heal()` 与探测短路；提交公共层须在 5xx 与执行期错误两处接上自愈重投。缺席、实现不完整或接线错位即 ERROR，见下节。
-- **视频帧数验收按代码判**：`fxai-standard` 的 `scripts/video_frames.py` 须提供 `decoded_frames()` 与 `-count_frames` 实测；`fxai-face-edit` 的 `scripts/make_compare.py` 须在生成对比片之后调用 `assert_frames()`。缺席、实现不完整或接线位置在前即 ERROR。规则正文见 01 册「视频帧数验收」。
-- **AIGC 隐式标识按代码判**：公共件 `fxai-common/aigc_mark.py` 须同时提供 `embed()`（写 `-metadata AIGC` 并带 `+use_metadata_tags`，写完回读）与 `verify()`（`Label=1` 且字段齐全，缺键抛错）；命令行入口逐个验收并返回 0/1。字段规范只在 01 册「成片品牌标识」，产线只调用不复写。缺席或实现不完整即 ERROR（体检扫 `fxai-common` 目录时判）。
-
-受检对象与判据以 `check_aigc_mark_contract()` 为准。
-
-## GPU 门禁与 500 自愈契约（写进代码的强制项）
-
-规则正文见 01 册「GPU 提交前门禁」；体检查的是实现与接线，实现与接线两处同查，单查一边挡不住「写了没接」。
-
-逐条判据以 `check_gpu_gate_contract()` / `check_gpu_self_heal_contract()` 为准，文档不复述。
-
-- 两个函数均在 `audit()` 内调用，分别管提交点门禁位置、探测优先与自愈接线。
-- 判据带正反测：对真实实现报 0 项；删掉 `self_heal()`、删掉短路标记、抹掉硬件实况采样、去掉自愈接线、改写 5xx 分支调用，任一种都须报 ERROR。判据落在具体代码串与相对位置上，只查函数名会被同名残留骗过。
-- 每条判据都有翻车依据：固定多轮回收拖慢每次提交；接口 200 当成已卸载会放行残留；5xx 一律停手会把可自愈的显存堆积交回人；自愈无限重试会把坏 CUDA 上下文越堆越满。
-
-## 项目清单契约（写进代码的强制项）
-
-`SKILL.md` 缺下列任一处即 ERROR，靠 `--fix` 补齐：
-
-| 判据 | 判据值 |
-|---|---|
-| 清单脚本指针 | 正文含 `fxai_project.py` |
-| 建档调用 | 正文含 `init` 命令行 |
-| 建档时机 | 正文含「建档」二字（口径：产物目录建好即建档） |
-
-- 受检范围 = 脚本顶部 `PRODUCERS` 字典的键（技能目录名 → 清单 `category`）。新技能接入清单时在 `PRODUCERS` 加一行，体检即接管。
-- 未登记但正文出现「产物只落 / 交付物」且无 `fxai_project.py` 的技能，报 ERROR「疑似产出型技能」：产出型技能一律登记 `PRODUCERS`，没有例外档。
-- 追加段的 `category` 取 `PRODUCERS` 值；短剧/番剧给 `episode` 命令，其余给 `stage` 命令。
-- 页面侧与项目侧同源：`check_project_clean.py` 检查清单文件本身（存在 / `category` 白名单 / `title`），`fxai_project.py check` 检查结构。三处判据一律以 01 册为准。
-
-## 判据与分级
-
-只有 ERROR 一个层级（用户 2026-12-11 定：**没有警告这一档，违反规则就是错误**），命中即失败。
-
-| 判据 | 级别 | 说明 |
-|---|---|---|
-| 过程叙述（判定词表见 02 册） | ERROR | 行内命中判定词即报；语境/标记豁免见下 |
-| 成句示范标记（判定词表见 02 册 `DEMO_MARK`） | ERROR | 文档里给可直接照抄的整句即报；只写判据与词级短语 |
-| 否定式词表（词表见 `check_standard.py` `NEGATION`） <!-- std:allow --> | ERROR | 改写成正面白名单：只写「应该怎么做 / 只做什么」，用肯定句给可执行判据 |
-| 本机绝对路径（盘符写死） | ERROR | 按 03 册「路径可移植」解析；`C:\Windows` / `C:/Windows` 放行 |
-| SKILL.md 字节数 > 12288（12KB） | ERROR | 按文件体积判，右键属性即得；降级细节到 references，不压表述 |
-| 路由三要素缺失 | ERROR | 文件清单表 / 什么时候读 / 只读对应册，缺一即报 |
-| 项目清单契约缺失 | ERROR | 见上节三项判据；`PRODUCERS` 内的技能受检 |
-| GPU 提交前门禁契约 | ERROR | 门禁实现与提交点接线两处同查，见下节 |
-| 500 / 显存自愈契约 | ERROR | 探测短路、硬件实况判因、自愈实现与两处接线同查，见上节 |
-| 视频帧数验收契约 | ERROR | 共用实现与对比片生成脚本两处同查，见下节 |
-| AIGC 隐式标识契约 | ERROR | 共用写入与回读验收两函数同查，见上节 |
-| 疑似产出型技能未登记 | ERROR | 正文有产物落点表述、`PRODUCERS` 无该技能 |
-| 垃圾文件（`--junk`） | ERROR | 见 03 册目录整洁 |
-| 回收站删除 API（`TRASH_API`） | ERROR | 文件 `os.remove`、目录 `shutil.rmtree`；讲判据时点名 API 的行豁免 |
-| 打包资产（`更新日志.md`） | 跳过 | 正文即变更记录，不判过程叙述（脚本 `ASSET_SKIP`） |
-
-### 8. 规则文档不许出现成句示范：写了就等于给了照抄源 <!-- std:allow -->
-
-用户口径：**「我们为什么这里面还有示范呢？标准规范里是不允许出现这些的。」** <!-- std:allow -->
-
-02 册总则写着「规则条目不附现成句子」，但只有文字约束时没人执行 ——
-数字人分镜册里一直有一张「正确写法」表，照抄进分镜，出片就是模板化的动作。 <!-- std:allow -->
-成句示范不是参考，是**默认答案**：读的人会把句子搬进产物，判据反而没人看。 <!-- std:allow -->
-
-落到程序：`check_standard.py` 的 `DEMO_MARK`（正确写法 / 错误写法 / 写法示例 / <!-- std:allow -->
-正确示例 / 错误示例 / 照抄以下 / 照此写）行内命中即 ERROR。 <!-- std:allow -->
-
-| 该写 | 违规写法 |
-|---|---|
-| 判据：什么样算命中、什么样算不命中 | 一句写好的动作描述 |
-| 词级白名单 / 黑名单短语（域例外允许） | 用引号包起来的完整句子 |
-| 枚举表的可用性标记（运镜 / 机位能否用） | 用可用性标记包装的成句 |
-
-配套：字段级文档（`storyboard.json` 之类）只给**格式占位**——
-括号里写该填什么类型、按哪条判据填，不给填好的样例值。
+判据、词表、豁免、项目清单契约与门禁接线一律以 `scripts/check_standard.py` 为准，本册不复述；参数见 `--help`。
 
 ## check_project_clean.py
 
@@ -811,35 +682,9 @@ python scripts/check_standard.py --skills-root <技能根目录> [--junk] [--fix
 python scripts/check_project_clean.py <项目目录> [--json] [--strict]
 ```
 
-- 只读：不删、不移、不改，只出报告与退出码。
-- 退出码：0 = 干净；1 = 有不合规项；2 = 目录不存在。**全部判据默认即失败**；`--strict` 为兼容参数，行为与默认一致。
-- 判据以脚本顶部常量与 `check_project_clean.py --json` 的输出为准，文档不复述。
-- `text_format` 逐条给出路径与应改的 `.md` 文件名，改后重跑；`.txt` 只允许留在过程区（交付时清空）。
-- 记忆缺失用 `fxai_project.py memory <项目目录>` 补骨架；记忆空间缺失或分叉用 `project_memory.py init|repair <项目根>`；清单、记忆、记忆空间同属项目根契约。
-- 改判据时两处同步：本脚本顶部常量 与 `projectkit.js` 的 `SKIP_DIRS` / `SKIP_FILES` / `PROCESS_FILE_RE` / `PROCESS_DIR_ALLOW`。
-
-## 两级豁免
-
-1. **语境豁免（EXEMPT_CTX）**：行内出现 用词 / 词表 / 措辞 / 标签 / 话题 / 可选 /
-   枚举 / 话术 / 提示语 / 感受词 / 关键词 / 违禁 / 判据 / 命中 / 功能名 / 接口名 /
-   叙述 / 规则 时，该行不判过程叙述——平台用词对照、违禁词表、判据说明、功能名
-   描述天然带这些词，属合法规则表述。
-2. **标记豁免（ALLOW_MARKS）**：行尾加隐藏标记显式放过：
-   - Markdown：`<!-- std:allow -->`
-   - 脚本：`# std:allow`
-   用于规则正文引用判定词本身的场合。
-
-## 边界口径
-
-判定词禁的是「记录我方操作过程」，不是「这些字出现在内容里」：平台推荐用词、话题
-标签、违禁词表、判据词表、措辞清单、功能名、对观众的话术，撞词正常保留；确有合法
-用法用豁免标记放过，不改词表。
-
-## 自查纪律
-
-- 本技能自身同样受检：改完 SKILL.md / references / scripts 先跑本工具，ERROR 0 再收工。
-- 词表扩充属跨技能改动：加词前问用户（第零法则 2），加完对全包复检，误伤合法表述
-  的词撤回。
+判据以脚本顶部常量与 `check_project_clean.py --json` 的输出为准，文档不复述。
+记忆缺失用 `fxai_project.py memory <项目目录>` 补骨架；记忆空间缺失或分叉用 `project_memory.py init|repair <项目根>`；清单、记忆、记忆空间同属项目根契约。
+改判据时两处同步：本脚本顶部常量 与 `projectkit.js` 的 `SKIP_DIRS` / `SKIP_FILES` / `PROCESS_FILE_RE` / `PROCESS_DIR_ALLOW`。
 
 ## 门禁判据怎么选：白名单 / 黑名单
 
@@ -1532,8 +1377,9 @@ python -B scripts/ensure_chrome.py --allow-bundled --json
     "12": r"""# 12 · 交付视频编码规格
 
 > **何时读**：任何技能写出最终交付 MP4（成片 / 最终成片 / 样片）前、改编码参数时、交付前验收码率时。
-> **口径 2026-12-12（覆盖 11-15 的 2000 上限）**：码率**固定 1600 kbps**（网络播放足够），验收上限 **1800 kbps**。
-> 1800 以内（含明显更低的码率）都合规，不重制、不回压、不为了对齐数值二次压缩。
+> **口径 2026-12-30（覆盖 2026-12-12 的固定 1600 / 1800）**：码率按画面**短边**分档，每档给「区间 下限–上限 + 推荐目标」，码率获取表 `BITRATE_TABLE` 在 `fxai-common/video_encode.py`（数值唯一出处，本册不复述数值）。
+> 档位沿用互联网清晰度叫法：流畅（短边 ≤480）→ 标清（≤700）→ 高清（≤800，含 704/768 竖屏）→ 超清（≤1080）→ 2K（≤1600）→ 4K（>1600）。
+> 推荐目标取实测画质拐点（再往上 SSIM 收益递减），默认按目标编码省体积；验收只判「实测总码率 ≤ 本片短边所属档位上限」，低于上限一律合规，低于区间下沿仅提示不拦截，不重制、不回压。
 
 ## 适用范围
 
@@ -1547,23 +1393,24 @@ python -B scripts/ensure_chrome.py --allow-bundled --json
 |---|---|
 | 容器 | MP4，`-movflags +faststart` |
 | 视频 | H.264 / libx264，`-preset medium`，`-pix_fmt yuv420p` |
-| 音频 | AAC 192 kbps；源音轨已是 AAC 时 `-c:a copy`，不二次编码 |
-| **总比特率** | 目标 **1600 kbps**，上限 **1800 kbps**，低于上限即合规，**无下界** |
-| 编码目标 | **1600 kbps**（视频 1408 kbps + 音频 192 kbps），留 200 kbps 封装 / VBV 余量 |
-| 单遍实现 | `-b:v 1408k -maxrate 1800k -bufsize 3200k` |
-| 两遍实现（推荐） | `-pass 1` / `-pass 2`，`-b:v 1708322` |
-| 验收判据 | ffprobe `format.bit_rate` **≤ 1800 kbps 即通过**；只判上界，不设容差带、不设下界 |
+| 音频 | AAC 192 kbps（要省体积可降到 128 kbps，体积影响 <2%）；源音轨已是 AAC 时 `-c:a copy`，不二次编码 |
+| **总比特率** | 按短边取档：每档给「区间 下限–上限」，编码默认取档位推荐目标；实测 ≤ 上限即合规，**无硬下界** |
+| 编码目标 | 档位推荐目标（视频＝目标 − 音频码率），落在区间偏下沿的画质拐点，比按上限编码省 20%~30% 体积 |
+| 区间下限 | 画质参考线：实测低于下限只提示「画质可能偏软」，不拦截、不重制 |
+| 单遍实现 | `-b:v <目标−音频> -maxrate <档位上限>k -bufsize <档位上限×2>k` |
+| 两遍实现（推荐） | `-pass 1` / `-pass 2`，视频码率＝档位目标 − 音轨码率，`-maxrate` 同档位上限 |
+| 验收判据 | ffprobe 实测分辨率定档 → `format.bit_rate` **≤ 该档上限即通过**；只判上界，不设容差带 |
 
 ## 执行规则
 
 1. 码率数值只写在 `fxai-common/video_encode.py`；产线统一走公共出口取参数，质量档由公共实现给出。
-2. 最终编码一律调 `delivery_venc()` 取参数列表，或调 `encode_delivery_2pass()` 一步成型（后者自带验收）。
-3. 允许走 CRF 等画质档产出**低码率**成片（例如静态录屏、教程演示），只要实测总码率 ≤ 1800 kbps 就放行；但为防失控，仍须用统一出口的 `-maxrate 1800k` 封顶，并按该出口校验码率参数齐全。
-4. NVENC 分支同样按码率封顶；`-cq` 配 `-b:v 0` 只可用于中间片段。
-5. 从**最高质量的源一次成型**：带字幕的成片从无字幕原片烧录并一次成型；只从无字幕原片一次成型烧录，保住字幕文字边缘。
-6. 交付前调 `assert_delivery_bitrate(成片)`，超过 1800 kbps 才停在交付前、不进发布环节；低于 1800 一律直接放行。
+2. 最终编码一律调 `delivery_venc()` 取参数列表，或调 `encode_delivery_2pass()` 一步成型（后者自动 ffprobe 源片尺寸取档、自带验收）；未传尺寸的旧调用沿用 1600/1800 兜底。
+3. 允许走 CRF 等画质档产出**低码率**成片（例如静态录屏、教程演示），只要实测总码率 ≤ 本片档位上限就放行；但为防失控，仍须用统一出口的 `-maxrate <档位上限>k` 封顶，并按该出口校验码率参数齐全。
+4. NVENC 分支同样按档位上限封顶；`-cq` 配 `-b:v 0` 只可用于中间片段。
+5. 从**最高质量的源一次成型**：带字幕的成片从无字幕原版烧录并一次成型；只从无字幕原版一次成型烧录，保住字幕文字边缘。
+6. 交付前调 `assert_delivery_bitrate(成片)`（或独立工具 `fxai-common/bitrate_guard.py 成片`），实测超过本片档位上限才停在交付前、不进发布环节；低于上限一律直接放行。
 7. 发布单 / `发布材料.json` 记 ffprobe **实测**总码率与体积，不把上限值当实测值。
-8. 换画幅 / 帧率 / 编码器都不改 1800 kbps 上限与 1600 kbps 目标；要改只改本册与 `video_encode.py`，且两处同步。
+8. 换画幅 / 帧率 / 编码器都不改「按短边分档」规则；要改档位只改 `BITRATE_TABLE` 与本册，两处同步。
 9. **低码率成片直接放行**：低码率是更省流量的好事，重编码只会损失画质。
 
 ## ★ 贴封面交付一次成型（MV 最省流程，2026-11-27 立）
@@ -1586,20 +1433,22 @@ python -B scripts/ensure_chrome.py --allow-bundled --json
   （「BGM 最后混」是短剧/幻灯片场景，MV 不适用）。
 - 封面段仍按 `fxai-poster/references/04` 的 10 帧 / `trim=end_frame` / 垫次声正弦 / faststart 规范，
   一次 filter_complex 拼接（禁 `concat -c copy`）。
-- 验收：同第 6/7 条，`assert_delivery_bitrate()` ≤ 1800 即放行；另抽首帧确认封面、抽歌词点确认字幕未错位。
+- 验收：同第 6/7 条，`assert_delivery_bitrate()` ≤ 本片档位上限即放行；另抽首帧确认封面、抽歌词点确认字幕未错位。
 
 **旧流程不是错误、只是不省**：已按两步法产出且验收通过的成片（如《风过长椅》
 `成片_731x1300.mp4`，1910k）**不因本节重做**；本节只约束此后的新交付。
 
 ## 判据
 
-- `python -B scripts/video_bitrate.py <成片.mp4>` 退出码 0，打印实测 kbps ≤ 1800。
+- `python -B fxai-common/bitrate_guard.py <成片.mp4>` 退出码 0，打印实测 kbps ≤ 本片档位上限（`scripts/video_bitrate.py` 为其兼容入口）；`--table` 看码率获取表、`--get 1408x2560` 按分辨率获取、`--compress` 按档位压缩、`--json` 机器读。
 - `check_standard.py --skills-root <技能根>` 的「交付编码契约」零 ERROR：产出最终成片的脚本必须调用统一出口。
 - 成片时长、帧数、音轨与压缩前一致；`ffmpeg -v error -i 成片 -f null -` 全片解码零报错。
 
 ## 指针
 
-- 公共实现：`fxai-common/video_encode.py`；验收脚本：`scripts/video_bitrate.py`。
+- 公共实现：`fxai-common/video_encode.py`（码率获取表 `BITRATE_TABLE` + `tier_for()` + `check_file()`）。
+- 独立工具：`fxai-common/bitrate_guard.py`（命令行 `--table` / `--get` / `--compress` / `--json` / `--encode-args`）；兼容入口 `scripts/video_bitrate.py`。
+- 母版生成入口：`fxai-common/master_build.py <原版|项目目录> [--no-upscale]`（默认先 2× 超分再压码率，`--no-upscale` 原分辨率压码率）。
 - 静态判据：`scripts/load_std_spec.py 04`「交付编码契约」。
 - 发布侧只读取、不转码：发布物料与发布单口径归各自发布技能。
 """,
@@ -1756,7 +1605,7 @@ python scripts/chain_run.py <项目> rename-manifests    # 旧命名交付验收
 | 数字人口播 | `fxai-digital-human-video` | 理解需求 → 立项 → 写稿 → 配音 → 人物图(生成/复用) → 出镜视频 → 标题卡/字幕/封面 → 收尾清理 → 验收交付 |
 | 幻灯片口播 | `fxai-slide-video` | 理解需求 → 立项 → 写稿分段 → 配音 → 配图页(生成/复用) → 拼接与字幕 → 收尾清理 → 验收交付 |
 | 广告片 | `fxai-ad-video` | 理解需求 → 立项 → 广告策划 → 口播脚本 → 分镜设计 → 素材生成(生成/复用) → 配音节拍 → 画面混排 → 后期包装 → 成片组装 → 收尾清理 → 验收交付（任务名黑盒封装见 `fxai-ad-video/scripts/task_entry.py`；环节→角色映射见程序规范键 09：`python fxai-ad-video/scripts/load_ad_spec.py 09`；广告规范已全内置、无 md 手册） |
-| 角色替换 | `fxai-face-edit` | 理解需求 → 立项建档 → 素材检测 → 提示词定稿 → 渲染出片 → 原片对比 → 收尾清理 → 验收交付 |
+| 角色替换 | `fxai-face-edit` | 理解需求 → 立项建档 → 素材检测 → 提示词定稿 → 渲染出片 → 原版对比 → 收尾清理 → 验收交付 |
 | 舞蹈成片 | `fxai-dance-video` | 理解需求 → 立项 → 创意供料交接 → 编舞方案 → 卡点音轨 → 人物图 → 场景图 → H3提示词转换 → 渲染出片 → 成片封装 → 生成封面 → 收尾清理 → 验收交付（13 节点，`scripts/dance_init.py` 建链，规范内置 `scripts/dance_spec_data.py`，任务名黑盒封装 `scripts/task_entry.py`；生产管线选型由 `制作.json.render_pipeline` 下发，默认 `mv-minimax-multiref.json`；其中「卡点音轨」默认走 ACE 音乐生成（公共配乐入口 `fxai-slide-video/sv_bgm.py --model ace`，纯器乐 `[Instrumental]` + 英文白名单 Caption），可回退公共配乐工具 `fxai-score-compose/scripts/score_compose.py`；「生成封面」由 `scripts/dance_cover.py` 出横版 `封面_<成片宽>x<成片高>.png` + 竖版 `封面_1080x1440.png`，尺寸与剧情 MV / 演唱 MV 同口径） |
 | 纯配乐／纯音乐 | `fxai-score-compose` | 理解需求 → 立项 → 场景选型 → 配乐规格 → 音轨生成 → 音质验收 → 收尾清理 → 验收交付（8 节点，`scripts/score_init.py` 建链，规范内置 `scripts/score_data.py`，任务名黑盒封装 `scripts/task_entry.py`；同一 `scripts/score_compose.py` 亦作为单点工具挂载到各视频产线的配乐环节，按场景传参复用） |
 

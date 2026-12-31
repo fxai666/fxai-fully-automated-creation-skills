@@ -26,11 +26,10 @@ def tool(name):
 
 
 def transcode_delivery(src, dst):
-    r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", src,
-                        "-c:v", "libx264", "-preset", "medium", "-b:v", "1500k",
-                        "-maxrate", "1650k", "-bufsize", "3300k", "-pix_fmt", "yuv420p",
-                        "-r", "25", "-c:a", "aac", "-b:a", "128k",
-                        "-movflags", "+faststart", dst],
+    info = probe(src)
+    args = VE.delivery_venc(audio_copy=False, audio_bps=128000,
+                            width=info["width"], height=info["height"])
+    r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", src] + args + ["-r", "25", dst],
                        capture_output=True, text=True, errors="replace")
     if r.returncode != 0:
         raise RuntimeError("交付转码失败：%s" % r.stderr[-800:])

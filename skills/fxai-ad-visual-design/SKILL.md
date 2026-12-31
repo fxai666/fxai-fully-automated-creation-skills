@@ -12,16 +12,16 @@ agent_created: true
 
 | 文件 | 什么时候读 |
 |---|---|
-| `references/01-广告视觉知识库.md` | 定广告主视觉构图、群像合影调度、卖点层级、色板与品牌留白 |
-| `references/02-广告图片供料层.md` | 组装生图输入：母版关键帧、角色库、场景图、卖点、品牌信息 |
-| `references/03-封面规格与质检.md` | 渠道比例、派生尺寸、三道质检门与指针 |
-| `references/04-声音三模式.md` | 内置台词、外置配音、内置解说（内置旁白）的字段、映射与音轨口径 |
+| `scripts/load_ad_visual_spec.py 01` | 定广告主视觉构图、群像合影调度、卖点层级、色板与品牌留白 |
+| `scripts/load_ad_visual_spec.py 02` | 组装生图输入：母版关键帧、角色库、场景图、卖点、品牌信息 |
+| `scripts/load_ad_visual_spec.py 03` | 渠道比例、派生尺寸、三道质检门与指针 |
+| `scripts/load_ad_visual_spec.py 04` | 内置台词、外置配音、内置解说（内置旁白）的字段、映射与音轨口径 |
 | `scripts/ad_visual_data.py` | 构图模板、知识库参数、渠道规格的程序唯一真源 |
 | `scripts/ad_visual_feed.py` | 广告图片供料层入口：汇总项目物料 → 供料包 |
 | `scripts/ad_visual_design.py` | 封面设计入口：供料 → 提示词 → 生图 → 质检 → 派生 |
 | `scripts/ad_visual_chain.py` | 三条视频产线共用的广告视觉节点与声音模式真源 |
 
-确定本次要做什么之后，只读对应的那一册，其余一律不读。
+确定本次要做什么之后，只加载对应的那一键，其余一律不读。
 
 ## 直接开跑
 
@@ -49,7 +49,6 @@ python scripts/ad_visual_design.py <项目目录> --check
 - 群像空间形体与同框调度 → `fxai-standard` 影视公共库
 - 资产登记与服务端相对路径 → `fxai-standard` 资产清单与资源路径规范
 - 字体白名单 → `fxai-standard` 字体规范
-- AI 角标与显式标识 → `fxai-common/aigc_mark.py`
 
 ## 项目清单
 

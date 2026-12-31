@@ -11,8 +11,10 @@
 用法：
     import video_chain_naming as NAMING
     NAMING.final_video(960, 512)              # -> "成片_960x512.mp4"
+    NAMING.original_video(960, 512)           # -> "原版_960x512.mp4"
     NAMING.master_video(960, 512)             # -> "母版_960x512.mp4"
-    NAMING.cover_image(960, 512)              # -> "封面_960x512.png"
+    NAMING.cover_image(1920, 1080)            # -> "横版_1920x1080.png"
+    NAMING.cover_image(1080, 1440)            # -> "竖版_1080x1440.png"
     NAMING.resolve("final_video", project)    # 按项目实测尺寸拼名
 """
 import io
@@ -23,6 +25,7 @@ import re
 # === 命名规则唯一登记处 ===
 # 占位符：{w} 宽、{h} 高、{fps} 帧率、{suffix} 版本后缀、{name} 项目/版本名
 PATTERNS = {
+    "original_video": "原版_{w}x{h}.mp4",
     "master_video": "母版_{w}x{h}.mp4",
     "scored_video": "配乐_{w}x{h}.mp4",
     "final_video": "成片_{w}x{h}.mp4",
@@ -31,17 +34,25 @@ PATTERNS = {
     "final_video_compliance": "成片_{w}x{h}_{fps}fps_上线版.mp4",
     "final_video_suffix": "成片_{w}x{h}_{suffix}.mp4",
     "final_video_xgy": "成片_{w}x{h}_仙宫云.mp4",
+    # 封面（2026-12-31 用户口径：封面文件不加「封面_」前缀，直接 横版_/竖版_ + 分辨率）
+    "cover_horiz": "横版_{w}x{h}.png",
+    "cover_horiz_suffix": "横版_{w}x{h}_{suffix}.png",
+    "cover_vert": "竖版_{w}x{h}.png",
+    "cover_vert_suffix": "竖版_{w}x{h}_{suffix}.png",
+    # 旧封面 pattern 仅留兼容（不再被 cover_image() 使用）
     "cover_image": "封面_{w}x{h}.png",
     "cover_image_suffix": "封面_{w}x{h}_{suffix}.png",
     "cover_portrait": "封面_1080x1440.png",
 }
 
 # 视频基名（供各技能按基名拼名时复用）
+VIDEO_BASE_ORIGINAL = "原版"
 VIDEO_BASE_MASTER = "母版"
 VIDEO_BASE_SCORED = "配乐"
 VIDEO_BASE_FINAL = "成片"
 VIDEO_BASE_SUBBED = "配乐_带字幕"
 VIDEO_BASE_PATTERNS = {
+    VIDEO_BASE_ORIGINAL: "original_video",
     VIDEO_BASE_MASTER: "master_video",
     VIDEO_BASE_SCORED: "scored_video",
     VIDEO_BASE_FINAL: "final_video",
@@ -126,14 +137,36 @@ def final_video(w, h=None, suffix=""):
     return name("final_video", w, h)
 
 
+def original_video(w, h=None):
+    """AI 合并原版本地副本：原版_<宽>x<高>.mp4（全产线统一）。"""
+    return name("original_video", w, h)
+
+
 def master_video(w, h=None):
     return name("master_video", w, h)
 
 
 def cover_image(w, h=None, suffix=""):
+    """封面名按方向分发：w>=h → 横版_<宽>x<高>.png，w<h → 竖版_<宽>x<高>.png。
+    （2026-12-31 用户口径：封面文件不再带「封面_」前缀。旧「封面_」pattern 仅留兼容。）"""
+    if h is None and isinstance(w, (tuple, list)):
+        w, h = w[0], w[1]
+    key = "cover_vert" if int(h) > int(w) else "cover_horiz"
     if suffix:
-        return name("cover_image_suffix", w, h, suffix=suffix)
-    return name("cover_image", w, h)
+        key += "_suffix"
+    return name(key, w, h, suffix=suffix)
+
+
+def cover_horiz(w, h=None, suffix=""):
+    if h is None and isinstance(w, (tuple, list)):
+        w, h = w[0], w[1]
+    return name("cover_horiz_suffix" if suffix else "cover_horiz", w, h, suffix=suffix)
+
+
+def cover_vert(w, h=None, suffix=""):
+    if h is None and isinstance(w, (tuple, list)):
+        w, h = w[0], w[1]
+    return name("cover_vert_suffix" if suffix else "cover_vert", w, h, suffix=suffix)
 
 
 def final_video_plain(w, h=None):

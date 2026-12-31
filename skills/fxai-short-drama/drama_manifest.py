@@ -49,7 +49,8 @@ def _load_chain(project):
         import drama_init as DI
         import glob
         w, h = 704, 1280
-        masters = glob.glob(os.path.join(project, "母版_*.mp4"))
+        masters = (glob.glob(os.path.join(project, "原版_*.mp4"))
+                   or glob.glob(os.path.join(project, "母版_*.mp4")))
         if masters:
             import re
             m = re.search(r"(\d+)x(\d+)", os.path.basename(masters[0]))

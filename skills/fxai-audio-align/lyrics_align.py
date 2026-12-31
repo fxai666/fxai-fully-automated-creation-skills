@@ -1995,7 +1995,7 @@ def load_timeline(path):
 
 def burn_subtitle(ass_path, video, out_mp4, ffmpeg=None, mark=True, project=None,
                   subtitle_config=None):
-    """用带 libass 的 ffmpeg 把 ASS 烧进视频，右下角常驻 AI 角标，可选写隐式标识。
+    """用带 libass 的 ffmpeg 把 ASS 烧进视频，按全局配置叠右下角 AI 角标，可选写隐式标识。
 
 ★ 统一字幕入口：项目 制作.json.huazi 给了花字模板时，经
   `fxai-lyric-subtitle/scripts/subtitle_adapter.py` 取色系与参数渲染透明叠层，

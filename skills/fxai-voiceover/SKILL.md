@@ -1,6 +1,6 @@
 ---
 name: fxai-voiceover
-description: 数字人口播音频生成（文本转语音 TTS）。双引擎：CosyVoice3（8182）与千问 Qwen3-TTS（8086），改地址即切换。当用户要求「配音 / 口播稿配音 / 生成旁白 / 数字人配音 / 文字转语音 / TTS / 用参考音色生成口播 / 情绪方言语气朗读 / 多段脚本逐段配音 / 长文分句」时使用。本机 8182 优先、没起走线上；产物自动落项目目录并写交付清单。；不做：不写稿、不出画面，只产出音频。
+description: 数字人口播音频生成（文本转语音 TTS）。三引擎：CosyVoice3（8182）、千问 Qwen3-TTS（8086）、MiniMax H3（ComfyUI 工作流纯配音），改地址或方法即切换。当用户要求「配音 / 口播稿配音 / 生成旁白 / 数字人配音 / 文字转语音 / TTS / 用参考音色生成口播 / 情绪方言语气朗读 / 多段脚本逐段配音 / 长文分句 / MiniMax H3 配音」时使用。本机优先、没起走线上；产物自动落项目目录并写交付清单。；不做：不写稿、不出画面，只产出音频。
 agent_created: true
 ---
 
@@ -24,6 +24,8 @@ agent_created: true
 | `references/01-口播文案规范.md` | 写口播文案、贴语气标签、送参自检时 |
 | `references/02-音色与服务.md` | 登记/换音色、改服务地址、换引擎（CosyVoice3 ⇄ 千问）、改全局配置时 |
 | `references/03-参数与调用.md` | 程序化调用、多段顺序、接视频下游时 |
+| `references/04-MiniMax-H3配音规范.md` | 用 MiniMax H3 工作流做纯配音、六段式英文标题提示词、按字算时间码时 |
+| `scripts/tts_h3.py` | MiniMax H3 纯配音入口（台词 → 提示词 → API 工作流） |
 | `voice_gen.py` | 主入口（拼多段+合成）；按命令调，改行为才读 |
 | `tts_client.py` | 服务接口封装（两个引擎通用）；改接口或排障才读 |
 | `tests/qwen3tts_api_test.py` | 千问路由自测（7 项） |
@@ -68,6 +70,18 @@ python voice_gen.py --project <项目名> --ref-audio voices/ref.wav \
 6. 🔴 **语速按引擎分工**：读 `tts.engines.<名>.speed_mode`。`server`（CosyVoice3）`speed` 原样透传，
    `local`（千问）服务端不做，客户端用 ffmpeg `atempo` 本地变速。禁用 librosa `time_stretch`。 <!-- std:allow -->
    → `references/03-参数与调用.md`
+
+## MiniMax H3 纯配音（第三种方法）
+
+走 ComfyUI 工作流 `fxai-workflow/tts-minimax-h3-api.json`（`resolve_wf("tts", "minimax-h3")`），只出音频；提示词六段式英文标题、极简罗列台词，正常语速 **5.2 字/秒**，默认时间段时间码，可用 `At` 写法对照。
+
+```bash
+python scripts/tts_h3.py --script 台词.txt --dry-run
+python scripts/tts_h3.py --script 台词.txt --speed 5.2
+python scripts/tts_h3.py --script 台词.txt --time-format at
+```
+
+台词文本空行分镜、镜内 `角色：台词`；语气词自然写进台词内并按字数折算。写法细则见 `references/04-MiniMax-H3配音规范.md`。
 
 ## 产出（不用另传参数，默认就写）
 

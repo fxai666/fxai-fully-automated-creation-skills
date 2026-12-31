@@ -1,0 +1,436 @@
+{
+  "743": {
+    "inputs": {
+      "total": [
+        "993",
+        2
+      ],
+      "start_index": [
+        "993",
+        1
+      ],
+      "指定序号": [
+        "993",
+        11
+      ]
+    },
+    "class_type": "FxAiForLoopStart",
+    "_meta": {
+      "title": "FxAiForLoopStart"
+    }
+  },
+  "993": {
+    "inputs": {
+      "宽度": [
+        "1102",
+        0
+      ],
+      "高度": [
+        "1102",
+        1
+      ],
+      "场景分段时长": [
+        "1130",
+        2
+      ],
+      "启用场景分段": true,
+      "开始索引": 0,
+      "结束索引": -1,
+      "帧率": 24,
+      "长宽对齐基数": 32,
+      "过渡帧数": 1,
+      "采样次数": 1,
+      "自动关机": false,
+      "指定序号": "-1"
+    },
+    "class_type": "FxAIGeneratorController",
+    "_meta": {
+      "title": "FxAIGeneratorController"
+    }
+  },
+  "1058": {
+    "inputs": {
+      "model": [
+        "1129",
+        0
+      ],
+      "lora_data": "[{\"lora_name\":\"minimax_h3_ref2v_turbo_8step_bf16.safetensors\",\"model_strength\":1,\"clip_strength\":-1,\"trigger_words\":[],\"enabled\":true,\"invert\":false,\"fade_start\":1,\"fade_end\":1}]"
+    },
+    "class_type": "FxAiLoraLoader",
+    "_meta": {
+      "title": "V3 LoRA 最优搭配"
+    }
+  },
+  "1078": {
+    "inputs": {
+      "model": [
+        "1172",
+        0
+      ],
+      "conditioning": [
+        "1155",
+        0
+      ]
+    },
+    "class_type": "BasicGuider",
+    "_meta": {
+      "title": "BasicGuider"
+    }
+  },
+  "1083": {
+    "inputs": {
+      "noise": [
+        "1086",
+        0
+      ],
+      "guider": [
+        "1078",
+        0
+      ],
+      "sampler": [
+        "1092",
+        0
+      ],
+      "sigmas": [
+        "1191",
+        0
+      ],
+      "latent_image": [
+        "1155",
+        1
+      ]
+    },
+    "class_type": "SamplerCustomAdvanced",
+    "_meta": {
+      "title": "SamplerCustomAdvanced"
+    }
+  },
+  "1086": {
+    "inputs": {
+      "noise_seed": 1024
+    },
+    "class_type": "RandomNoise",
+    "_meta": {
+      "title": "RandomNoise"
+    }
+  },
+  "1090": {
+    "inputs": {
+      "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "type": "minimax",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "CLIPLoader"
+    }
+  },
+  "1091": {
+    "inputs": {
+      "vae_name": "minimax_h3_video_vae_fp16.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "VAELoader"
+    }
+  },
+  "1092": {
+    "inputs": {
+      "sampler_name": "euler"
+    },
+    "class_type": "KSamplerSelect",
+    "_meta": {
+      "title": "KSamplerSelect"
+    }
+  },
+  "1102": {
+    "inputs": {
+      "最大边长": 256,
+      "宽比例": 1,
+      "高比例": 1,
+      "对齐基数": 32,
+      "尺寸反转": true
+    },
+    "class_type": "FxAiMaxRatioSize",
+    "_meta": {
+      "title": "FxAiMaxRatioSize"
+    }
+  },
+  "1126": {
+    "inputs": {
+      "场景数据": [
+        "1130",
+        1
+      ],
+      "行索引": [
+        "743",
+        1
+      ],
+      "音色剪切时长": 2
+    },
+    "class_type": "FxAiScreenLoad",
+    "_meta": {
+      "title": "FxAiScreenLoad"
+    }
+  },
+  "1129": {
+    "inputs": {
+      "unet_name": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "UNETLoader"
+    }
+  },
+  "1130": {
+    "inputs": {
+      "lines_data": "[[13.462, \"subject_definitions:\\n<Subject 1> 是 <Picture 1> 中的女子。\\n<Subject 2> 是 <Picture 2> 中的男子。\\n<Subject 3> 是 <Picture 3> 中的场景。\\n<Audio 1> 是 <Subject 1> (S2) 的参考音色。\\n<Audio 2> 是 <Subject 2> (S1) 的参考音色。\\n\\nsummary:\\n[reference generation + audio reference] <Subject 1> 和 <Subject 2> 在场景里对话。\\n\\nretention_analysis:\\n<Subject 1> (appears in [Shot 1]): fully_preserved\\n<Subject 2> (appears in [Shot 1]): fully_preserved\\n<Subject 3> (appears in [Shot 1]): fully_preserved\\n<Audio 1>: reference - <Subject 1> 的说话音色参照 <Audio 1>，不复制原始信号。\\n<Audio 2>: reference - <Subject 2> 的说话音色参照 <Audio 2>，不复制原始信号。\\n\\ndetailed_description:\\n[Shot 1] 近景镜头，<Subject 1> 和 <Subject 2> 两人同框。\\n00:00.000-00:05.577, <Subject 1> (S2) 说：<d>[Chinese]你来得正好，我刚把那段片子接完，你快帮我仔细看看有没有什么破绽。</d>。\\n00:05.577-00:10.192, <Subject 2> (S1) 说：<d>[Chinese]我看了半天，还真看不出哪里是接上去的，声音也都连得上。</d>。\\n00:10.192-00:13.462, <Subject 1> (S2) 说：<d>[Chinese]那当然，等会儿还有更绝的，你接着往下看。</d>。\\n\\noverall_soundscape:\\n无\\n\\nnon_diegetic_music:\\n无\", \"views/000.png,views/010.png,scene/001.png\", 0], [13.462, \"subject_definitions:\\n<Subject 1> 是 <Picture 1> 中的女子。\\n<Subject 2> 是 <Picture 2> 中的男子。\\n<Subject 3> 是 <Picture 3> 中的场景。\\n<Audio 1> 是 <Subject 1> (S2) 的参考音色。\\n<Audio 2> 是 <Subject 2> (S1) 的参考音色。\\n\\nsummary:\\n[reference generation + audio reference] <Subject 1> 和 <Subject 2> 在场景里对话。\\n\\nretention_analysis:\\n<Subject 1> (appears in [Shot 1]): fully_preserved\\n<Subject 2> (appears in [Shot 1]): fully_preserved\\n<Subject 3> (appears in [Shot 1]): fully_preserved\\n<Audio 1>: reference - <Subject 1> 的说话音色参照 <Audio 1>，不复制原始信号。\\n<Audio 2>: reference - <Subject 2> 的说话音色参照 <Audio 2>，不复制原始信号。\\n\\ndetailed_description:\\n[Shot 1] 近景镜头，<Subject 1> 和 <Subject 2> 两人同框。\\n00:00.000-00:04.808, <Subject 1> (S2) 说：<d>[Chinese]小九那边我已经通知到了，她一会儿就过来，我们先对一下词。</d>。\\n00:04.808-00:08.654, <Subject 2> (S1) 说：<d>[Chinese]行，你先把上一段的结尾给我念一遍，我好好接上。</d>。\\n00:08.654-00:11.923, <Subject 1> (S2) 说：<d>[Chinese]好，你听好了，我只念一遍，接的时候别抢拍。</d>。\\n00:11.923-00:13.462, <Subject 2> (S1) 说：<d>[Chinese]放心吧，我都记住了。</d>。\\n\\noverall_soundscape:\\n无\\n\\nnon_diegetic_music:\\n无\", \"views/000.png,views/010.png,scene/001.png\", 0], [13.462, \"subject_definitions:\\n<Subject 1> 是 <Picture 1> 中的女子。\\n<Subject 2> 是 <Picture 2> 中的男子。\\n<Subject 3> 是 <Picture 3> 中的场景。\\n<Audio 1> 是 <Subject 1> (S2) 的参考音色。\\n<Audio 2> 是 <Subject 2> (S1) 的参考音色。\\n\\nsummary:\\n[reference generation + audio reference] <Subject 1> 和 <Subject 2> 在场景里对话。\\n\\nretention_analysis:\\n<Subject 1> (appears in [Shot 1]): fully_preserved\\n<Subject 2> (appears in [Shot 1]): fully_preserved\\n<Subject 3> (appears in [Shot 1]): fully_preserved\\n<Audio 1>: reference - <Subject 1> 的说话音色参照 <Audio 1>，不复制原始信号。\\n<Audio 2>: reference - <Subject 2> 的说话音色参照 <Audio 2>，不复制原始信号。\\n\\ndetailed_description:\\n[Shot 1] 近景镜头，<Subject 1> 和 <Subject 2> 两人同框。\\n00:00.000-00:04.615, <Subject 2> (S1) 说：<d>[Chinese]说真的，刚才那段我一点破绽都没看出来，你是怎么做到的？</d>。\\n00:04.615-00:09.615, <Subject 1> (S2) 说：<d>[Chinese]其实不难，关键是把上一段的尾帧和声音接住，后面补一句就行。</d>。\\n00:09.615-00:12.692, <Subject 1> (S2) 说：<d>[Chinese]好了，今天就先到这里，我们下次接着聊。</d>。\\n00:12.692-00:13.462, <Subject 2> (S1) 说：<d>[Chinese]行，回头见。</d>。\\n\\noverall_soundscape:\\n无\\n\\nnon_diegetic_music:\\n无\", \"views/000.png,views/010.png,scene/001.png\", 0]]"
+    },
+    "class_type": "FxAiScreenManager",
+    "_meta": {
+      "title": "FxAiScreenManager"
+    }
+  },
+  "1131": {
+    "inputs": {
+      "anything": [
+        "1152",
+        0
+      ]
+    },
+    "class_type": "FxAiCleanGpu",
+    "_meta": {
+      "title": "FxAiCleanGpu"
+    }
+  },
+  "1152": {
+    "inputs": {
+      "flow": [
+        "743",
+        0
+      ],
+      "initial_value1": [
+        "1192",
+        1
+      ],
+      "initial_value2": [
+        "1188",
+        0
+      ]
+    },
+    "class_type": "FxAiForLoopEnd",
+    "_meta": {
+      "title": "FxAiForLoopEnd"
+    }
+  },
+  "1155": {
+    "inputs": {
+      "提示词": [
+        "1126",
+        0
+      ],
+      "CLIP模型": [
+        "1090",
+        0
+      ],
+      "视频VAE": [
+        "1091",
+        0
+      ],
+      "宽度": [
+        "993",
+        4
+      ],
+      "高度": [
+        "993",
+        5
+      ],
+      "帧数": [
+        "1126",
+        2
+      ],
+      "音频VAE": [
+        "1174",
+        0
+      ],
+      "参考图片列表": [
+        "1126",
+        1
+      ],
+      "参考音频列表": [
+        "1126",
+        3
+      ],
+      "音频模式": "音色参考",
+      "续接段序号": 0,
+      "续接重绘强度": 0,
+      "场景图位置": "第一位"
+    },
+    "class_type": "FxAiMiniMaxImageToVideoV2",
+    "_meta": {
+      "title": "FxAiMiniMaxImageToVideoV2"
+    }
+  },
+  "1157": {
+    "inputs": {
+      "av_latent": [
+        "1083",
+        1
+      ]
+    },
+    "class_type": "LTXVSeparateAVLatent",
+    "_meta": {
+      "title": "LTXVSeparateAVLatent"
+    }
+  },
+  "1162": {
+    "inputs": {
+      "samples": [
+        "1157",
+        1
+      ],
+      "vae": [
+        "1174",
+        0
+      ]
+    },
+    "class_type": "VAEDecodeAudio",
+    "_meta": {
+      "title": "VAEDecodeAudio"
+    }
+  },
+  "1171": {
+    "inputs": {
+      "model": [
+        "1058",
+        0
+      ],
+      "shift_video": 12,
+      "shift_audio": 3
+    },
+    "class_type": "MiniMaxH3SigmaShift",
+    "_meta": {
+      "title": "MiniMaxH3SigmaShift"
+    }
+  },
+  "1172": {
+    "inputs": {
+      "model": [
+        "1171",
+        0
+      ],
+      "attention": "comfy kitchen attention"
+    },
+    "class_type": "ModelAttentionBackend",
+    "_meta": {
+      "title": "ModelAttentionBackend"
+    }
+  },
+  "1174": {
+    "inputs": {
+      "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "VAELoader"
+    }
+  },
+  "1188": {
+    "inputs": {
+      "a": [
+        "743",
+        1
+      ],
+      "b": 1,
+      "operation": "add"
+    },
+    "class_type": "FxAiMathInt",
+    "_meta": {
+      "title": "FxAiMathInt"
+    }
+  },
+  "1191": {
+    "inputs": {
+      "model": [
+        "1171",
+        0
+      ],
+      "scheduler": "simple",
+      "steps": 4,
+      "denoise": 1
+    },
+    "class_type": "BasicScheduler",
+    "_meta": {
+      "title": "BasicScheduler"
+    }
+  },
+  "1192": {
+    "inputs": {
+      "音频": [
+        "1162",
+        0
+      ],
+      "音频序号": [
+        "743",
+        1
+      ],
+      "保存目录": "tts"
+    },
+    "class_type": "FxAiAudioSave",
+    "_meta": {
+      "title": "音频保存"
+    }
+  },
+  "1193": {
+    "inputs": {
+      "文件夹路径": [
+        "1152",
+        0
+      ],
+      "总数量": [
+        "993",
+        6
+      ],
+      "目标采样率": 44100,
+      "目标声道": 2,
+      "音频去噪": true,
+      "去噪混合比例": 1.0
+    },
+    "class_type": "FxAiAudioMerge",
+    "_meta": {
+      "title": "音频合并"
+    }
+  },
+  "1197": {
+    "inputs": {
+      "音频": [
+        "1193",
+        0
+      ],
+      "音频序号": -1,
+      "保存目录": "语音生成"
+    },
+    "class_type": "FxAiAudioSave",
+    "_meta": {
+      "title": "FxAiAudioSave"
+    }
+  },
+  "1022": {
+    "inputs": {
+      "触发输入": [
+        "1197",
+        1
+      ],
+      "启用关机": [
+        "993",
+        10
+      ],
+      "等待秒数": 60
+    },
+    "class_type": "FxAiAutoShutdown",
+    "_meta": {
+      "title": "FxAiAutoShutdown"
+    }
+  }
+}

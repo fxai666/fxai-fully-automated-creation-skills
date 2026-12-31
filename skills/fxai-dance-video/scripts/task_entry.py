@@ -64,6 +64,10 @@ TASKS = {
         "run": ["{py}", os.path.join(_D, "dance_render.py"), "."],
         "gate": ["{py}", os.path.join(_D, "dance_gate.py"), "render", "."],
     },
+    "母版生成": {
+        "run": ["{py}", os.path.join("{skills}", "fxai-common", "master_build.py"), "."],
+        "gate": ["{py}", os.path.join("{skills}", "fxai-common", "master_build.py"), ".", "--verify"],
+    },
     "成片封装": {
         "run": ["{py}", os.path.join(_D, "dance_package.py"), "."],
         "gate": ["{py}", os.path.join(_D, "dance_gate.py"), "package", "."],

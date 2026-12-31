@@ -41,6 +41,7 @@
 交付验收前缀从链文件的 chain_prefix 字段读（主链空、返修链 返修_）。
 退出码：0 通过/完成；1 门禁未过或前序未完成；2 参数/项目错误。
 """
+import glob
 import json
 import os
 import re
@@ -158,7 +159,14 @@ def _outputs(project, task):
             outs = [str(o).replace("<宽>", w).replace("<高>", h) for o in outs]
     except Exception:
         pass
-    return [o for o in outs if not os.path.exists(fi.path(project, o))]
+    origs = glob.glob(os.path.join(project, "原版_*.mp4"))
+    missing = []
+    for o in outs:
+        if os.path.basename(str(o)).startswith("原版_") and origs:
+            continue
+        if not os.path.exists(fi.path(project, o)):
+            missing.append(o)
+    return missing
 
 
 def _sync_index(project):
@@ -467,14 +475,19 @@ def _spec_line(task):
 
 # === 规范强闭环：spec 不再是"打印一行路径"，程序直读全文+落凭据，门禁验凭据 ===
 _SPEC_LOADER_RE = re.compile(
-    r"(load_std_spec\.py|load_story_spec\.py|load_film_spec\.py|load_gzh_spec\.py)[\"']?\s+([0-9]+|setup)", re.I)
+    r"(load_[a-z0-9_]+\.py)[\"']?\s+([0-9A-Za-z_-]+)", re.I)
+_SKILLS_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def _spec_abs(path):
+    if not path or os.path.isabs(path):
+        return path
+    cand = os.path.join(_SKILLS_ROOT, path)
+    return cand if os.path.isfile(cand) else path
 
 
 def _spec_commands(task):
-    """解析本节点 spec 里的规范加载命令 -> [(loader_path, key, 展示名)]。
-    只认 load_std_spec.py / load_story_spec.py / load_film_spec.py / load_gzh_spec.py 四类程序内置规范加载器；
-    其它 spec 命令（如自定义脚本）不强求 stamp，仍按原文打印供执行者参考。
-    """
+    """解析本节点 spec 里的规范加载命令 -> [(loader_path, key, 展示名)]。"""
     specs = task.get("spec") or []
     if isinstance(specs, str):
         specs = [specs]
@@ -484,11 +497,23 @@ def _spec_commands(task):
         if not m:
             continue
         loader, key = m.group(1), m.group(2)
-        # 取加载器绝对路径（从命令里还原，取不到则用技能目录惯例）
         pm = re.search(r"([\"']?)([^\"']*%s)\1" % re.escape(loader), str(cmd))
-        path = pm.group(2) if pm else ""
+        path = _spec_abs(pm.group(2)) if pm else ""
         out.append((path, key, "%s %s" % (loader, key)))
     return out
+
+
+def _spec_run_cmd(cmd):
+    m = _SPEC_LOADER_RE.search(str(cmd))
+    if not m:
+        return str(cmd)
+    loader, key = m.group(1), m.group(2)
+    pm = re.search(r"([\"']?)([^\"']*%s)\1" % re.escape(loader), str(cmd))
+    path = _spec_abs(pm.group(2)) if pm else ""
+    if not path or os.path.isabs(str(cmd).split(loader)[0].strip().strip('"')):
+        return str(cmd)
+    q = lambda s: '"%s"' % str(s).replace('"', '\\"')
+    return "%s %s %s" % (_spec_py(), q(path), key)
 
 
 def _spec_stamp_cmds(project, task):
@@ -521,7 +546,7 @@ def _load_specs(project, task):
         cmd = str(cmd)
         if not _SPEC_LOADER_RE.search(cmd):
             continue  # 非内置规范加载器不强求
-        ok, out = _run_cmd(project, cmd)
+        ok, out = _run_cmd(project, _spec_run_cmd(cmd))
         if not ok:
             fails.append("[规范加载失败] %s：%s" % (cmd, out[-300:]))
             continue

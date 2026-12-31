@@ -67,7 +67,7 @@
         "1130",
         2
       ],
-      "指定场景序号": "-1"
+      "指定序号": "-1"
     },
     "class_type": "FxAIGeneratorController",
     "_meta": {

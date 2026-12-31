@@ -5,11 +5,12 @@
   normal     普通字幕成片（**默认**）：不超分、不改分辨率/帧率，烧字幕 + AI 角标
              -> 铺片头封面(10 帧) -> 交付编码 -> 隐式 AIGC 标识。产物名 成片_<宽>x<高>_普通版.mp4。
   compliance 上线合规处理（**显式**）：RelayVSR 2× 超分 -> Lanczos 缩回目标分辨率
-             -> 指定 fps -> 烧字幕 + AI 角标 -> 铺片头封面(10 帧) -> 交付编码（≤1800kbps）
+             -> 指定 fps -> 烧字幕 + AI 角标 -> 铺片头封面(10 帧) -> 交付编码（按成片短边档位封顶，
+             见 fxai-common/video_encode.BITRATE_TABLE / bitrate_guard.py）
              -> 隐式 AIGC 标识。产物名 成片_<宽>x<高>_<fps>fps_上线版.mp4。
 
 🔴 封面顺序（2026-12-01）：必须在**烧完字幕之后、交付编码之前**拼进成片 ——
-   封面段与正片同一次编码，封面也一起进 ≤1800kbps 交付编码，全片只编一遍。
+   封面段与正片同一次编码，封面也一起进交付编码（按短边档位封顶），全片只编一遍。
    字幕滤镜挂在 concat **之前**的正片分支（不平移），拼上封面后整体后移、自动对齐。
    封面段用 25Hz 次声正弦垫音（禁 anullsrc，平台会判空音频块），末尾淡出。
    封面图来源与提示词判据见 scripts/cover.py；封面不只能铺片头，同一张图就是平台投稿封面。
@@ -424,9 +425,11 @@ def post_process(video, srt, out, width=None, height=None, fps=None,
             os.path.join(tmp, "stage.mp4")]
     _run(cmd, cwd=tmp)
 
-    # 4) 交付编码（≤1800kbps）+ 隐式标识
-    print("[视频后期处理/%s] ③ 交付编码（≤%d kbps）+ 隐式标识…" %
-          (tpl_name, _venc.DELIVERY_MAX_TOTAL_KBPS), flush=True)
+    # 4) 交付编码（按成片短边档位封顶）+ 隐式标识
+    _sw, _sh = _video_wh(os.path.join(tmp, "stage.mp4"))
+    _tier, _cap, _target, _ = _venc.tier_for(_sw, _sh)
+    print("[视频后期处理/%s] ③ 交付编码（%dx%d 短边 %dpx →「%s」档上限 %d kbps）+ 隐式标识…" %
+          (tpl_name, _sw, _sh, min(_sw, _sh), _tier, _cap), flush=True)
     stage = os.path.join(tmp, "stage.mp4")
     _venc.encode_delivery_2pass(stage, out, ffmpeg=ffmpeg, audio_copy=False)
     _mark.embed(out, name or os.path.splitext(os.path.basename(out))[0])

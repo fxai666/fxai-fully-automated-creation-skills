@@ -27,10 +27,12 @@ SPEC = {
 - 本节点只产编舞动作方案与镜头设计，提示词包装归「H3提示词转换」，音轨归「卡点音轨」。""",
     "02": """# 02 · 卡点音轨与 H3 分段网格
 
-- 先定 BPM 与总时长，分镜时长计算统一调 `fxai-story-mv/scripts/engine_duration.py`（`design` / `validate`，唯一算法真相源：H3 24fps、17k+5 帧网格、单镜 ≤10 秒），每段秒数落在网格上，合计与音轨偏差 ≤1 秒。
-- 配乐默认 ACE 音乐生成：调公共配乐入口 `fxai-slide-video/sv_bgm.py`（`model=ace`，纯器乐 `[Instrumental]`），Caption 用英文白名单（只写「要什么乐器」，不写否定词；按曲风取模板或 `制作.json.bgm_caption`），请求时长 = `duration + 2` 秒上限，生成后精确裁到 `duration`（不足按整小节循环补足并告警）；令牌记 `制作.json.bgm_token`，`制作.json.bgm_engine = "ace"`。回退本地合成：`--engine score_compose` 或 `制作.json.bgm_engine = "score_compose"` 走 `fxai-score-compose/scripts/score_compose.py`。
+- 先定场景与分镜，按分镜定稿实算最终画面时长写进 `制作.json.duration`，再按该时长生成配乐。
+- 分镜时长计算统一调 `fxai-story-mv/scripts/engine_duration.py`（`design` / `validate`，唯一算法真相源：H3 24fps、17k+5 帧网格、单镜 ≤10 秒），每段秒数落在网格上，合计等于画面时长。
+- 配乐生成请求时长 = 画面时长 + 5 秒（`dance_bgm.py::BGM_GENERATE_PAD = 5.0` 唯一真源）；下载后裁掉多余部分，落盘 `dance_bgm.wav` 精确对齐画面时长；生成源短于请求按更长请求重试一次，仍不足按整小节循环补足并告警。
+- 配乐默认 ACE 音乐生成：调公共配乐入口 `fxai-slide-video/sv_bgm.py`（`model=ace`，纯器乐 `[Instrumental]`），Caption 用英文白名单（只写「要什么乐器」，不写否定词；按曲风取模板或 `制作.json.bgm_caption`）；令牌记 `制作.json.bgm_token`，`制作.json.bgm_engine = "ace"`。回退本地合成：`--engine score_compose` 或 `制作.json.bgm_engine = "score_compose"` 走 `fxai-score-compose/scripts/score_compose.py`，同样按 `BGM_GENERATE_PAD` 多请求后裁掉余量。
 - 音轨纯器乐、无人声，鼓点/军鼓/踩镲/拨弦与低音按八拍网格对齐；每拍 `60/BPM` 秒。
-- 落盘 `dance_bgm.wav` 与 `配乐规格.json`，并在 `制作.json` 记录 `bpm`、`duration`、`segments` 与 `beat_grid`。
+- 落盘 `dance_bgm.wav` 与 `配乐规格.json`，并在 `制作.json` 记录 `bpm`、`duration`、`bgm_duration`、`bgm_generate_pad`、`segments` 与 `beat_grid`。
 - 本节点只出音轨与分段网格，不改写编舞方案、不生成提示词。""",
     "03": """# 03 · 人物图与场景图
 
@@ -61,15 +63,14 @@ SPEC = {
 - 本机优先、GPU 提交前过显存门禁、输出目录白名单校验。""",
     "06": """# 06 · 成片封装、封面与合规
 
-- 右下角 AI 角标只调 `fxai-common/aigc_mark.py` 的 `make_mark_png()` / `mark_args()` / `overlay_filter()`，文案取 `brand.ai_mark_text`，缺失时兜底「凤希AI生成」。
-- 写 AIGC 隐式元数据 `Label=1`，`ContentProducer` / `ProduceID` 齐全，用 `aigc_mark.verify()` 回读通过。
-- 总比特率 ≤1800 kbps（视频 1700k 目标 / 1800k 上限，音频 128k），24fps，帧数取解码实测值。
-- 生成封面在成片封装之前完成，三类封面齐全：片头随片封面 `封面_<实测宽>x<实测高>.png`（尺寸来自 `fxai-common/video_meta.py::probe_video_size`，禁止用配置标称值，可复用竖屏发布）、横版发布封面 `封面_1920x1080.png`（`fxai-poster/cover_sizes.json::horiz_16x9`）、竖版发布封面 `封面_1080x1440.png`（`vert_3x4`）；三类一律只把目标尺寸传给 `fxai-comfyui-image-gen/image_gen.py::generate_image(model="h3")`，MiniMax H3 生图技能内部按原生 16MP 档送模、出图后 LANCZOS 缩回目标尺寸，本节点不计算生图画布；版式风格由本产线自定（默认底部黑金渐变横幅 + 金色主标 + 副标 + 四角细线），场景读项目场景真值，项目 `封面.json` 配置标题/副标/角色/主色调锚点/手势与 `trim_edge`。
+- 码率走 `fxai-common/video_encode.py` 的码率获取表（按成片短边定档取推荐目标与上限，`dance_package.py` 已调 `delivery_venc`），24fps，帧数取解码实测值；验收用 `fxai-common/bitrate_guard.py`。
+- 生成封面在成片封装之前完成，三类封面齐全：片头随片封面 `横版/竖版_<实测宽>x<实测高>.png`（按成片方向，NAMING.cover_image 按方向分发）（尺寸来自 `fxai-common/video_meta.py::probe_video_size`，禁止用配置标称值，可复用竖屏发布）、横版发布封面 `横版_1920x1080.png`（`fxai-poster/cover_sizes.json::horiz_16x9`）、竖版发布封面 `竖版_1080x1440.png`（`vert_3x4`）；三类一律只把目标尺寸传给 `fxai-comfyui-image-gen/image_gen.py::generate_image(model="h3")`，MiniMax H3 生图技能内部按原生 16MP 档送模、出图后 LANCZOS 缩回目标尺寸，本节点不计算生图画布；版式风格由本产线自定（默认底部黑金渐变横幅 + 金色主标 + 副标 + 四角细线），场景读项目场景真值，项目 `封面.json` 配置标题/副标/角色/主色调锚点/手势与 `trim_edge`。
 - 成片封装强制把同尺寸片头随片封面铺在成片开头，固定 `COVER_FRAMES=10` 帧（24fps 下 0.417 秒），封面段音轨 `anullsrc` 静音，正片可垫低音量纯器乐 BGM；封装门禁核对成片首帧与封面一致且封面段静音。""",
     "07": """# 07 · 收尾清理与验收交付
 
 - 收尾清理为独立节点，`fxai-project-clean/scripts/clean_project.py --apply` 按程序汇总白名单删除过程文件，门禁 `--verify` 验白名单外无残留。
 - 验收交付门禁 `fxai-standard/scripts/check_project_clean.py --strict`，验 `_fxai_project.json`、`_fxai_memory.md`、`.workbuddy/memory/MEMORY.md`、`六段式提示词.md`、`runtime.生成服务地址`、`交付清单.md` 与成片合规。
+- 原片下载与交付清单「原片」行按公共标准册 01（`fxai-standard/scripts/load_std_spec.py 01`「原片必须下载一份到项目根」）执行：本地命名 `原版_<宽>x<高>.mp4`，由公共命名登记 `video_chain_naming.py::original_video` 拼名，本产线不另立写法。
 - 交付物扁平落项目根，仅多张参考图单独 `image/`。""",
     "08": """# 08 · 门禁判据表
 
@@ -79,13 +80,13 @@ SPEC = {
 | 立项 | `chain_gate.py files 制作.json project_def.json 任务链.json 文件索引.json` |
 | 创意供料交接 | `dance_gate.py feed`：创意方案包/派单卡/舞蹈供料包路径齐全且字段合法 |
 | 编舞方案 | `dance_gate.py choreography`：六项齐全、三段式齐备、逐拍落点、站位写死、强弱交替、镜头设计与 1.5–2 秒定格 |
-| 卡点音轨 | `dance_gate.py beat`：BPM/时长/分段网格与音轨实测一致 |
+| 卡点音轨 | `dance_gate.py beat`：BPM/时长/分段网格与音轨实测一致，生成余量 `bgm_generate_pad ≥ 5` 秒 |
 | 人物图 | `story_char_qc.py`（生成）或 `chain_gate.py files`（复用验最终图） |
 | 场景图 | `scene_audit.py --generated --strict`（生成/复用同口径） |
 | H3提示词转换 | `dance_prompt_doc.py` 校验 六段式提示词.md 标准六段版式、每镜头节 3–4 个 `[Shot N]`、每段独立 `00:00.000` 起算相对时间轴与结尾定格 1.5–2 秒 |
 | 渲染出片 | `dance_gate.py render`：生产管线在白名单内、提交令牌与成片一致 |
-| 生成封面 | `dance_cover.py --verify`：片头随片 `封面_<成片宽>x<成片高>.png`、横版发布 `封面_1920x1080.png`、竖版发布 `封面_1080x1440.png` 齐全且尺寸正确 |
-| 成片封装 | `dance_gate.py package`：角标、AIGC 元数据回读、码率 ≤1800 kbps、片头 10 帧封面与封面段静音 |
+| 生成封面 | `dance_cover.py --verify`：片头随片 `横版/竖版_<成片宽>x<成片高>.png`、横版发布 `横版_1920x1080.png`、竖版发布 `竖版_1080x1440.png` 齐全且尺寸正确 |
+| 成片封装 | `dance_gate.py package`：码率按成片短边档位上限（`video_encode.BITRATE_TABLE`）、片头 10 帧封面与封面段静音 |
 | 收尾清理 | `clean_project.py --verify` |
 | 验收交付 | `check_project_clean.py --strict`""",
     "09": """# 09 · 环节角色映射

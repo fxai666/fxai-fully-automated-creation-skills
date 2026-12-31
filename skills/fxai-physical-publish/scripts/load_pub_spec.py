@@ -14,8 +14,17 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from publish_copy_data import SPEC, COPY_RULES
+from publish_rules_data import RULES
+
+SPEC.update(RULES)
 
 COMMON_JSON = os.environ.get("FXAI_COMMON_JSON", "")
+AI_DECLARATION_SITES_JSON = os.path.join(HERE, "config", "ai_declaration_sites.json")
+
+
+def ai_declaration_sites():
+    with io.open(AI_DECLARATION_SITES_JSON, "r", encoding="utf-8") as f:
+        return json.load(f)
 
 
 def _common():
@@ -150,6 +159,15 @@ LABELS = {
     "site_order": "发布站点顺序与文案模式",
     "flow_collection": "流程迭代与合集规范",
     "compliance": "发布合规硬门",
+    "iron_rules": "铁律与执行细则",
+    "channel": "通道原理与边界",
+    "region": "区域录制与定位规范",
+    "rhythm": "真人节奏与行为仿真",
+    "site_ledger": "站点接入台账与异常处理",
+    "preflight": "发布前合规清单",
+    "cover": "封面尺寸与版式规范",
+    "steps": "步骤类型与回执",
+    "anchor": "底部锚定与局部校验",
 }
 
 
@@ -245,7 +263,11 @@ def main():
     p.add_argument("--cover-horiz", default="", help="横版封面文件名")
     p.add_argument("--cover-vert", default="", help="竖版封面文件名")
     p.add_argument("--infer-collection", metavar="项目根", help="从项目文件夹程序化推断作品类型与目标合集")
+    p.add_argument("--ai-declaration-sites", action="store_true")
     a = p.parse_args()
+    if a.ai_declaration_sites:
+        print(json.dumps(ai_declaration_sites(), ensure_ascii=False, indent=2))
+        return 0
     if a.infer_collection:
         import work_type
         res = work_type.infer(a.infer_collection)

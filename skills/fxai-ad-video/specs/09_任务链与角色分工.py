@@ -58,7 +58,7 @@ python <fxai-standard>/scripts/chain_audit.py <项目>             # 整链验�
 | 配音节拍 | 录音师 | `data/roles/录音师.json` | `chain_gate.py files` |
 | 画面混排 | 剪辑师 | `data/roles/剪辑师.json` | `chain_gate.py files` |
 | 后期包装 | 视觉设计师 | `data/roles/视觉设计师.json` | `chain_gate.py files` |
-| 成片组装 | 剪辑师 | `data/roles/剪辑师.json` | `chain_gate.py video` + `aigc_mark.py` + `video_bitrate.py` |
+| 成片组装 | 剪辑师 | `data/roles/剪辑师.json` | `chain_gate.py video` + `video_bitrate.py` |
 | 收尾清理 | 制片人 | `data/roles/制片人.json` | `clean_project.py --verify` |
 | 验收交付 | 交付质检官 | `data/roles/交付质检官.json` | `check_project_clean.py --strict` |
 
@@ -107,6 +107,6 @@ python scripts/load_ad_feed.py --validate              # 自检：环节齐/锁�
 
 - 一个环节只做本环节职责，只执行本节点 run/gate 定义的动作；发现别环节的事，溯源到该环节定义，禁止就地代做（14 册零越界）。
 - 质检是门禁的一种实现，并入出图节点门禁（素材生成 gate 直接跑 `ad_material_gate.py` 验最终图），不单设「图质检」节点。
-- **广告法合规**（绝对化用语 / 功效承诺 / 品类禁语）：判据唯一真相源在 `scripts/ad_compliance.py`，词表不手抄进规范册、不复制到各门禁；项目级禁语从 `制作.json.banned_words` 读。**前置**：`--list` 清单作为同一条 feeds 在「口播脚本」（文案）与「H3提示词转换」（台词）生成前直读注入，凭据 `--stamp` / `--check-stamp` 闭环；**后置**：两处复用同一份签名——文案走 `audit()`（口播脚本门禁），镜内台词走 `audit_lines()`（H3提示词转换门禁 `--lines`，策划门禁 `audit()`）。AI 标识走公共件 `fxai-common/aigc_mark.py`。
+- **广告法合规**（绝对化用语 / 功效承诺 / 品类禁语）：判据唯一真相源在 `scripts/ad_compliance.py`，词表不手抄进规范册、不复制到各门禁；项目级禁语从 `制作.json.banned_words` 读。**前置**：`--list` 清单作为同一条 feeds 在「口播脚本」（文案）与「H3提示词转换」（台词）生成前直读注入，凭据 `--stamp` / `--check-stamp` 闭环；**后置**：两处复用同一份签名——文案走 `audit()`（口播脚本门禁），镜内台词走 `audit_lines()`（H3提示词转换门禁 `--lines`，策划门禁 `audit()`）。
 - 交付视频总比特率上限 2000 kbps（`video_bitrate.py` 实测），从最高质量源一次成型，不为凑数值二次压缩。
 """

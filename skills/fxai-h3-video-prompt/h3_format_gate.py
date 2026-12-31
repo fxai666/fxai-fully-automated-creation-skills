@@ -87,17 +87,15 @@ SEG_ALIAS = {
 }
 
 
-# 场景属性统一清单（2026-12-27 用户定稿，全产线所有六段式提示词共用）：
-# 主体定义列全 → 延续分析逐项原样复述 + 「完全保留」→ 详细描述正面锁定归属。
-# 空间/构图 + 光照 + 影调（色温、色调、色彩平衡、曝光、亮度、对比度）
-# + 光学（景深）+ 画质（锐度与清晰度、噪点与颗粒、运动模糊、画面质感）。
-SCENE_ATTRS = ("场景环境、背景、空间层次、对比度、锐度与清晰度、噪点与颗粒、运动模糊、"
-               "画面质感与画面中所有元素")
+# 场景属性统一清单（2026-12-31 用户定稿，全产线所有六段式提示词共用）：
+# 主体定义只写「<Subject N> 是 <Picture N> 中的场景。」；
+# 延续分析场景行按本清单逐项 + 「完全保留」。
+SCENE_ATTRS = "场景环境、背景、空间层次、画面质感与画面中所有元素"
 
 
 def scene_definition_body(pic):
-    """主体定义段中场景行的唯一模板出口（不含 `<Subject N> ` 前缀），与 retention_body('场景') 共用 SCENE_ATTRS。"""
-    return "是 <Picture %d> 中的场景，包括%s。" % (pic, SCENE_ATTRS)
+    """主体定义段中场景行的唯一模板出口（不含 `<Subject N> ` 前缀）。"""
+    return "是 <Picture %d> 中的场景。" % pic
 
 
 _IDENT_WHITELIST = (
@@ -227,19 +225,19 @@ def retention_body(kind, pic, retention="人物", features=""):
 
     官方 `full-reference-en.txt` §4：`retention_analysis` 一行一个标签，
     「preserve the meaning established in `subject_definitions`」——
-    因此延续分析的保留项与主体定义逐项一致（场景行共用 `SCENE_ATTRS`）。
+    因此延续分析的保留项与主体定义逐项一致（场景行按 `SCENE_ATTRS`）。
     2026-12-26 用户定终版：人物写「人物造型[、具体特征]、五官发型、服装配饰等全部外观完全保留」，
     不写身份词；具体特征取自资产登记的固有身体特征（如机械机体 / 巨大舒展的羽毛翅膀 / 透明蝶翼），
     「五官发型」是头部整体外观（不拆眉眼鼻口耳逐项），其余外观决定权交回 `<Picture N>`，
     不写竖瞳 / 耳后银纹 / 发色 / 肤色 / 配饰款式 / 颜色。
       · 人物（有登记特征）：`<Picture 3>中人物造型、巨大舒展的羽毛翅膀、五官发型、服装配饰等全部外观完全保留。`
       · 人物（无登记特征）：`<Picture 2>中人物造型、五官发型、服装配饰等全部外观完全保留。`
-      · 场景：`<Picture 5>中场景环境、背景、空间层次、对比度、锐度与清晰度、噪点与颗粒、运动模糊、画面质感与画面中所有元素等完全保留。`
+      · 场景：`<Picture 5>中场景环境、背景、空间层次、画面质感与画面中所有元素完全保留。`
       · 道具：`<Picture 6>中道具形制、材质、颜色与配件等完全保留。`
       · 动物：`<Picture 1>中动物种类、毛色体态、五官特征等完全保留。`
     """
     if kind == "场景":
-        return "<Picture %d>中%s等完全保留。" % (pic, SCENE_ATTRS)
+        return "<Picture %d>中%s完全保留。" % (pic, SCENE_ATTRS)
     if kind == "道具":
         return "<Picture %d>中道具形制、材质、颜色与配件等完全保留。" % pic
     if kind == "动物":
@@ -263,7 +261,7 @@ _PRESERVED_KINDS = (
         + _KEEP_PERSON_BODY + "$")),
     ("场景", re.compile(
         "^<Subject (\\d+)> \\(appears in " + _APPEARS_IN + "\\): fully_preserved - "
-        "<Picture (?P<pic>\\d+)>中" + re.escape(SCENE_ATTRS) + "等完全保留。$")),
+        "<Picture (?P<pic>\\d+)>中" + re.escape(SCENE_ATTRS) + "完全保留。$")),
     ("道具", re.compile(
         "^<Subject (\\d+)> \\(appears in " + _APPEARS_IN + "\\): fully_preserved - "
         "<Picture (?P<pic>\\d+)>中道具形制、材质、颜色与配件等完全保留。$")),

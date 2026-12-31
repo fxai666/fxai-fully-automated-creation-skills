@@ -111,7 +111,7 @@ pairs = gen_scene_batch(items, w=1920, h=1080, subdir="song_ref_scene")
 
 ## 🔴 出图后必须产出「场景规格说明」
 
-每生成一张场景图，配一份 JSON 规格：`<系列根>/assets/场景规格/<server_index>.json`。登记图上实际存在的物件、画面绝对方位、景深、朝向、图上状态；`provenance.verified_at` 非空才算数（看过成图）。字段口径、核对方法、命令与门禁校验见 `references/01-场景规格说明.md`。
+每生成一张场景图，配一份 JSON 规格：`<系列根>/assets/场景规格/<server_index>.json`。登记图上实际存在的物件、画面绝对方位、景深、朝向、图上状态；`provenance.verified_at` 非空才算数（看过成图）。字段口径、核对方法、命令与门禁校验按 `load_prop_spec.py --scene-spec` 加载。
 
 - 场景「该怎么叙事」（风格即叙事重心、名词带风格定语、跨段破坏只增不减、固定地标与光位）由程序加载：出图前跑 `python <fxai-directing-design>/scripts/load_rules.py scene`，程序把场景叙事与地标光位规范加载输出，直接消费、不翻手册；本技能只管场景图生成与几何规格。
 - 脚本实现在 `fxai-short-drama/scene_spec.py`（通用能力，本技能与其它产线共用同一份）。

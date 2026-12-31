@@ -4,9 +4,10 @@
 
 引擎口径（制作.json.bgm_engine / --engine）：
   - ace（默认）：调公共配乐入口 fxai-slide-video/sv_bgm.py（model=ace，纯器乐 [Instrumental]），
-    Caption 用英文白名单（只写「要什么乐器」，不写否定词）；请求时长 = duration + 2 秒上限，
-    生成后精确裁到 duration（不足时按整小节循环补足并告警），令牌写 制作.json.bgm_token。
-  - score_compose：回退 fxai-score-compose/scripts/score_compose.py 本地合成。
+    Caption 用英文白名单（只写「要什么乐器」，不写否定词）；按分镜定稿时长 duration + BGM_GENERATE_PAD
+    请求生成，生成后裁掉余量精确落到 duration（不足按整小节循环补足并告警），
+    令牌写 制作.json.bgm_token，请求余量写 制作.json.bgm_generate_pad。
+  - score_compose：回退 fxai-score-compose/scripts/score_compose.py 本地合成，同样按 duration + BGM_GENERATE_PAD 请求。
 """
 import argparse
 import importlib.util
@@ -27,6 +28,7 @@ SCORE = os.path.join(SKILLS, "fxai-score-compose", "scripts", "score_compose.py"
 SV_BGM = os.path.join(SKILLS, "fxai-slide-video", "sv_bgm.py")
 ED_PATH = os.path.join(SKILLS, "fxai-story-mv", "scripts", "engine_duration.py")
 DEFAULT_ENGINE = "ace"
+BGM_GENERATE_PAD = 5.0
 
 # ---------- ACE 纯器乐 Caption（英文白名单：只写「要什么乐器」，不写否定词） ----------
 STYLE_CAPTIONS = {
@@ -201,31 +203,32 @@ def _fit_wav(src, dst, duration, bpm):
 
 
 def run_ace(project, dur, bpm, caption):
-    """ACE 纯器乐舞曲：请求 duration+2 秒上限，下载后精确裁到 duration。"""
+    """ACE 纯器乐舞曲：请求 duration + BGM_GENERATE_PAD，下载后裁掉多余部分落到 duration。"""
     sv = _load_sv_bgm()
     wav = os.path.join(project, "dance_bgm.wav")
+    want = max(15, min(int(math.ceil(dur + BGM_GENERATE_PAD)), 600))
     tmpdir = tempfile.mkdtemp(prefix="dance_ace_")
     try:
-        want = max(15, min(int(math.ceil(dur + 2.0)), 600))
         r = sv.gen_bgm(tmpdir, duration=want, style=caption, model="ace",
                        name="dance_bgm_ace", timeout=3600)
-        if float(r.get("duration") or 0) + 0.3 < dur and want < 600:
-            want2 = max(want + 2, min(int(math.ceil(dur * 1.2)) + 4, 600))
-            print("[卡点音轨] ACE 生成 %.2fs 短于目标 %.3fs，按 %ds 上限重试一次…"
-                  % (float(r.get("duration") or 0), dur, want2), flush=True)
+        if float(r.get("duration") or 0) + 0.3 < dur + BGM_GENERATE_PAD and want < 600:
+            want2 = max(want + 4, min(int(math.ceil(dur * 1.2)) + 8, 600))
+            print("[卡点音轨] ACE 生成 %.2fs 短于请求 %ds，按 %ds 上限重试一次…"
+                  % (float(r.get("duration") or 0), want, want2), flush=True)
             r = sv.gen_bgm(tmpdir, duration=want2, style=caption, model="ace",
                            name="dance_bgm_ace2", timeout=3600,
                            seed=random.randint(1, 2 ** 31 - 1))
+            want = want2
         fit = _fit_wav(r["wav"], wav, dur, bpm)
         if fit["循环补足"]:
-            print("[卡点音轨][warn] ACE 生成 %.2fs 仍短于目标 %.3fs，已按整小节循环补足"
-                  % (fit["源时长"] or 0, dur), flush=True)
+            print("[卡点音轨][warn] ACE 生成 %.2fs 短于画面 %.3fs + 余量 %.1fs，已按整小节循环补足"
+                  % (fit["源时长"] or 0, dur, BGM_GENERATE_PAD), flush=True)
         return {"fit": fit, "remote": r.get("remote") or "", "requested": want}
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
 
 
-def _update_spec_ace(project, style, bpm, dur, caption, remote, fit, old_spec):
+def _update_spec_ace(project, style, bpm, dur, caption, remote, fit, requested, old_spec):
     """生成基础配乐规格（score_compose --spec-only）后补 ACE 字段，落 配乐规格.json。"""
     base = [sys.executable, SCORE, project, "--scene", "舞蹈成片", "--style", style,
             "--bpm", "%g" % bpm, "--duration", "%g" % dur, "--out", "dance_bgm.wav",
@@ -243,6 +246,8 @@ def _update_spec_ace(project, style, bpm, dur, caption, remote, fit, old_spec):
     spec["令牌"] = remote
     spec["音频文件"] = "dance_bgm.wav"
     spec["时长"] = round(dur, 4)
+    spec["生成请求秒"] = requested
+    spec["生成余量秒"] = BGM_GENERATE_PAD
     spec["采样率"] = fit["采样率"]
     spec["声道"] = fit["声道"]
     spec["无人声"] = True
@@ -269,6 +274,8 @@ def main():
         d = json.load(f)
     bpm = float(d.get("bpm") or 120)
     dur = float(d.get("duration") or 22.5)
+    generate_pad = max(float(d.get("bgm_generate_pad") or BGM_GENERATE_PAD), BGM_GENERATE_PAD)
+    want = max(15, min(int(math.ceil(dur + generate_pad)), 600))
     style = str(d.get("style") or "House")
     engine = (a.engine or str(d.get("bgm_engine") or DEFAULT_ENGINE)).strip().lower()
     if engine not in ("ace", "score_compose"):
@@ -279,9 +286,10 @@ def main():
     if os.path.isfile(wav) and not a.force:
         with wave.open(wav, "rb") as w:
             real = w.getnframes() / float(w.getframerate())
-        if abs(real - dur) <= 0.2:
+        if abs(real - dur) <= 0.2 and float(d.get("bgm_generate_pad") or 0) + 1e-6 >= BGM_GENERATE_PAD:
             reused = True
-            print("[卡点音轨] 已存在 dance_bgm.wav（%.3fs）且时长对齐，复用（--force 可重出）" % real)
+            print("[卡点音轨] 已存在 dance_bgm.wav（%.3fs）且画面时长对齐、生成余量 %.1fs，复用（--force 可重出）"
+                  % (real, generate_pad))
     if not reused:
         if engine == "ace":
             sp = os.path.join(p, "配乐规格.json")
@@ -295,21 +303,27 @@ def main():
             if not caption:
                 caption = build_caption(style, bpm)
             r = run_ace(p, dur, bpm, caption)
-            _update_spec_ace(p, style, bpm, dur, caption, r["remote"], r["fit"], old_spec)
+            _update_spec_ace(p, style, bpm, dur, caption, r["remote"], r["fit"], r["requested"], old_spec)
             d["bgm_engine"] = "ace"
             d["bgm_token"] = r["remote"]
             d["bgm_caption"] = caption
-            print("[卡点音轨] ACE 音乐生成完成：源 %s → 裁到 %.3fs（%s，%dHz/%dch），令牌 %s"
+            print("[卡点音轨] ACE 音乐生成完成：源 %s（请求 %ds）→ 裁到 %.3fs（%s，%dHz/%dch），令牌 %s"
                   % ("%.2fs" % r["fit"]["源时长"] if r["fit"]["源时长"] else "未知",
-                     dur, "循环补足" if r["fit"]["循环补足"] else "直接裁剪",
+                     r["requested"], dur, "循环补足" if r["fit"]["循环补足"] else "直接裁剪",
                      r["fit"]["采样率"], r["fit"]["声道"], r["remote"]))
         else:
             cmd = [sys.executable, SCORE, p, "--scene", "舞蹈成片", "--style", style,
-                   "--bpm", "%g" % bpm, "--duration", "%g" % dur, "--out", "dance_bgm.wav"]
+                   "--bpm", "%g" % bpm, "--duration", "%g" % want, "--out", "dance_bgm.wav"]
             rc = subprocess.call(cmd)
             if rc:
                 return rc
             d["bgm_engine"] = "score_compose"
+            wav2 = os.path.join(p, "dance_bgm.wav")
+            with wave.open(wav2, "rb") as w:
+                raw_wav = wav2 + ".raw"
+                shutil.move(wav2, raw_wav)
+            _fit_wav(raw_wav, wav2, dur, bpm)
+            os.remove(raw_wav)
     else:
         engine = str(d.get("bgm_engine") or engine)
         if engine == "ace" and (not d.get("bgm_token") or not d.get("bgm_caption")):
@@ -338,12 +352,14 @@ def main():
         cur += s
     d["segments"] = secs
     d["beat_grid"] = bounds
+    d["bgm_duration"] = round(dur, 4)
+    d["bgm_generate_pad"] = generate_pad
     if not d.get("bgm_engine"):
         d["bgm_engine"] = engine
     with io.open(mp, "w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(d, ensure_ascii=False, sort_keys=True, indent=2) + "\n")
-    print("卡点音轨环节完成：配乐引擎 %s，分镜时长计算 engine_duration.py，%g BPM，%.3fs，%d 段（17k+5 对齐）"
-          % (d["bgm_engine"], bpm, dur, len(secs)))
+    print("卡点音轨环节完成：配乐引擎 %s，分镜时长计算 engine_duration.py，%g BPM，画面/配乐 %.3fs，生成请求多 %.1fs 后裁掉余量，%d 段（17k+5 对齐）"
+          % (d["bgm_engine"], bpm, dur, generate_pad, len(secs)))
     return 0
 
 

@@ -18,9 +18,8 @@ agent_created: true
 | `scripts/load_singing_spec.py` | 按环节加载程序内置规范（带指纹/stamp） |
 | `scripts/singing_core.py` | 各节点函数真相源（音乐/出图/渲染 import 复用） |
 | `scripts/task_entry.py` | 任务名封装入口与门禁路由 |
-| `references/` | 仅存档，不作执行依据 |
 
-只读对应的那一册，其余一律不读。
+只加载对应的那一键，其余一律不读。
 
 ## 🔴 执行真相源：任务链程序，不是本手册
 
@@ -54,7 +53,7 @@ python scripts/task_entry.py --check                        # 任务名封装体
 🔴 **14 册规范全文内置于 `scripts/singing_spec_data.py` + `fxai-workflow/comfy_client.py`（程序唯一真相源），全部判据由程序执行，不靠文档约束。** 由 `scripts/load_singing_spec.py` 聚合输出，带指纹与加载凭据（stamp）；14 册（ACE）规范全文只由程序输出，口径唯一。
 
 ```bash
-python scripts/load_singing_spec.py --list          # 列全部规范键(01-12)+指纹
+python scripts/load_singing_spec.py --list          # 列全部规范键+指纹
 python scripts/load_singing_spec.py 01 10           # 输出规范全文（01 提交节点 / 10 提示词规范）
 python scripts/load_singing_spec.py --stamp 10 <项目>       # 写加载凭据
 python scripts/load_singing_spec.py --check-stamp 10 <项目> # 验加载凭据
@@ -99,7 +98,7 @@ python scripts/load_singing_spec.py --check-stamp 10 <项目> # 验加载凭据
 3. **Music3 对唱门禁**：提交生成前跑 `music3_duet_gate.py <歌词单.md>`，退出码 1 即整改。写 caption 前查 `fxai-music-style-dict` 官方卡片。
 4. **字幕是场景设计前置**：`人声.wav`→静音切片→逐字校准→弱区重识别→`subtitle_gate` 三道核定→才允许写分镜/生图。详见规范键 03。
 5. **任务链串行**：按 `任务链.json` 逐节点递进，产物齐全且门禁退出码 0 才进下一节点；状态只由 `chain_run.py` 写；质检并入出图节点门禁，不单设节点。
-6. **ACE 独立调用规范**：`music_model=ace` 出歌前必跑 `music_duration.py --apply` 定 `music_duration`（与 M3 同一套 BPM+歌词字数算法，上限 600s）；Caption+Lyric 不超 4096 字符、8.seconds 必接 7[1] 由 `MUSIC_MODEL_SPEC["ace"]` / `validate_music_calling` / `_check_ace_wiring` 硬拦。支持独唱与男女对唱：对唱判据唯一真相源 `ACE_DUET_RULES` / `audit_ace_duet()`，提交前跑 `ace_duet_gate.py`（与 M3 相反，ACE 允许且推荐在歌词段落标签修饰里写 Male/Female/Duet 声部），详见规范键 14。
+6. **ACE 独立调用规范**：`music_model=ace` 出歌前跑 `music_duration.py --apply`；调用与接线判据见 `MUSIC_MODEL_SPEC["ace"]` / `validate_music_calling` / `_check_ace_wiring`，对唱判据见 `ACE_DUET_RULES` / `audit_ace_duet()`，提交前跑 `ace_duet_gate.py`，详见规范键 14。
 
 ## 指针（跨技能事实源）
 

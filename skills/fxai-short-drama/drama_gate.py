@@ -593,9 +593,10 @@ def gate_render(project, master=None):
     import glob
     import subprocess
     if not master:
-        masters = sorted(glob.glob(os.path.join(project, "母版_*.mp4")))
+        origs = sorted(glob.glob(os.path.join(project, "原版_*.mp4")))
+        masters = origs or sorted(glob.glob(os.path.join(project, "母版_*.mp4")))
         if not masters:
-            print("[渲染门禁] 缺渲染产物（母版_*.mp4）", file=sys.stderr)
+            print("[渲染门禁] 缺渲染产物（原版_*.mp4）", file=sys.stderr)
             return 1
         master = masters[0]
     if not os.path.isfile(master):

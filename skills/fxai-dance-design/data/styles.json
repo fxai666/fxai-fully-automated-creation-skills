@@ -1,36 +1,1108 @@
 {
-  "schema": 1,
-  "tempo_units": {"街舞_爵士_流行": "BPM", "体育舞蹈_拉丁": "小节/分钟", "中国古典_民族民间": "弹性节奏"},
-  "styles": [
-    {"name": "华尔兹", "family": "标准舞", "meter": "3/4", "tempo": "28-30 小节/分", "unit": "小节/分钟", "keywords": ["升降", "摆荡", "倾斜", "流畅旋转"], "mood": "优雅浪漫"},
-    {"name": "探戈", "family": "标准舞", "meter": "2/4或4/4", "tempo": "31-33 小节/分", "unit": "小节/分钟", "keywords": ["切步", "头部快转", "无升降", "重心下沉"], "mood": "顿挫戏剧"},
-    {"name": "维也纳华尔兹", "family": "标准舞", "meter": "3/4", "tempo": "54-60 小节/分", "unit": "小节/分钟", "keywords": ["持续旋转", "轻盈", "直立"], "mood": "极速旋风"},
-    {"name": "慢狐步", "family": "标准舞", "meter": "4/4", "tempo": "28-30 小节/分", "unit": "小节/分钟", "keywords": ["猫步", "慢快慢", "长线条"], "mood": "平滑优雅"},
-    {"name": "快步", "family": "标准舞", "meter": "4/4", "tempo": "50-52 小节/分", "unit": "小节/分钟", "keywords": ["锁步", "踢腿", "弹跳"], "mood": "活泼灵动"},
-    {"name": "桑巴", "family": "拉丁舞", "meter": "2/4", "tempo": "50-52 小节/分", "unit": "小节/分钟", "keywords": ["臀部摆动", "弹跳", "快速移动"], "mood": "热烈欢快"},
-    {"name": "恰恰恰", "family": "拉丁舞", "meter": "4/4", "tempo": "30-32 小节/分", "unit": "小节/分钟", "keywords": ["追步", "锁步", "切分", "Cuban Motion"], "mood": "俏皮活泼"},
-    {"name": "伦巴", "family": "拉丁舞", "meter": "4/4", "tempo": "25-27 小节/分", "unit": "小节/分钟", "keywords": ["八字胯", "柔滑步伐", "缠绵"], "mood": "浪漫抒情"},
-    {"name": "斗牛", "family": "拉丁舞", "meter": "2/4", "tempo": "60-62 小节/分", "unit": "小节/分钟", "keywords": ["踩踏", "造型", "刺剑"], "mood": "激昂戏剧"},
-    {"name": "牛仔", "family": "拉丁舞", "meter": "4/4", "tempo": "42-44 小节/分", "unit": "小节/分钟", "keywords": ["踢腿", "摇滚步", "弹性跳跃"], "mood": "自由奔放"},
-    {"name": "Hip-Hop", "family": "街舞", "meter": "4/4", "tempo": "85-115 BPM", "unit": "BPM", "keywords": ["弹跳感", "跑步人", "律动"], "mood": "松弛律动"},
-    {"name": "Breaking", "family": "街舞", "meter": "4/4", "tempo": "100-130 BPM", "unit": "BPM", "keywords": ["toprock", "footwork", "freeze", "地面步法"], "mood": "力量技巧"},
-    {"name": "Popping", "family": "街舞", "meter": "4/4", "tempo": "90-115 BPM", "unit": "BPM", "keywords": ["肌肉震点", "击打", "机械感"], "mood": "精准顿挫"},
-    {"name": "Locking", "family": "街舞", "meter": "4/4", "tempo": "100-120 BPM", "unit": "BPM", "keywords": ["快速摆臂", "锁定定格", "指向手势", "转腕"], "mood": "欢快互动"},
-    {"name": "House", "family": "街舞", "meter": "4/4", "tempo": "118-130 BPM", "unit": "BPM", "keywords": ["上身波浪", "快速步法", "地板滑行"], "mood": "流畅持续"},
-    {"name": "Krump", "family": "街舞", "meter": "4/4", "tempo": "80-110 BPM", "unit": "BPM", "keywords": ["跺脚", "胸部冲击", "大幅摆臂"], "mood": "爆发宣泄"},
-    {"name": "Waacking", "family": "街舞", "meter": "4/4", "tempo": "110-130 BPM", "unit": "BPM", "keywords": ["手臂圆弧鞭甩", "摆姿势"], "mood": "华丽戏剧"},
-    {"name": "Voguing", "family": "街舞", "meter": "4/4", "tempo": "120-132 BPM", "unit": "BPM", "keywords": ["杂志姿势", "清晰线条"], "mood": "冷艳利落"},
-    {"name": "K-Pop", "family": "街舞", "meter": "4/4", "tempo": "95-140 BPM", "unit": "BPM", "keywords": ["翻跳舞句", "群体齐舞", "刀群舞"], "mood": "整齐锐利"},
-    {"name": "Disco", "family": "街舞", "meter": "4/4", "tempo": "100-130 BPM", "unit": "BPM", "keywords": ["四拍强拍", "点步", "胯部摆动", "摆臂指向", "转身定格造型"], "mood": "复古热烈"},
-    {"name": "爵士", "family": "爵士", "meter": "4/4", "tempo": "随选曲实测", "unit": "无统一", "keywords": ["髋部顶推", "腰部扭转", "身体波浪"], "mood": "外放强节奏"},
-    {"name": "中国古典舞", "family": "中国舞", "meter": "弹性拍", "tempo": "附点/切分/抻赶/紧打慢做", "unit": "弹性节奏", "keywords": ["提沉冲靠含腆移", "圆拧倾", "翻身", "旋转", "弹跳"], "mood": "形神劲律"},
-    {"name": "傣族舞", "family": "民族民间舞", "meter": "2/4", "tempo": "连绵节奏，重拍向下", "unit": "弹性节奏", "keywords": ["三道弯", "一顺边", "孔雀手型", "后踢脚"], "mood": "安详柔美"},
-    {"name": "藏族舞", "family": "民族民间舞", "meter": "多变", "tempo": "踢踏快颤/弦子连绵/锅庄顿挫", "unit": "弹性节奏", "keywords": ["颤开顺左绕", "三步一变", "后撤前踏", "倒脚辗转"], "mood": "刚柔并济"},
-    {"name": "蒙古族舞", "family": "民族民间舞", "meter": "明快", "tempo": "节奏明快", "unit": "弹性节奏", "keywords": ["硬肩", "软肩", "碎抖肩", "绕圆", "拧倾"], "mood": "豪放英武"},
-    {"name": "朝鲜族舞", "family": "民族民间舞", "meter": "多变", "tempo": "呼吸与节奏协调", "unit": "弹性节奏", "keywords": ["气息", "杨柳身条", "鹤步"], "mood": "潇洒舒展"},
-    {"name": "胶州秧歌", "family": "民族民间舞", "meter": "2/4", "tempo": "韧劲流动", "unit": "弹性节奏", "keywords": ["扭", "膝的流动屈伸", "正丁字拧步", "三道弯"], "mood": "舒展明快"},
-    {"name": "维吾尔族舞", "family": "民族民间舞", "meter": "多变", "tempo": "动静对比", "unit": "弹性节奏", "keywords": ["昂首挺胸直腰", "移颈", "翻腕", "眼神传情"], "mood": "热情细腻"},
-    {"name": "现代舞", "family": "现代当代", "meter": "自由", "tempo": "无固定", "unit": "无统一", "keywords": ["自然运动", "呼吸", "重心坠落与回收", "拉班力效"], "mood": "真实抒情"},
-    {"name": "芭蕾", "family": "剧场古典", "meter": "规整", "tempo": "随配乐", "unit": "无统一", "keywords": ["足尖", "开绷直立", "阿拉贝斯克", "大跳"], "mood": "程式典雅"}
-  ]
+ "schema": 2,
+ "tempo_units": {
+  "街舞_爵士_流行": "BPM",
+  "体育舞蹈_拉丁": "小节/分钟",
+  "中国古典_民族民间": "弹性节奏"
+ },
+ "styles": [
+  {
+   "name": "华尔兹",
+   "family": "标准舞",
+   "meter": "3/4",
+   "tempo": "28-30 小节/分",
+   "unit": "小节/分钟",
+   "keywords": [
+    "升降",
+    "摆荡",
+    "倾斜",
+    "流畅旋转"
+   ],
+   "mood": "优雅浪漫",
+   "form": "双人"
+  },
+  {
+   "name": "探戈",
+   "family": "标准舞",
+   "meter": "2/4或4/4",
+   "tempo": "31-33 小节/分",
+   "unit": "小节/分钟",
+   "keywords": [
+    "切步",
+    "头部快转",
+    "无升降",
+    "重心下沉"
+   ],
+   "mood": "顿挫戏剧",
+   "form": "双人"
+  },
+  {
+   "name": "维也纳华尔兹",
+   "family": "标准舞",
+   "meter": "3/4",
+   "tempo": "54-60 小节/分",
+   "unit": "小节/分钟",
+   "keywords": [
+    "持续旋转",
+    "轻盈",
+    "直立"
+   ],
+   "mood": "极速旋风",
+   "form": "双人"
+  },
+  {
+   "name": "慢狐步",
+   "family": "标准舞",
+   "meter": "4/4",
+   "tempo": "28-30 小节/分",
+   "unit": "小节/分钟",
+   "keywords": [
+    "猫步",
+    "慢快慢",
+    "长线条"
+   ],
+   "mood": "平滑优雅",
+   "form": "双人"
+  },
+  {
+   "name": "快步",
+   "family": "标准舞",
+   "meter": "4/4",
+   "tempo": "50-52 小节/分",
+   "unit": "小节/分钟",
+   "keywords": [
+    "锁步",
+    "踢腿",
+    "弹跳"
+   ],
+   "mood": "活泼灵动",
+   "form": "双人"
+  },
+  {
+   "name": "桑巴",
+   "family": "拉丁舞",
+   "meter": "2/4",
+   "tempo": "50-52 小节/分",
+   "unit": "小节/分钟",
+   "keywords": [
+    "臀部摆动",
+    "弹跳",
+    "快速移动"
+   ],
+   "mood": "热烈欢快",
+   "form": "双人"
+  },
+  {
+   "name": "恰恰恰",
+   "family": "拉丁舞",
+   "meter": "4/4",
+   "tempo": "30-32 小节/分",
+   "unit": "小节/分钟",
+   "keywords": [
+    "追步",
+    "锁步",
+    "切分",
+    "Cuban Motion"
+   ],
+   "mood": "俏皮活泼",
+   "form": "双人"
+  },
+  {
+   "name": "伦巴",
+   "family": "拉丁舞",
+   "meter": "4/4",
+   "tempo": "25-27 小节/分",
+   "unit": "小节/分钟",
+   "keywords": [
+    "八字胯",
+    "柔滑步伐",
+    "缠绵"
+   ],
+   "mood": "浪漫抒情",
+   "form": "双人"
+  },
+  {
+   "name": "斗牛",
+   "family": "拉丁舞",
+   "meter": "2/4",
+   "tempo": "60-62 小节/分",
+   "unit": "小节/分钟",
+   "keywords": [
+    "踩踏",
+    "造型",
+    "刺剑"
+   ],
+   "mood": "激昂戏剧",
+   "form": "双人"
+  },
+  {
+   "name": "牛仔",
+   "family": "拉丁舞",
+   "meter": "4/4",
+   "tempo": "42-44 小节/分",
+   "unit": "小节/分钟",
+   "keywords": [
+    "踢腿",
+    "摇滚步",
+    "弹性跳跃"
+   ],
+   "mood": "自由奔放",
+   "form": "双人"
+  },
+  {
+   "name": "Hip-Hop",
+   "family": "街舞",
+   "meter": "4/4",
+   "tempo": "85-115 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "弹跳感",
+    "跑步人",
+    "律动"
+   ],
+   "mood": "松弛律动",
+   "form": "单人/双人/群舞"
+  },
+  {
+   "name": "Breaking",
+   "family": "街舞",
+   "meter": "4/4",
+   "tempo": "100-130 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "toprock",
+    "footwork",
+    "freeze",
+    "地面步法"
+   ],
+   "mood": "力量技巧",
+   "form": "单人/双人/群舞"
+  },
+  {
+   "name": "Popping",
+   "family": "街舞",
+   "meter": "4/4",
+   "tempo": "90-115 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "肌肉震点",
+    "击打",
+    "机械感"
+   ],
+   "mood": "精准顿挫",
+   "form": "单人/双人/群舞"
+  },
+  {
+   "name": "Locking",
+   "family": "街舞",
+   "meter": "4/4",
+   "tempo": "100-120 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "快速摆臂",
+    "锁定定格",
+    "指向手势",
+    "转腕"
+   ],
+   "mood": "欢快互动",
+   "form": "单人/双人/群舞"
+  },
+  {
+   "name": "House",
+   "family": "街舞",
+   "meter": "4/4",
+   "tempo": "118-130 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "上身波浪",
+    "快速步法",
+    "地板滑行"
+   ],
+   "mood": "流畅持续",
+   "form": "单人/双人/群舞"
+  },
+  {
+   "name": "Krump",
+   "family": "街舞",
+   "meter": "4/4",
+   "tempo": "80-110 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "跺脚",
+    "胸部冲击",
+    "大幅摆臂"
+   ],
+   "mood": "爆发宣泄",
+   "form": "单人/双人/群舞"
+  },
+  {
+   "name": "Waacking",
+   "family": "街舞",
+   "meter": "4/4",
+   "tempo": "110-130 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "手臂圆弧鞭甩",
+    "摆姿势"
+   ],
+   "mood": "华丽戏剧",
+   "form": "单人/双人/群舞"
+  },
+  {
+   "name": "Voguing",
+   "family": "街舞",
+   "meter": "4/4",
+   "tempo": "120-132 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "杂志姿势",
+    "清晰线条"
+   ],
+   "mood": "冷艳利落",
+   "form": "单人/双人/群舞"
+  },
+  {
+   "name": "K-Pop",
+   "family": "街舞",
+   "meter": "4/4",
+   "tempo": "95-140 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "翻跳舞句",
+    "群体齐舞",
+    "刀群舞"
+   ],
+   "mood": "整齐锐利",
+   "form": "单人/双人/群舞"
+  },
+  {
+   "name": "Disco",
+   "family": "街舞",
+   "meter": "4/4",
+   "tempo": "100-130 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "四拍强拍",
+    "点步",
+    "胯部摆动",
+    "摆臂指向",
+    "转身定格造型"
+   ],
+   "mood": "复古热烈",
+   "form": "单人/双人/群舞"
+  },
+  {
+   "name": "爵士",
+   "family": "爵士",
+   "meter": "4/4",
+   "tempo": "随选曲实测",
+   "unit": "无统一",
+   "keywords": [
+    "髋部顶推",
+    "腰部扭转",
+    "身体波浪"
+   ],
+   "mood": "外放强节奏",
+   "form": "单人/双人/群舞"
+  },
+  {
+   "name": "中国古典舞",
+   "family": "中国舞",
+   "meter": "弹性拍",
+   "tempo": "附点/切分/抻赶/紧打慢做",
+   "unit": "弹性节奏",
+   "keywords": [
+    "提沉冲靠含腆移",
+    "圆拧倾",
+    "翻身",
+    "旋转",
+    "弹跳"
+   ],
+   "mood": "形神劲律",
+   "form": "单人/双人/群舞"
+  },
+  {
+   "name": "傣族舞",
+   "family": "民族民间舞",
+   "meter": "2/4",
+   "tempo": "连绵节奏，重拍向下",
+   "unit": "弹性节奏",
+   "keywords": [
+    "三道弯",
+    "一顺边",
+    "孔雀手型",
+    "后踢脚"
+   ],
+   "mood": "安详柔美",
+   "form": "单人/双人/群舞"
+  },
+  {
+   "name": "藏族舞",
+   "family": "民族民间舞",
+   "meter": "多变",
+   "tempo": "踢踏快颤/弦子连绵/锅庄顿挫",
+   "unit": "弹性节奏",
+   "keywords": [
+    "颤开顺左绕",
+    "三步一变",
+    "后撤前踏",
+    "倒脚辗转"
+   ],
+   "mood": "刚柔并济",
+   "form": "单人/双人/群舞"
+  },
+  {
+   "name": "蒙古族舞",
+   "family": "民族民间舞",
+   "meter": "明快",
+   "tempo": "节奏明快",
+   "unit": "弹性节奏",
+   "keywords": [
+    "硬肩",
+    "软肩",
+    "碎抖肩",
+    "绕圆",
+    "拧倾"
+   ],
+   "mood": "豪放英武",
+   "form": "单人/双人/群舞"
+  },
+  {
+   "name": "朝鲜族舞",
+   "family": "民族民间舞",
+   "meter": "多变",
+   "tempo": "呼吸与节奏协调",
+   "unit": "弹性节奏",
+   "keywords": [
+    "气息",
+    "杨柳身条",
+    "鹤步"
+   ],
+   "mood": "潇洒舒展",
+   "form": "单人/双人/群舞"
+  },
+  {
+   "name": "胶州秧歌",
+   "family": "民族民间舞",
+   "meter": "2/4",
+   "tempo": "韧劲流动",
+   "unit": "弹性节奏",
+   "keywords": [
+    "扭",
+    "膝的流动屈伸",
+    "正丁字拧步",
+    "三道弯"
+   ],
+   "mood": "舒展明快",
+   "form": "单人/双人/群舞"
+  },
+  {
+   "name": "维吾尔族舞",
+   "family": "民族民间舞",
+   "meter": "多变",
+   "tempo": "动静对比",
+   "unit": "弹性节奏",
+   "keywords": [
+    "昂首挺胸直腰",
+    "移颈",
+    "翻腕",
+    "眼神传情"
+   ],
+   "mood": "热情细腻",
+   "form": "单人/双人/群舞"
+  },
+  {
+   "name": "现代舞",
+   "family": "现代当代",
+   "meter": "自由",
+   "tempo": "无固定",
+   "unit": "无统一",
+   "keywords": [
+    "自然运动",
+    "呼吸",
+    "重心坠落与回收",
+    "拉班力效"
+   ],
+   "mood": "真实抒情",
+   "form": "单人/双人/群舞"
+  },
+  {
+   "name": "芭蕾",
+   "family": "剧场古典",
+   "meter": "规整",
+   "tempo": "随配乐",
+   "unit": "无统一",
+   "keywords": [
+    "足尖",
+    "开绷直立",
+    "阿拉贝斯克",
+    "大跳"
+   ],
+   "mood": "程式典雅",
+   "form": "单人/双人/群舞"
+  },
+  {
+   "name": "萨尔萨 Salsa",
+   "family": "社交拉丁",
+   "meter": "4/4",
+   "tempo": "160–220 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "8拍基本步",
+    "Cross Body Lead",
+    "Enchufla",
+    "Shine",
+    "Clave"
+   ],
+   "mood": "热情明快",
+   "form": "双人"
+  },
+  {
+   "name": "巴恰塔 Bachata",
+   "family": "社交拉丁",
+   "meter": "4/4",
+   "tempo": "110–140 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "三步一点",
+    "Box Basic",
+    "Body Wave",
+    "Underarm Turn",
+    "Cambio"
+   ],
+   "mood": "亲密浪漫",
+   "form": "双人"
+  },
+  {
+   "name": "梅伦格 Merengue",
+   "family": "社交拉丁",
+   "meter": "2/4",
+   "tempo": "130–200 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "两拍两步",
+    "胯部摆动",
+    "March",
+    "Cross Body Lead"
+   ],
+   "mood": "欢快热烈",
+   "form": "双人"
+  },
+  {
+   "name": "曼波 Mambo",
+   "family": "社交拉丁",
+   "meter": "4/4",
+   "tempo": "184–196 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "Break",
+    "Copa",
+    "Cross Body Lead",
+    "快-快-慢"
+   ],
+   "mood": "锐利奔放",
+   "form": "双人"
+  },
+  {
+   "name": "波莱罗 Bolero",
+   "family": "美式节奏",
+   "meter": "4/4",
+   "tempo": "88–96 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "拖步",
+    "大幅度下腰",
+    "慢速延展",
+    "连续旋转"
+   ],
+   "mood": "抒情绵长",
+   "form": "双人"
+  },
+  {
+   "name": "阿根廷探戈 Tango Argentino",
+   "family": "探戈家族",
+   "meter": "2/4或4/4",
+   "tempo": "110–135 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "Abrazo拥抱",
+    "Caminata行走",
+    "Ocho八字步",
+    "Giro环绕",
+    "Sacada切入",
+    "Boleo甩腿"
+   ],
+   "mood": "即兴深情",
+   "form": "双人"
+  },
+  {
+   "name": "探戈华尔兹 Vals",
+   "family": "探戈家族",
+   "meter": "3/4",
+   "tempo": "150–240 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "三拍流动",
+    "连续轴转",
+    "Ocho"
+   ],
+   "mood": "轻盈缠绵",
+   "form": "双人"
+  },
+  {
+   "name": "米隆加 Milonga",
+   "family": "探戈家族",
+   "meter": "2/4",
+   "tempo": "150–240 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "小快步",
+    "traspié双步",
+    "切分停顿"
+   ],
+   "mood": "俏皮灵动",
+   "form": "双人"
+  },
+  {
+   "name": "西岸摇摆 West Coast Swing",
+   "family": "摇摆舞",
+   "meter": "4/4",
+   "tempo": "80–120 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "Anchor Step",
+    "Sugar Push",
+    "Whip",
+    "Side Pass",
+    "滑道slot"
+   ],
+   "mood": "松弛流畅",
+   "form": "双人"
+  },
+  {
+   "name": "东岸摇摆 East Coast Swing",
+   "family": "摇摆舞",
+   "meter": "4/4",
+   "tempo": "136–144 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "Rock Step",
+    "Triple Step",
+    "Underarm Turn",
+    "6拍型"
+   ],
+   "mood": "轻快弹跳",
+   "form": "双人"
+  },
+  {
+   "name": "林迪舞 Lindy Hop",
+   "family": "摇摆舞",
+   "meter": "4/4",
+   "tempo": "105–190 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "Swingout",
+    "Rock Step",
+    "Triple Step",
+    "Charleston",
+    "Aerial"
+   ],
+   "mood": "自由奔放",
+   "form": "双人"
+  },
+  {
+   "name": "查尔斯顿 Charleston",
+   "family": "摇摆舞",
+   "meter": "4/4",
+   "tempo": "200–290 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "step-kick-step-touch",
+    "Kick-out",
+    "踢腿"
+   ],
+   "mood": "复古俏皮",
+   "form": "单人/双人"
+  },
+  {
+   "name": "巴尔博亚 Balboa",
+   "family": "摇摆舞",
+   "meter": "4/4",
+   "tempo": "175–340 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "贴面小步",
+    "Bal Anchor",
+    "Twirl",
+    "Come Around"
+   ],
+   "mood": "紧凑优雅",
+   "form": "双人"
+  },
+  {
+   "name": "哈斯尔 Hustle",
+   "family": "夜总会舞",
+   "meter": "4/4",
+   "tempo": "100–120 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "三连步",
+    "Loop",
+    "Dip",
+    "Lunge",
+    "换手"
+   ],
+   "mood": "迪斯科畅快",
+   "form": "双人"
+  },
+  {
+   "name": "乡村两拍 Country Two Step",
+   "family": "乡村舞",
+   "meter": "4/4",
+   "tempo": "168–192 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "quick-quick-slow-slow",
+    "盒子步",
+    "鸡步"
+   ],
+   "mood": "轻快乡村",
+   "form": "双人"
+  },
+  {
+   "name": "波尔卡 Polka",
+   "family": "民间双人",
+   "meter": "2/4",
+   "tempo": "112–128 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "踏-跳-踏",
+    "旋转",
+    "换位"
+   ],
+   "mood": "欢快跳跃",
+   "form": "双人"
+  },
+  {
+   "name": "Kizomba",
+   "family": "社交拉丁",
+   "meter": "4/4",
+   "tempo": "80–120 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "Abraço拥抱",
+    "Basic Step",
+    "Caminhar",
+    "胯8字"
+   ],
+   "mood": "贴身柔缓",
+   "form": "双人"
+  },
+  {
+   "name": "巴西 Zouk",
+   "family": "社交拉丁",
+   "meter": "4/4",
+   "tempo": "80–120 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "慢-快-快",
+    "Body Wave",
+    "Boneca",
+    "头部波浪",
+    "连续旋转"
+   ],
+   "mood": "流动缠绵",
+   "form": "双人"
+  },
+  {
+   "name": "双人布鲁斯 Blues",
+   "family": "摇摆舞",
+   "meter": "4/4",
+   "tempo": "20–75 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "慢速拖步",
+    "Close Embrace",
+    "Lunge",
+    "Solo段"
+   ],
+   "mood": "沉稳深情",
+   "form": "双人"
+  },
+  {
+   "name": "方块舞 Square Dance",
+   "family": "民间双人",
+   "meter": "4/4",
+   "tempo": "随曲",
+   "unit": "无统一",
+   "keywords": [
+    "Caller口令",
+    "Allemande",
+    "Promenade",
+    "Bow to Partner"
+   ],
+   "mood": "欢闹社交",
+   "form": "双人/群舞"
+  },
+  {
+   "name": "康特拉舞 Contra",
+   "family": "民间双人",
+   "meter": "4/4或2/4",
+   "tempo": "随曲",
+   "unit": "无统一",
+   "keywords": [
+    "Do-Si-Do",
+    "Swing",
+    "Promenade",
+    "长队列"
+   ],
+   "mood": "明快欢聚",
+   "form": "双人/群舞"
+  },
+  {
+   "name": "芭蕾双人舞 Pas de Deux",
+   "family": "剧场古典",
+   "meter": "3/4或4/4",
+   "tempo": "随选曲",
+   "unit": "无统一",
+   "keywords": [
+    "托举",
+    "双人旋转",
+    "支撑与扶持",
+    "Adagio",
+    "Coda"
+   ],
+   "mood": "典雅抒情",
+   "form": "双人"
+  },
+  {
+   "name": "弗拉门戈 Flamenco",
+   "family": "世界舞",
+   "meter": "12拍",
+   "tempo": "自由",
+   "unit": "无统一",
+   "keywords": [
+    "Zapateado足踏",
+    "Taconeo",
+    "Palmas拍手",
+    "Golpe",
+    "旋转收势"
+   ],
+   "mood": "炽烈深沉",
+   "form": "单人/双人"
+  },
+  {
+   "name": "肚皮舞 Belly Dance",
+   "family": "世界舞",
+   "meter": "4/4或8/8",
+   "tempo": "中速",
+   "unit": "无统一",
+   "keywords": [
+    "腹部起伏",
+    "8字胯",
+    "肩胸分离",
+    "点步"
+   ],
+   "mood": "柔媚灵动",
+   "form": "单人/双人"
+  },
+  {
+   "name": "宝莱坞舞 Bollywood",
+   "family": "世界舞",
+   "meter": "4/4",
+   "tempo": "110–140 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "宝莱坞手位",
+    "快速转身",
+    "拍手卡点",
+    "群体定格"
+   ],
+   "mood": "绚丽欢腾",
+   "form": "单人/双人/群舞"
+  },
+  {
+   "name": "爱尔兰踢踏舞 Irish Stepdance",
+   "family": "世界舞",
+   "meter": "2/4或6/8",
+   "tempo": "110–130 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "硬鞋踢踏",
+    "身体直立",
+    "腿部交叉击打",
+    "轻鞋跳跃"
+   ],
+   "mood": "清脆利落",
+   "form": "单人/双人/群舞"
+  },
+  {
+   "name": "卡波耶拉 Capoeira",
+   "family": "世界舞",
+   "meter": "4/4",
+   "tempo": "100–130 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "Ginga摆荡",
+    "Aú侧翻",
+    "Meia Lua踢",
+    "循环对练"
+   ],
+   "mood": "灵活对抗",
+   "form": "双人"
+  },
+  {
+   "name": "彝族阿细跳月",
+   "family": "民族民间舞",
+   "meter": "5/4",
+   "tempo": "弹性节奏",
+   "unit": "弹性节奏",
+   "keywords": [
+    "三步一踢",
+    "拍手",
+    "围圈跳转"
+   ],
+   "mood": "欢腾热烈",
+   "form": "双人/群舞"
+  },
+  {
+   "name": "苗族芦笙舞",
+   "family": "民族民间舞",
+   "meter": "2/4",
+   "tempo": "随芦笙",
+   "unit": "弹性节奏",
+   "keywords": [
+    "踏步摆胯",
+    "芦笙步",
+    "旋转"
+   ],
+   "mood": "质朴欢快",
+   "form": "单人/群舞"
+  },
+  {
+   "name": "土家族摆手舞",
+   "family": "民族民间舞",
+   "meter": "2/4",
+   "tempo": "随鼓点",
+   "unit": "弹性节奏",
+   "keywords": [
+    "摆手",
+    "屈膝颤动",
+    "顺拐",
+    "围圈"
+   ],
+   "mood": "雄浑质朴",
+   "form": "群舞"
+  },
+  {
+   "name": "维吾尔族赛乃姆",
+   "family": "民族民间舞",
+   "meter": "4/4",
+   "tempo": "弹性节奏",
+   "unit": "弹性节奏",
+   "keywords": [
+    "移颈",
+    "翻腕",
+    "垫步",
+    "眼神传情"
+   ],
+   "mood": "热情细腻",
+   "form": "单人/双人"
+  },
+  {
+   "name": "朝鲜族长鼓舞",
+   "family": "民族民间舞",
+   "meter": "多变",
+   "tempo": "弹性节奏",
+   "unit": "弹性节奏",
+   "keywords": [
+    "击鼓点",
+    "鹤步",
+    "气息起伏",
+    "旋转"
+   ],
+   "mood": "潇洒舒展",
+   "form": "单人/双人"
+  },
+  {
+   "name": "陕北秧歌",
+   "family": "民族民间舞",
+   "meter": "2/4",
+   "tempo": "随锣鼓",
+   "unit": "弹性节奏",
+   "keywords": [
+    "十字步",
+    "扭步",
+    "摆臂",
+    "扇花"
+   ],
+   "mood": "朴拙热烈",
+   "form": "单人/群舞"
+  },
+  {
+   "name": "花鼓灯",
+   "family": "民族民间舞",
+   "meter": "2/4或4/4",
+   "tempo": "随锣鼓",
+   "unit": "弹性节奏",
+   "keywords": [
+    "兰花步",
+    "翻腕",
+    "扇绢花",
+    "小跳"
+   ],
+   "mood": "明快俏丽",
+   "form": "单人/双人/群舞"
+  },
+  {
+   "name": "古典舞双人水袖",
+   "family": "中国舞",
+   "meter": "弹性拍",
+   "tempo": "弹性节奏",
+   "unit": "弹性节奏",
+   "keywords": [
+    "双水袖交缠",
+    "对称身韵",
+    "托举",
+    "圆拧倾"
+   ],
+   "mood": "古典缠绵",
+   "form": "双人"
+  },
+  {
+   "name": "墨尔本曳步舞 Melbourne Shuffle",
+   "family": "街舞",
+   "meter": "4/4",
+   "tempo": "130–150 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "滑步",
+    "Running Man",
+    "T-step",
+    "踩踏切分"
+   ],
+   "mood": "动感疾速",
+   "form": "单人/群舞"
+  },
+  {
+   "name": "Tutting",
+   "family": "街舞",
+   "meter": "4/4",
+   "tempo": "90–120 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "直角手位",
+    "几何框",
+    "手腕折线",
+    "定格"
+   ],
+   "mood": "精密几何",
+   "form": "单人/群舞"
+  },
+  {
+   "name": "Animation 动画舞",
+   "family": "街舞",
+   "meter": "4/4",
+   "tempo": "90–115 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "逐帧定格",
+    "慢放",
+    "肌肉分离",
+    "机械流动"
+   ],
+   "mood": "定格幻觉",
+   "form": "单人"
+  },
+  {
+   "name": "Afro Dance 非洲街舞",
+   "family": "街舞",
+   "meter": "4/4",
+   "tempo": "100–130 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "胯部画圆",
+    "胸肩分离",
+    "地面步法",
+    "弹跳"
+   ],
+   "mood": "奔放律动",
+   "form": "单人/群舞"
+  },
+  {
+   "name": "Amapiano",
+   "family": "俱乐部舞",
+   "meter": "4/4",
+   "tempo": "110–115 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "慢摇步",
+    "log drum卡点",
+    "肩胯波浪",
+    "侧步滑行"
+   ],
+   "mood": "慵懒律动",
+   "form": "单人/群舞"
+  },
+  {
+   "name": "Reggaeton",
+   "family": "俱乐部舞",
+   "meter": "4/4",
+   "tempo": "85–100 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "dembow基本步",
+    "胯部弹动",
+    "身体波浪",
+    "定点造型"
+   ],
+   "mood": "热烈明快",
+   "form": "单人/双人"
+  },
+  {
+   "name": "Heels 高跟舞",
+   "family": "街舞",
+   "meter": "4/4",
+   "tempo": "90–120 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "高跟步态",
+    "髋部顶推",
+    "地板动作",
+    "直线造型"
+   ],
+   "mood": "自信凌厉",
+   "form": "单人/群舞"
+  },
+  {
+   "name": "Urban Dance 都市编舞",
+   "family": "街舞",
+   "meter": "4/4",
+   "tempo": "90–130 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "主题叙事",
+    "层次调度",
+    "动作质感切换",
+    "队形图形"
+   ],
+   "mood": "多元戏剧",
+   "form": "单人/双人/群舞"
+  },
+  {
+   "name": "Chicago Footwork",
+   "family": "街舞",
+   "meter": "4/4",
+   "tempo": "130–160 BPM",
+   "unit": "BPM",
+   "keywords": [
+    "快速碎步",
+    "踏点切换",
+    "低重心",
+    "即兴"
+   ],
+   "mood": "急促灵动",
+   "form": "单人"
+  }
+ ]
 }

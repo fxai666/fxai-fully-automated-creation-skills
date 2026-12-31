@@ -5,7 +5,7 @@
 与剧情 MV / 演唱 MV 同口径（尺寸、命名、参考图规则对齐）：
 - 片头随片封面尺寸来自实测视频 `fxai-common/video_meta.py::probe_video_size`，不是配置标称值；
   发布封面尺寸真源 `fxai-poster/cover_sizes.json`：
-  · 片头随片封面 `封面_<实测宽>x<实测高>.png`：实测尺寸，可复用竖屏发布
+  · 片头随片封面 `横版/竖版_<实测宽>x<实测高>.png`：按成片方向（NAMING.cover_image），实测尺寸
   · 横版发布封面 `sizes.horiz_16x9`（1920×1080，16:9）
   · 竖版发布封面 `sizes.vert_3x4`（1080×1440，3:4）
   三个目标尺寸相同时去重，不重复出图。
@@ -76,6 +76,14 @@ DEFAULT_POSES = [
 ]
 
 CN_NUM = {1: "一", 2: "两", 3: "三", 4: "四", 5: "五", 6: "六", 7: "七", 8: "八", 9: "九", 10: "十"}
+PORTRAIT_TEXT_LIFT = 20
+LANDSCAPE_TEXT_LIFT = 50
+PORTRAIT_BOTTOM_MULT = 2
+LANDSCAPE_BOTTOM_MULT = 2
+TITLE_SUB_GAP = 0.32
+GRAD_OPACITY = 0.30
+GRAD_MAX_ALPHA = int(round(255 * GRAD_OPACITY))
+SUB_WEIGHT = "Medium"
 
 
 # ------------------------------------------------------------------ 基础
@@ -253,27 +261,36 @@ def compose_cover(bg_path, out_path, W, H, title, subtitle, trim_edge=0.0):
         title_size -= 2
     f_title = ImageFont.truetype(font_title_path, title_size)
     f_sub = ImageFont.truetype(font_body_path, sub_size)
+    sub_bold = False
+    try:
+        f_sub.set_variation_by_name(SUB_WEIGHT)
+        sub_bold = True
+    except Exception:
+        sub_bold = False
 
-    # 版面纵向锚点（以底部为基准，横竖版同比例）
-    bottom_margin = int(round(H * 0.04))
+    # 版面纵向锚点（以底部为基准，横竖版同比例；竖版文字块按倍数上抬，避开平台底部遮挡）
+    if portrait:
+        bottom_margin = (int(round(H * 0.04)) + PORTRAIT_TEXT_LIFT) * PORTRAIT_BOTTOM_MULT
+    else:
+        bottom_margin = int(round(H * 0.04)) * LANDSCAPE_BOTTOM_MULT + LANDSCAPE_TEXT_LIFT
     y_sub = H - bottom_margin - int(sub_size * 1.25)
-    y_title = y_sub - int(title_size * 1.25)
+    y_title = y_sub - int(title_size * 1.25) - (int(round(title_size * TITLE_SUB_GAP)) if portrait else 0)
     y_deco = y_title - int(title_size * 0.22)
     grad_y0 = max(0, y_title - int(title_size * 1.25))
+    grad_y1 = min(H, y_sub + int(sub_size * 0.6))
 
-    # 底部黑金渐变横幅
+    # 底部黑金渐变横幅（淡渐变：最高 30% 不透明度）
     grad = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     gd = ImageDraw.Draw(grad)
     for y in range(grad_y0, H):
-        t = (y - grad_y0) / float(max(1, H - grad_y0))
-        a = int(225 * (t ** 1.35))
+        t = min(1.0, (y - grad_y0) / float(max(1, grad_y1 - grad_y0)))
+        a = int(GRAD_MAX_ALPHA * (t ** 1.35))
         gd.line([(0, y), (W, y)], fill=(6, 5, 8, a))
     img = Image.alpha_composite(img, grad)
 
     ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(ov)
     ACCENT = (240, 196, 106)
-    CREAM = (255, 248, 232)
 
     # 四角细线
     m, arm = int(round(W * 0.023)), int(round(W * 0.019))
@@ -312,8 +329,9 @@ def compose_cover(bg_path, out_path, W, H, title, subtitle, trim_edge=0.0):
         tracked(cx, y_title, title, f_title, (*ACCENT, 255), t_track,
                 stroke=t_stroke, stroke_fill=(32, 22, 12, 230))
     if subtitle:
-        tracked(cx, y_sub, subtitle, f_sub, (*CREAM, 255), s_track,
-                stroke=1, stroke_fill=(10, 8, 6, 220))
+        tracked(cx, y_sub, subtitle, f_sub, (255, 255, 255, 255), s_track,
+                stroke=0 if sub_bold else 1,
+                stroke_fill=None if sub_bold else (255, 255, 255, 255))
 
     out = Image.alpha_composite(img, ov).convert("RGB")
     out.save(out_path)

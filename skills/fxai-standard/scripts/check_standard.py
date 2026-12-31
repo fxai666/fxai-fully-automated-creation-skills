@@ -8,8 +8,7 @@
     python check_standard.py --skills-root <技能根目录> [--junk] [--fix]
 
 --fix 只补「项目清单」指针段（幂等，已含 fxai_project.py 即跳过）。
-判据见 scripts/load_std_spec.py 04；只有 ERROR 一个层级，任一命中即失败；
-退出码：有 ERROR 返回 1，否则 0。
+判据以本脚本为准；退出码：有 ERROR 返回 1，否则 0。
 """
 import argparse
 import os
@@ -71,7 +70,7 @@ PROGRAM_ECHO_MARKS = (  # std:allow
     "def embed(", "def verify(", "def decoded_frames(", "def delivery_venc(",
     "def is_clean(", "def residual_gib(", "def self_heal(",
     "def gpu_self_heal(", "def _heal_and_retry(",
-    "DELIVERY_TOTAL_KBPS = 1800", 'term.get("status") == "error"',
+    "BITRATE_TABLE = (", 'term.get("status") == "error"',
     "gpu_gate(url=url", "assert_frames(out, n)",
 )
 PROGRAM_ECHO_HINT = "程序即规则：判据已由程序判，文档复述须删（保留指向程序的指针）"
@@ -141,6 +140,7 @@ PRODUCERS = {
     "fxai-ecommerce-video": "ecommerce",
     "fxai-dance-video": "dance",
     "fxai-score-compose": "music",
+    "fxai-explainer-video": "other",
 }
 EPISODIC = ("drama", "anime")
 
@@ -206,9 +206,6 @@ FRAME_IMPL_HINT = "视频帧数验收实现缺失或不完整：scripts/video_fr
 FRAME_MISSING_HINT = "视频帧数验收未接线：make_compare.py 生成对比片后须调 assert_frames()"
 FRAME_ORDER_HINT = "视频帧数验收接线位置有误：assert_frames() 出现在生成命令之前"
 
-# ---------- AIGC 隐式标识契约 ----------
-# 判据落在共用实现上：写入与回读验收两函数缺一即 ERROR。
-# 规则正文见 scripts/load_std_spec.py 01「成片品牌标识」。
 AIGC_IMPL_MARKS = ("def embed(", "def verify(", "+use_metadata_tags",
                    '"AIGC"', 'raise RuntimeError')
 AIGC_IMPL_HINT = ("AIGC 隐式标识能力缺失或不完整：fxai-common/aigc_mark.py 须同时提供 "
@@ -216,19 +213,20 @@ AIGC_IMPL_HINT = ("AIGC 隐式标识能力缺失或不完整：fxai-common/aigc_
 
 # ---------- 交付编码契约 ----------
 # 规则正文见 scripts/load_std_spec.py 12，判据说明见 04 册。
-BITRATE_IMPL_MARKS = ("DELIVERY_TOTAL_KBPS = 1800", "def delivery_venc(",
+BITRATE_IMPL_MARKS = ("BITRATE_TABLE = (", "def tier_for(", "def delivery_venc(",
                       "def assert_delivery_bitrate(")
 BITRATE_IMPL_HINT = ("交付编码出口缺失或不完整：fxai-common/video_encode.py 须提供 "
-                     "上限 1800 kbps 常量、delivery_venc() 与 assert_delivery_bitrate()")
+                     "短边分档码率表 BITRATE_TABLE、tier_for()、delivery_venc() 与 assert_delivery_bitrate()")
 BITRATE_CALL_MARKS = ("delivery_venc(", "encode_delivery_2pass(")
 BITRATE_TARGETS = {
     "fxai-singing-mv": ("../fxai-audio-align/lyrics_align.py",),
     "fxai-digital-human-video": ("dh_video.py", "scripts/overlay_titles.py"),
     "fxai-short-drama": ("drama_pipeline.py",),
     "fxai-slide-video": ("sv_media.py",),
-    "fxai-ad-video": ("scripts/ad_assemble.py",),
+    "fxai-ad-video": ("scripts/ad_assemble.py", "scripts/ad_drama_assemble.py"),
+    "fxai-dance-video": ("scripts/dance_package.py",),
     "fxai-video-editing": ("scripts/build_highlight.py",),
-    "fxai-common": ("rework.py",),
+    "fxai-common": ("rework.py", "master_build.py"),
     "fxai-video-postprocess": ("scripts/post_process.py",),
 }
 

@@ -3,7 +3,7 @@
 
 所有需要「文字 → 字幕」的环节（后期处理、短剧、MV、数字人等）只调本模块的
 render_subtitle()，传样式名与参数即可；内部按样式黑箱分发到对应引擎：
-  - ASS 配色名（white/cream/mint/gold/sakura/ice）或 "ass" → libass 烧录用 ASS 文件
+  - ASS 配色名（white/cream/mint/gold/sakura/ice/drama_publish）或 "ass" → libass 烧录用 ASS 文件
   - 花字模板名（glow-focus/dianjing/fly-scale/...）        → fxai-huazi 逐帧透明叠层
 色系（文字 + 光晕 + 流光 + 星点整套颜色）统一取公共色系集 fxai-common/subtitle_style_set.py。
 调用方不认识任何模板实现路径、字体/浏览器/node 依赖，只按返回的 mode 挂滤镜。
@@ -180,7 +180,7 @@ def render_subtitle(srt, video, out_dir, *, style=None, config=None,
                     ffmpeg=None, name="subtitle"):
     """统一字幕生成入口（对外唯一签名）。
 
-    style   : 样式名。ASS 配色（white/cream/mint/gold/sakura/ice）或 "ass"，
+    style   : 样式名。ASS 配色（white/cream/mint/gold/sakura/ice/drama_publish）或 "ass"，
               或花字模板（glow-focus/dianjing/fly-scale/keyword-pop/rise-fade/
               stagger-fly/karaoke），缺省走 config.template 或全局默认薄荷青。
               色系通过 config.theme 传公共色系集名称（如 mint 薄荷青），

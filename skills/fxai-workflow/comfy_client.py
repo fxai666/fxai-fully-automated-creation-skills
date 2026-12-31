@@ -227,6 +227,7 @@ WORKFLOWS = {
     "multi": {"minimax": "mv-minimax-multi.json"},
     "multiref": {"minimax": "mv-minimax-multiref.json"},
     "shortdrama": {"minimax": "shortdrama-minimax-filmdrama-api.json"},
+    "tts": {"minimax-h3": "tts-minimax-h3-api.json"},
     # 人声分离（服务端模型工作流，纯 HTTP 调用；本地不装 demucs/torch）
     # melband = Mel-Band RoFormer（MelBandRoformer_fp32.safetensors，当前服务端实际模型，默认）
     "vocalsep": {
@@ -245,13 +246,6 @@ WORKFLOWS = {
     #         权重 relayvsr_x2_lightx2v_int8_convrot + relayvsr_flash_vae_x2_fp32，**固定 2 倍**
     # 调用入口见 fxai-video-upscale/scripts/video_upscale.py
     "upscale": {"relay": "upscale-relayvsr.json"},
-    # 图片指令编辑（本机 ComfyUI · MOSS-Image 底座 + 编辑 LoRA，喂一张已有的图 + 一句改法，出改后的图）
-    # moss = moss_image_sft_bf16 + moss_image_edit_lora_rank_64，CLIP qwen3.5_9b、VAE flux2-vae
-    # 与 scene（千问2.1 按提示词重画）的分工：imgedit 是「在原图上改」（保留构图/主体），scene 是「照描述画新的」
-    # 输入 fxai_imageinput 必须是服务端相对路径（上一步产物的 rel，如 mv_scene/scene1.png），本机绝对路径服务端读不到
-    # fxai_prompt 写「改什么、改成什么」（如「把天空改成黄昏，其余不动」），不是整幅画面描述
-    # 无独立技能入口：调用方直接 submit_workflow(resolve_wf("imgedit", "moss"), params, kind="imgedit")
-    "imgedit": {"moss": "img-moss-process-api.json"},
 }
 # 每任务默认模型（代码默认 = 注册表第一项）。
 DEFAULT_MODEL = {t: next(iter(m)) for t, m in WORKFLOWS.items()}
@@ -2088,7 +2082,7 @@ def _in_queue(pid, url):
 
 
 # 提交前显存门禁（清掉上一轮残留模型/缓存）只对「视频类」任务生效（用户口径 2026-11-21）。
-# 生图（scene / charview3 / charview4 / imgedit）与音乐音频（music / vocalsep）提交前不做清理：
+# 生图（scene / charview3 / charview4）与音乐音频（music / vocalsep）提交前不做清理：
 # 这类任务本身不吃大显存，没必要每次提交都把模型卸掉重来。
 # 视频类：single / multi / multiref（音频驱动视频、口播、MV）、charswap（角色替换）、
 #         facerestore（视频人脸精修）、upscale（视频超分）。

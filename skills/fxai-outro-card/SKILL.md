@@ -45,5 +45,4 @@ python -B scripts/make_brand_card.py --size 960x512 --variant clean
 ## 硬规矩（细则在分册）
 
 - **品牌资源只用全局配置**：Logo 取 `~/.workbuddy/fxai_global.json` 的 `brand.avatar_512`，品牌名、标语、官网、微信、QQ群全部取 `brand` 段，**不自行生成品牌图形、不自造品牌信息**。
-- **片尾段同样带 AI 角标**：`brand.ai_mark_text`（当前 `凤希AI生成`）在片尾段照常在位，不因「画面本身就是品牌卡」而省。
 - **帧数与音轨**：片尾段帧数按需定（常见做法是补足到与源片等长），拼接后成片帧数、帧率、音轨必须锁死并逐一校验。

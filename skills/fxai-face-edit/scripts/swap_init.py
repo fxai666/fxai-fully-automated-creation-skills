@@ -103,6 +103,7 @@ def build_tasks(py, proj, src, mode, prompt_rel, ref, sticker=False):
     Q = q(py)
     gate = lambda sub: os.path.join(SKILLS_ROOT, "fxai-standard", "scripts", sub)
     shot = lambda sub: os.path.join(HERE, sub)
+    MB = os.path.join(SKILLS_ROOT, "fxai-common", "master_build.py")
 
     # 程序化规范供料：规范全文内嵌在 ../specs/spec_*.py，加载器按 key 吐全文。
     # 每个节点声明 feeds（读取命令/加载凭据/验资料），chain_run.py 执行时程序直读，
@@ -142,7 +143,7 @@ def build_tasks(py, proj, src, mode, prompt_rel, ref, sticker=False):
     p_needs = os.path.join(SKILLS_ROOT, "fxai-understand-needs", "scripts", "needs.py")
     intent = NeedsFlow(proj).first_node(
         name="理解需求",
-        spec=["fxai-understand-needs/references/01-对话澄清与确认.md"],
+        spec=["fxai-understand-needs/load_needs_spec.py 01"],
         gate_cmd="%s %s . gate" % (Q, q(p_needs)),
     )
     tasks = [
@@ -171,6 +172,11 @@ def build_tasks(py, proj, src, mode, prompt_rel, ref, sticker=False):
          "spec": spec_cmd(["06", "12"]),
          "feeds": feeds("渲染出片", ["06", "12"]),
          "gate": "%s %s . video 成片.mp4" % (Q, q(gate("chain_gate.py")))},
+        {"id": "master", "name": "母版生成", "source": "generate",
+         "run": "%s %s 成片.mp4" % (Q, q(MB)),
+         "outputs": ["母版_<宽>x<高>.mp4"],
+         "spec": ["%s %s --help" % (Q, q(MB))],
+         "gate": "%s %s 成片.mp4 --verify" % (Q, q(MB))},
         # 原片对比：run 生成对比片 + 同源指纹，gate 用 --verify 校验与当前成片同源
         # （成片重出后旧对比片判过期）。画幅方向、帧数、音轨规则全在 make_compare.py 里。
         # 两个产物都写进 outputs：白名单据此保留，不会被收尾清理误删。
@@ -202,8 +208,8 @@ def build_tasks(py, proj, src, mode, prompt_rel, ref, sticker=False):
              "gate": "%s %s %s --verify" % (Q, q(shot("swap_sticker.py")), q(proj))})
     tasks.append(
         {"id": "deliver", "name": "验收交付", "source": "generate", "run": "",
-         "outputs": ["成片.mp4"],
-         "spec": spec_cmd(["12", "07"]),
+         "outputs": ["成片.mp4", "母版_<宽>x<高>.mp4"],
+         "spec": spec_cmd(["12", "07"]) + ["%s %s 01" % (Q, q(gate("load_std_spec.py")))],
          "feeds": feeds("验收交付", ["12", "07"]),
          "gate": "%s %s . --strict" % (Q, q(gate("check_project_clean.py")))})
     for t in tasks:

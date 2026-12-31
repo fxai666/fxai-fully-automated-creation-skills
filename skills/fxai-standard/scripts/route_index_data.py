@@ -1,6 +1,6 @@
 LABEL = "意图路由索引"
 
-TEXT = r"""# 意图路由索引（77 技能）
+TEXT = r"""# 意图路由索引（78 技能）
 
 > 🔴 创意先行（最高优先级路由）：用户从零提出创作意图（「做条带货视频 / 做个卖货视频 / 电商带货 / 帮我做一首 MV / 帮我做个短剧 / 帮我生成一个广告 / 做条宣传片 / 做个口播视频 / 做个 PPT 视频 / 用这几张图这段话出个作品」）或给了素材只说需求（「不知道怎么做 / 你来创意 / 帮我们进行创意 / 根据这些来生成一个 XX」）时，首次一律命中 `fxai-creative-dev` 五步出方案，确认后 `launch` 接续对应下游产线；若已给全规格、分镜与创意方向并明确点名直接执行，或只要单点产物（一句文案 / 一首歌 / 一张图 / 一次换脸），则直奔对应能力。禁止直接跳到制作管线或按工作区旧 config 猜角色，角色真相源为 `~/.workbuddy/fxai_global.json`。创意层统一归为供料层：方案包与派单卡只提供故事/意象/人物/道具/轴线等指导性供料，各产线按自身规则消化，场景数/镜长/资产登记/门禁以本产线真相源为准，禁止把创意建议写死覆盖管线算法。带货/卖货视频先命中创意层并挂载商品供料层，确认后按出镜形态分派到现有生成产线。
 > 用户说要做某件事时，先在本表按「意图 / 触发」找到技能，再读该技能的 `SKILL.md` 拿命令与参数。
@@ -35,7 +35,7 @@ TEXT = r"""# 意图路由索引（77 技能）
 | 写歌词、作词、填词 | `fxai-songwriting` | 歌曲创作上游策划层（写词 + 编曲规格）。把「一个想法」变成可执行的词稿规格单 LY… | → fxai-yue2 / fxai-singing-mv |
 | 把这首歌换成 X 的声音、换个声音唱、音色转换 | `fxai-rvc-convert` | 音色转换 / 换声（SVC·RVC）：保留原曲伴奏、旋律、节奏，只把演唱者音色换成目… | → fxai-vocal-separate / fxai-voiceover / fxai-singing-mv |
 | 人声.wav | `fxai-vocal-separate` | 人声分离（服务端 ComfyUI 模型工作流 · Mel-Band RoFormer… | — |
-| 配音、口播稿配音、生成旁白 | `fxai-voiceover` | 数字人口播音频生成（文本转语音 TTS）。双引擎：CosyVoice3（8182）与… | — |
+| 配音、口播稿配音、生成旁白 | `fxai-voiceover` | 数字人口播音频生成（文本转语音 TTS）。三引擎：CosyVoice3（8182）… | — |
 | — | `fxai-whisper-transcribe` | 本地离线语音转文本（STT）。把录音/视频音轨转成中文文案 | — |
 | 写歌、生成音乐、做一首中文歌 | `fxai-yue2` | 用 YuE2 生成歌曲的中文技能 | — |
 | 翻唱、套这个旋律重写一首、拿这首歌的调子换歌词 | `fxai-yue2-cover` | Yue2 音乐翻唱（中文）。给一段参考音频 + 新风格 + 新歌词，先把参考音频的旋… | — |
@@ -57,15 +57,16 @@ TEXT = r"""# 意图路由索引（77 技能）
 | 新建角色、加一个角色、列出所有角色 | `fxai-role-management` | 角色库管理（用户级） | → fxai-ai-legion |
 | 场景图 | `fxai-scene-gen` | 生成场景图（可选把角色主体直接放进场景）。跨项目通用的「场景图」技能——抽象出两种模… | → fxai-singing-mv / fxai-workflow |
 
-## 视频（21）
+## 视频（22）
 
 | 意图 / 触发 | 技能 | 产出 | 边界 / 下一步 |
 |---|---|---|---|
+| — | `fxai-explainer-video` | 解说演示视频编排产线（别名：一边解说一边演示 / 科普解说 / 讲解视频 / 解说短… | → fxai-story-mv / fxai-ad-video / fxai-digital-human-video |
 | 贴仙宫云信息标、加仙宫云信息贴片、仙宫云引导卡 | `fxai-xiangongyun-infocard` | 仙宫云信息贴片（用户级单点工具，全视频产线通用）。给任意一条原始视频叠加仙宫云三拍循… | — |
 | 做一支舞蹈视频、舞蹈成片、广场舞成片 | `fxai-dance-video` | 舞蹈成片产线（用户级） | → fxai-creative-dev / fxai-dance-design |
 | 做一条广告、广告片、广告视频 | `fxai-ad-video` | 广告视频（广告片）制作管线（用户级） | → fxai-creative-dev / fxai-short-drama / fxai-singing-mv |
 | — | `fxai-rework-chain` | 返修链 | → fxai-common / fxai-video-relay-frame / fxai-video-postprocess |
-| 把录的视频压一下杂音、给录屏加字幕出成片、录制视频后期 | `fxai-recording-postprocess` | 人为录制视频的后期处理一条链（降噪→转写字幕→烧字幕+封面+标识）。输入人录的无字幕… | → fxai-video-postprocess |
+| 把录的视频压一下杂音、给录屏加字幕出成片、录制视频后期 | `fxai-recording-postprocess` | 人为录制视频的后期处理一条链（降噪→转写字幕→烧字幕+封面）。输入人录的无字幕视频（… | → fxai-video-postprocess |
 | 用音频生成视频、音频驱动的视频、复用 MV 那套视频生成 | `fxai-audio-video` | 音频驱动视频生成（公共件，MV 与数字人口播共用）。拿一段音频 + 参考图 + 提示… | → fxai-workflow |
 | 口播视频、数字人视频、数字人出镜 | `fxai-digital-human-video` | 数字人口播视频生成（口播音频 → 数字人出镜讲话的视频） | → fxai-voiceover / fxai-audio-video / fxai-singing-mv |
 | 加信息贴片、贴个说明、加补充提示 | `fxai-infocard` | 给任意视频叠加「信息贴片」——半透明形状（卡片/气泡/胶囊/便签/绶带/尖标签/书签… | → fxai-lyric-subtitle / fxai-title-card |
@@ -119,7 +120,7 @@ TEXT = r"""# 意图路由索引（77 技能）
 
 | 意图 / 触发 | 技能 | 产出 | 边界 / 下一步 |
 |---|---|---|---|
-| fxai-common 是什么、哪些技能依赖它、它提供哪些函数 | `fxai-common` | fxai 全系列技能共用的底层公共件（**公共目录，不是技能，没有可触发的能力**）… | → fxai-workflow / fxai-voiceover / fxai-comfyui-watcher |
+| — | `fxai-common` | fxai 全系列技能共用的底层公共件（公共目录，没有可触发的能力）。提供 HTTP… | → fxai-workflow / fxai-voiceover / fxai-comfyui-watcher |
 | 加一种新的展示形式、改素材槽行为、查版式登记表 | `fxai-mixed-layout` | fxai 混排视频的公共件（**公共目录，不是技能，没有可触发的能力**）。装的是「… | → fxai-slide-video / fxai-ad-video / fxai-poster |
 | ComfyUI 服务端模式 | `fxai-workflow` | ComfyUI 客户端公共层（工作流 JSON + comfy_client.py）… | → fxai-singing-mv / fxai-short-drama / fxai-scene-gen |
 | 任务链内部怎样统一调执行工具、换模型改哪、外置语音怎么接 | `fxai-video-engine` | 视频执行引擎（**公共目录，不是可单独触发的创作技能，没有独立产出**）。把各视频任… | → fxai-audio-align / fxai-video-postprocess / fxai-ad-video |

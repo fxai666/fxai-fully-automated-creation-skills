@@ -46,7 +46,7 @@ TEXT = (
     '- 下载无字幕母版 `fxai_ep{N}_raw.mp4`，ffprobe 验收，写 manifest。\n'
     '- **不生成 SRT、不烧字幕、不叠封面、不做上线合规处理**，也不自动调用任何后期技能。\n'
     '- 打印提示：目检每个分镜；不合格走单镜返修——直接调 `rework_shot(project_root, ep, N, shots)`（提交→等整集合并→覆盖母版→同步交付清单一条龙），只走 `rework_shot()` 封装。\n'
-    '- 后期手动单独跑：默认「fxai-video-postprocess / 普通字幕成片」（只烧字幕出普通版）；明确要提交平台才加 `--template compliance` 出上线版（超分 / 帧率 / 字幕 / 角标 / 标识）。\n'
+    '- 后期手动单独跑：默认「fxai-video-postprocess / 普通字幕成片」（只烧字幕出普通版）；明确要提交平台才加 `--template compliance` 出上线版（超分 / 帧率 / 字幕）。\n'
     '\n'
     '字幕对齐（`gen_subtitle_aligned.align_standard`）与封面出图都从默认链路剥离，**两者现在都归「fxai-video-postprocess」**：字幕在烧录时用，封面在烧完字幕之后铺片头（10 帧），同一张竖版主图兼作平台投稿封面。本技能只保留封面提示词（`COVER_PROMPT`/`COVER_ROLE`）。`acceptance_burn` 保留为显式入口，仅当人工点名「在短剧侧烧字幕」时才跑。\n'
     '\n'

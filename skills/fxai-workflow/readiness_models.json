@@ -619,25 +619,6 @@
       ]
     },
     {
-      "alias": "flux2-vae.safetensors",
-      "aliases": [
-        "flux2-vae.safetensors"
-      ],
-      "actual": "flux2-vae.safetensors",
-      "folder": "",
-      "identity": "",
-      "sha256": "",
-      "size": 0,
-      "arch": {},
-      "source": "",
-      "ms_repo": "",
-      "source_url": "",
-      "min_bytes": 0,
-      "dl_id": "",
-      "sources_all": [],
-      "note": "工作流引用但两源未登记——需补 model_maps 或魔搭表"
-    },
-    {
       "alias": "minimax_h3_image_pruned_int8_convrot.safetensors",
       "aliases": [
         "minimax_h3_image_pruned_int8_convrot.safetensors"
@@ -719,63 +700,6 @@
         "minimax_music3_text_encoder_pruned_int8_convrot.safetensors"
       ],
       "actual": "minimax_music3_text_encoder_pruned_int8_convrot.safetensors",
-      "folder": "",
-      "identity": "",
-      "sha256": "",
-      "size": 0,
-      "arch": {},
-      "source": "",
-      "ms_repo": "",
-      "source_url": "",
-      "min_bytes": 0,
-      "dl_id": "",
-      "sources_all": [],
-      "note": "工作流引用但两源未登记——需补 model_maps 或魔搭表"
-    },
-    {
-      "alias": "moss_image_edit_lora_rank_64_bf16.safetensors",
-      "aliases": [
-        "moss_image_edit_lora_rank_64_bf16.safetensors"
-      ],
-      "actual": "moss_image_edit_lora_rank_64_bf16.safetensors",
-      "folder": "",
-      "identity": "",
-      "sha256": "",
-      "size": 0,
-      "arch": {},
-      "source": "",
-      "ms_repo": "",
-      "source_url": "",
-      "min_bytes": 0,
-      "dl_id": "",
-      "sources_all": [],
-      "note": "工作流引用但两源未登记——需补 model_maps 或魔搭表"
-    },
-    {
-      "alias": "moss_image_sft_bf16.safetensors",
-      "aliases": [
-        "moss_image_sft_bf16.safetensors"
-      ],
-      "actual": "moss_image_sft_bf16.safetensors",
-      "folder": "",
-      "identity": "",
-      "sha256": "",
-      "size": 0,
-      "arch": {},
-      "source": "",
-      "ms_repo": "",
-      "source_url": "",
-      "min_bytes": 0,
-      "dl_id": "",
-      "sources_all": [],
-      "note": "工作流引用但两源未登记——需补 model_maps 或魔搭表"
-    },
-    {
-      "alias": "qwen3.5_9b_int8_convrot.safetensors",
-      "aliases": [
-        "qwen3.5_9b_int8_convrot.safetensors"
-      ],
-      "actual": "qwen3.5_9b_int8_convrot.safetensors",
       "folder": "",
       "identity": "",
       "sha256": "",

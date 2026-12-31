@@ -534,7 +534,7 @@ def build_ref2va_prompt(char_descs, scene_desc, audio_label=None, kind="sing",
         _char_keeps.append(keep_person_tpl(_ret, _feat) if _k == "人物" else None)
         _d = "<Subject %d> 是 <Picture %d> 中的%s。" % (_i, _i, _ident)
         subj_defs.append(_d)
-    # 场景主体定义列全统一属性清单 SCENE_ATTRS（与延续分析逐项一致），
+    # 场景主体定义只写简单句；延续分析按统一清单 SCENE_ATTRS 保留（唯一出口 scene_definition_body）。
     # 具体场所名/环境描述不进主体定义句；唯一出口 scene_definition_body。
     subj_defs.append("<Subject %d> %s" % (scene_idx, _scene_definition_body(scene_idx)))
     # ★ 道具参考（如某件道具）：恒定追加在场景之后，<Picture/Subject> 编号 = scene_idx+1 起，

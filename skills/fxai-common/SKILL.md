@@ -1,6 +1,6 @@
 ---
 name: fxai-common
-description: fxai 全系列技能共用的底层公共件（**公共目录，不是技能，没有可触发的能力**）。提供地址规范化、本机代理绕过、统一 HTTP 请求出口、口播文案校验、分段视频的影调/接缝对齐（`video_tone.py`）、最终交付编码（`video_encode.py`）与 AIGC 隐式标识写入/验收（`aigc_mark.py`）。当需要知道「fxai-common 是什么、哪些技能依赖它、它提供哪些函数」时使用。普通用户无需安装说明它的用法——它由 fxai-workflow / fxai-voiceover / fxai-comfyui-watcher / fxai-audio-video / fxai-digital-human-video / fxai-voiceover-script 自动 import。
+description: fxai 全系列技能共用的底层公共件（公共目录，没有可触发的能力）。提供 HTTP 统一出口、影调/接缝对齐、最终交付编码与码率获取。由 fxai-workflow / fxai-voiceover / fxai-comfyui-watcher / fxai-audio-video / fxai-digital-human-video 等自动 import。
 ---
 
 # fxai-common（公共目录）
@@ -12,15 +12,16 @@ description: fxai 全系列技能共用的底层公共件（**公共目录，不
 | `SKILL.md` | 本文件：本公共件是什么/谁依赖它/提供哪些函数/等任务纪律/ref 路径语义（代码层事实 + 指针） |
 | `fxai_common.py` | 函数实现，被别的技能 import；**不用通读**，只在改公共函数或排障时查对应函数 |
 | `video_tone.py` | **分段视频的影调/接缝对齐**（纯后处理，不依赖 8188）。拼段前段间跳色、画面发灰时用；算法与 `FxAiToneMatch` / `FxAiSeamColorMatch` 同口径 |
-| `video_encode.py` | **最终交付成片编码**：按「目标 1600 kbps、上限 1800 kbps」取参数、两遍编码、只判上界的码率验收。规格见 `fxai-standard/scripts/load_std_spec.py 12` |
-| `subtitle_style.py` | **ASS 字幕样式与字号档位的唯一真相源**：横屏按画面宽区间 ≤1400→32 / >1400→36、竖屏按画面宽区间 ≤960→32 / >960→40（离散档，2026-12-01 改），`ass_header()` 生成表头，`assert_fixed_header()` 门禁。MV / SRT 转换 / 字幕技能 / 短剧 / slide-video 全依赖它 |
+| `video_encode.py` | **最终交付编码 + 码率获取表**：按短边分档（流畅/标清/高清/超清/2K/4K，`BITRATE_TABLE` 唯一出处），每档给「区间 下限–上限 + 推荐目标」；默认按目标编码省体积，两遍编码、只判上界验收。规格见 `fxai-standard/scripts/load_std_spec.py 12` |
+| `master_build.py` | **母版生成入口（超分开关，默认开）**：`<原片\|项目目录> [--no-upscale]`；默认＝RelayVSR ×2 超分后压码率成母版并替换旧母版，`--no-upscale`＝原分辨率压码率成母版；两条路径共用码率获取表 |
+| `bitrate_guard.py` | **码率守门工具**：`--table` / `--get` / `<成片.mp4>` / `--compress` / `--json` / `--encode-args`；档位、验收判据与退出码以脚本为准 |
+| `subtitle_style.py` | **ASS 字幕样式与字号档位的唯一真相源**：`ass_header()` / `assert_fixed_header()`，档位判据以脚本为准；MV / SRT 转换 / 字幕技能 / 短剧 / slide-video 全依赖它 |
 | `subtitle_style_set.py` | **公共字幕色系集（唯一真相源）**：色系 = 文字字芯 + 光晕 + 流光带 + 星点 + 描边的整套颜色（薄荷青/粉紫流光/樱粉/冰蓝/香槟金/奶油暖黄/经典白），与动效模板正交，所有字幕/花字模板按 `theme` 名共用。`get_theme()` / `list_themes()` / `resolve_theme()` / `ass_colors()` / `add_theme()` / `export_themes_js()`；薄荷青 core/outline 由 `subtitle_style.py` 派生，ASS 与花字同色。新增色系命名规范：key 小写英文+连字符、label「中文名（适用场景）」、颜色 `#rrggbb`，校验写入后 `--export-js` 同步 |
 | `font_size.py` | **字号查询工具**：给尺寸（或给视频路径用 ffprobe 实测）返回档位、字号、字面高、下边距、单行容量。`python font_size.py 1280x768` / `--table` / `--scan 1280x768,1920x1080` / `--range 1000-1400` / `--video x.mp4` / `--json`；库调用 `pick(w,h)` / `pick_by_video(path)`。档位数值只读 `subtitle_style`，本文件不存字号 |
 | `screen_size.py` | **画面尺寸阈值唯一口径（全局常量）**：短边分档线 `SHORT_EDGE_SMALL=800` / `SHORT_EDGE_MEDIUM=1200` / `SHORT_EDGE_LARGE=1800`，横屏竖屏共用同一条线；`short_edge(w,h)` / `is_landscape(w,h)` / `is_small_short_edge(w,h)`（短边 ≤800，含 768）/ `is_small_height(h)`（高 <800，含 768）。`fxai-title-card/cardkit.py::TIERS` 的 upto 与仙宫云贴片缩字号阈值均引用它，其它技能做短边/横屏小尺寸判断统一 import 本模块，阈值只在本模块维护 |
-| `aigc_mark.py` | **所有最终交付视频的 AIGC 隐式标识**：`embed()` 写入 + `verify()` 回读验收 + 命令行验收门。字段规范见 `fxai-standard/scripts/load_std_spec.py 01`「成片品牌标识」 |
 | `rework.py` | **返修/指定生成的公共判定**：`parse_shots()` 取 1 起场景号，`plan_mode()` 区分「指定场景(不连续) / 连续区间 / 续跑 / 整片」，`is_rework()` 判是否只重渲一段 |
 | `rework_batch.py` | **返修编排器**：`--shots` 逐镜串行（无指定场景入口的技能用）；`--scenes` / `--start-index` / `--resume-from` 一次提交 |
-| `deliver_check.py` | **交付前自检**：素材 ASCII 名 / 分段目录布局 / 页面图片绝对路径 / ffmpeg 收尾与滤镜顺序 / 成片命名与时长 / AIGC 标识 / 码率，一条命令跑完。函数清单见 01 册 |
+| `deliver_check.py` | **交付前自检**：一次跑完全部交付判据，判据以脚本为准 |
 | `env_guard.py` | 换机器/给客户装时的环境守卫：缺「凤希AI伴侣」打下载指引、缺 pip 小包自动补。**只在这两种场景读**：① 技能要在新机器上跑起来 ② 改安装引导文案/下载链接 |
 | references/01-公共函数速查.md | 查它提供哪些函数：地址与代理 / HTTP / 环境守卫 / 口播文案 / 影调接缝 |
 | references/02-依赖与改动影响.md | 查谁在依赖它、改公共函数会波及哪些技能 |
@@ -65,23 +66,10 @@ fixed = video_tone.align(段列表, outdir="tmp/tone")   # 返回等长同序的
 产线不各自写 `-b:v` / `-crf`；交付前跑 `assert_delivery_bitrate()` 验收。
 函数清单见 01 册，规格与判据见 `fxai-standard/scripts/load_std_spec.py 12`。
 
-### AIGC 标识：隐式元数据 + 显式角标（`aigc_mark.py`）
-
-所有最终交付视频（成片 / 对比片 / 宣传样片）**显式角标与隐式元数据两样都要有**，本模块一处提供。
-
-- **隐式**：封装时走 `embed(path, project, author=None)`（幂等，`-c copy` 不动画面），交付前逐个走
-  `verify(path)`（`Label=1` 且字段齐全，缺键抛错）；命令行入口逐个验收并返回 0/1。
-- **显式**：`make_mark_png(out_png=None, text=None, font_size=None)` 现生成右下角品牌角标 PNG
-  （返回 `(png, 宽, 高)`，默认落系统临时目录），`mark_args(png)` 给 ffmpeg 输入参数，
-  `overlay_filter(base_label, idx)` 给 `overlay=W-w-24:H-h-24:shortest=1` 滤镜片段。
-  文案唯一来源 `brand.ai_mark_text`，位置/样式按规范固定，产线不另画一套、不硬编码品牌名。
-
-规则正文与字段规范只写 `fxai-standard/scripts/load_std_spec.py 01`「成片品牌标识」，产线只调用。
-
 ### 返修/指定生成（`rework.py` + `rework_batch.py`）
 
 三种跑法由 `rework.plan_mode()` 分开，别混：
-- **指定场景(不连续)**：场景号 1 起且有缺口 → 写进生成控制器「指定场景序号」，**一次提交**按填写顺序逐场生成；短剧 CLI 走 `--scene`。
+- **指定场景(不连续)**：场景号 1 起且有缺口 → 写进循环开始「指定序号」（界面可由生成控制器同名输入原样透传），**一次提交**按填写顺序逐场生成；短剧 CLI 走 `--scene`。
 - **连续区间**：`start_index/end_index`（0 起）→ 一次提交；场景号连成一段也强制走这条通道。
 - **续跑**：`resume_from`（0 起，与 `shot_progress` 的 `next_index` 同口径）→ 从断的那一镜继续向后。
 - **整片**：三者都不给 → `start=0, end=-1`。

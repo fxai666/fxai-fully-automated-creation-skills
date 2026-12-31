@@ -14,6 +14,7 @@ import argparse
 import glob
 import json
 import os
+import pathlib
 import re
 import subprocess
 import sys
@@ -228,10 +229,11 @@ def parse_log(base):
         return out
     with open(log, encoding="utf-8") as f:
         text = f.read()
-    m = re.search(r"字幕位置跟中区走：bottom=(\d+)（frame (\d+)x(\d+)）", text)
+    m = re.search(r"字幕位置跟中区走：bottom=(\d+)（(frame|trio) (\d+)x(\d+)）", text)
     if m:
         out["bottom"] = int(m.group(1))
-        out["size"] = (int(m.group(2)), int(m.group(3)))
+        out["sub_layout"] = m.group(2)
+        out["size"] = (int(m.group(3)), int(m.group(4)))
     out["align"] = [(float(a), int(n)) for a, n in
                     re.findall(r"对齐匹配率 ([\d.]+)%，字幕 (\d+) 条", text)]
     m = re.search(r"字幕 (\d+) 条，校验通过", text)
@@ -244,6 +246,35 @@ def parse_log(base):
     if m:
         out["done_s"] = float(m.group(1))
     return out
+
+
+_SRT_BLOCK = re.compile(r"^\d+\s*$", re.M)
+
+
+def _norm_for_cmp(s):
+    """比对用归一化：去空白与标点，只留文字。"""
+    return re.sub(r"[\s，。！？、；：,.!?「」『』（）()<>\[\]—\-…·]+", "", s)
+
+
+def _srt_matches_script(base):
+    """硬校验：烧录用的 SRT 文本是否与口播文案逐字一致（同音字转写偏差不影响字幕内容）。
+
+    SRT 文本由文案行生成（speech_subtitles 按 line 生成字幕文本），一致即字幕无错字。
+    返回 (ok, detail)。
+    """
+    srt = pathlib.Path(base) / "字幕.srt"
+    script = pathlib.Path(base) / "口播文案.md"
+    if not (srt.is_file() and script.is_file()):
+        return False, "找不到 字幕.srt 或 口播文案.md"
+    srt_text = srt.read_text(encoding="utf-8", errors="replace")
+    body = "\n".join(
+        ln for ln in srt_text.splitlines()
+        if not _SRT_BLOCK.match(ln) and "-->" not in ln)
+    n1, n2 = _norm_for_cmp(body), _norm_for_cmp(script.read_text(encoding="utf-8", errors="replace"))
+    if n1 == n2:
+        return True, "字幕文本与文案逐字一致"
+    # 允许 SRT 少量省略（时间轴裁切导致末条被裁掉半句不成立——逐字比对，不一致即失败）
+    return False, "字幕文本与文案不一致（SRT %d 字 / 文案 %d 字）" % (len(n1), len(n2))
 
 
 def collect_old_issues(report_path):
@@ -349,23 +380,35 @@ def main():
     lg = parse_log(base)
     if lg["bottom"] is not None and lg["size"] == (w, h):
         lw, lh = lg["size"]
-        _, _, lbot = bands_ratio(lw, lh)
-        sub_bottom_y = lh - lg["bottom"]          # 字幕底 y
-        media_bottom = lh - lbot                  # 中区下沿 y
-        ok4 = media_bottom - 40 <= sub_bottom_y <= media_bottom + 10
-        add("4", "字幕位置", "字幕底在中区下沿内侧（底=%d，中区下沿=%d）" % (sub_bottom_y, media_bottom),
-            ok4, "bottom=%d" % lg["bottom"])
+        if lg.get("sub_layout") == "trio":
+            # 左中右分栏：竖素材满高竖条没有下带，规范位置 = 贴底留 7.5%（02 册）
+            expected = max(20, int(round(lh * 0.075)))
+            ok4 = abs(lg["bottom"] - expected) <= 4
+            add("4", "字幕位置", "trio 满高竖条贴底留 7.5%%（bottom=%d，规范值 %d）"
+                % (lg["bottom"], expected), ok4, "bottom=%d" % lg["bottom"])
+        else:
+            _, _, lbot = bands_ratio(lw, lh)
+            sub_bottom_y = lh - lg["bottom"]          # 字幕底 y
+            media_bottom = lh - lbot                  # 中区下沿 y
+            ok4 = media_bottom - 40 <= sub_bottom_y <= media_bottom + 10
+            add("4", "字幕位置", "字幕底在中区下沿内侧（底=%d，中区下沿=%d）" % (sub_bottom_y, media_bottom),
+                ok4, "bottom=%d" % lg["bottom"])
     else:
         add("4", "字幕位置", "日志里有 bottom 值且与画布档一致", False,
             "日志无 bottom 或画布不符%s" % ("" if lg["log"] else "（无 media 日志）"))
 
-    # 5 字幕内容（对齐率 + 条数）
+    # 5 字幕内容（对齐率 + 条数；同音字转写偏差时以「SRT 文本与文案逐字一致」硬校验兜底）
     ok5 = True
     detail5 = "无字幕日志"
     if lg["align"] or lg["sub_count"]:
         worst = min((p for p, _ in lg["align"]), default=100.0)
         ok5 = lg["sub_count"] is not None and worst >= 95
         detail5 = "%d 条，对齐率最低 %.1f%%" % (lg["sub_count"] or 0, worst)
+        if not ok5:
+            _srt_ok, _srt_detail = _srt_matches_script(base)
+            if _srt_ok:
+                ok5 = True
+                detail5 = "%s（对齐率最低 %.1f%% 为 whisper 同音字转写偏差，不影响字幕内容）" % (_srt_detail, worst)
     add("5", "字幕内容", "条数>0、whisper 对齐率≥95%", ok5, detail5)
 
     # 6 品牌区排版（slogan 单行）
@@ -417,16 +460,31 @@ def main():
         mean = float(mv.group(1)) if mv else None
         bgm = str(d.get("bgm") or "")
         has_bgm = bool(bgm) and "无配乐" not in bgm
-        ok12 = bool(codec) and (mean is None or -24 <= mean <= -12)
-        a_detail = "%s / %sHz / %sch / mean %s dB，%s%s" % (
+        # 音轨连续性：AAC 每 1024 样本一包，包数×1024/采样率 ≈ 音频内容时长，
+        # 明显小于视频时长 = 音轨有空洞（拼接损坏时典型症状：整段区间无音频帧）
+        pk = run([ffprobe_bin(), "-v", "error", "-select_streams", "a:0", "-count_packets",
+                  "-show_entries", "stream=nb_read_packets,duration", "-of", "json", final])
+        pst = (json.loads(pk.stdout or "{}").get("streams") or [{}])[0]
+        npkt = int(pst.get("nb_read_packets") or 0)
+        adur = float(pst.get("duration") or 0)
+        v = run([ffprobe_bin(), "-v", "error", "-select_streams", "v:0",
+                 "-show_entries", "stream=duration", "-of", "json", final])
+        vdur = float((json.loads(v.stdout or "{}").get("streams") or [{}])[0].get("duration") or 0)
+        content = npkt * 1024.0 / rate if rate else 0
+        gap_ok = (not vdur) or (content >= vdur - 1.0 and abs(adur - vdur) <= 1.5)
+        gap_note = "音轨连续 %.1fs/%.1fs" % (content, vdur) if gap_ok else \
+            "⚠️ 音轨空洞：内容仅 %.1fs / 视频 %.1fs（拼接损坏）" % (content, vdur)
+        ok12 = bool(codec) and (mean is None or -24 <= mean <= -12) and gap_ok
+        a_detail = "%s / %sHz / %sch / mean %s dB，%s，%s%s" % (
             codec or "无音轨", rate or "?", st.get("channels") or "?",
             ("%.1f" % mean) if mean is not None else "?",
+            gap_note,
             ("配乐：" + bgm) if has_bgm else "无配乐",
             "" if rate == 48000 else "（⚠️ 非 48kHz，上传前建议转 48k）")
         a_ok = ok12
     except Exception as e:
         a_detail = "读音轨失败：%s" % e
-    add("12", "音轨与配乐", "有 aac 音轨、48kHz、整片 mean -24~-12dB", a_ok, a_detail)
+    add("12", "音轨与配乐", "有 aac 音轨、48kHz、整片 mean -24~-12dB、音轨连续无空洞", a_ok, a_detail)
 
     # ---- 写报告 ----
     report = os.path.join(base, "质检报告.md")

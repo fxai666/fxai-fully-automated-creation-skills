@@ -1929,8 +1929,8 @@ def build_workflow(shots,
     if scene_indices is not None:
         nums = _rework.validate_scene_indices(scene_indices, total=len(shots))
         _assert_scene_wiring(wf)
-        # 2026-12-21 口径：指定序号填到循环开始 743（index 输出真实索引），
-        # 不再填生成控制器 993 的「指定场景序号」（老查表链路已退役）。
+        # 2026-12-30 口径：生成控制器「指定序号」原样透传到循环开始 743；
+        # API 模板 743 保持 widget -1，由程序按指定场景直接写入 743.指定序号。
         wf["743"]["inputs"]["指定序号"] = ",".join(map(str, nums))
 
     # 1) 多场景数据（suppress_subtitles 在每条提示词末尾追加「画面字幕排除」约束；
@@ -2676,9 +2676,9 @@ def acceptance_raw(project_root, ep, title_hint=None, min_seconds=None, pid=None
             "已删除临时文件、未覆盖母版。请确认服务端已把全部段合并回整集后重试。"
             % (dur, float(min_seconds)))
     w, h = probe_video_size(stage)
-    raw = os.path.join(ep_dir, f"母版_{w}x{h}.mp4")
+    raw = os.path.join(ep_dir, f"原版_{w}x{h}.mp4")
     os.replace(stage, raw)
-    print("[命名] 母版按实测分辨率归位 ->", raw)
+    print("[命名] 原片按实测分辨率归位 ->", raw)
 
     mpath = os.path.join(project_root, "scenes_manifest.json")
     m = json.load(open(mpath, encoding="utf-8")) if os.path.exists(mpath) else {}
@@ -2725,6 +2725,16 @@ def _probe_video_meta(raw):
     }
 
 
+def _find_raw(ep_dir):
+    """定位本集原始合并片：优先 原版_*.mp4，兼容旧项目 母版_*.mp4。"""
+    import glob
+    c = sorted(glob.glob(os.path.join(ep_dir, "原版_*.mp4")))
+    if c:
+        return c[0]
+    c = sorted(glob.glob(os.path.join(ep_dir, "母版_*.mp4")))
+    return c[0] if c else ""
+
+
 def sync_delivery_spec(project_root, ep, raw=None):
     """把母版实测规格回写到本集交付清单（`发布/本集交付清单.md`）的母版行。
 
@@ -2734,9 +2744,9 @@ def sync_delivery_spec(project_root, ep, raw=None):
     import glob
     ep_dir = resolve_episode_dir(project_root, ep)
     if raw is None:
-        cands = sorted(glob.glob(os.path.join(ep_dir, "母版_*.mp4")))
+        cands = _find_raw(ep_dir)
         if not cands:
-            print("[清单] 未找到母版，跳过同步")
+            print("[清单] 未找到原片，跳过同步")
             return False
         raw = cands[0]
     md_path = os.path.join(ep_dir, "发布", "本集交付清单.md")
@@ -2775,10 +2785,10 @@ def rework_shot(project_root, ep, shot_no, shots, *, width=704, height=1280,
     import glob
     ep_dir = ep_dir or resolve_episode_dir(project_root, ep)
     if min_seconds is None:
-        old = sorted(glob.glob(os.path.join(ep_dir, "母版_*.mp4")))
+        old = _find_raw(ep_dir)
         if old:
             try:
-                od, _ = verify_video(old[0])
+                od, _ = verify_video(old)
                 min_seconds = max(30.0, od * 0.5)
             except Exception:
                 min_seconds = 30.0
@@ -2832,10 +2842,10 @@ def rework_scenes(project_root, ep, scenes, shots, *, width=704, height=1280,
             ensure_relay_for_rework(shots, "指定场景(不连续)", int(_s) - 1,
                                     save_dir=_save_dir, force=relay_force)
     if min_seconds is None:
-        old = sorted(glob.glob(os.path.join(ep_dir, "母版_*.mp4")))
+        old = _find_raw(ep_dir)
         if old:
             try:
-                od, _ = verify_video(old[0])
+                od, _ = verify_video(old)
                 min_seconds = max(30.0, od * 0.5)
             except Exception:
                 min_seconds = 30.0

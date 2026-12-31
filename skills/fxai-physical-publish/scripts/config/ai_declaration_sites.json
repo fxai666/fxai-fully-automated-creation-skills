@@ -1,0 +1,14 @@
+{
+  "抖音": {"path": "发布页 → 自主声明", "option": "内容由 AI 生成", "required": true, "note": "6 项单选；全页无「原创」选项，记 original: none"},
+  "快手": {"path": "发布页 → 内容声明", "option": "内容为 AI 生成", "required": true, "note": "位置在描述框下方"},
+  "视频号": {"path": "发表页 → 内容创作声明", "option": "含 AI 生成内容 / 内容由 AI 生成", "required": true, "note": "不选会限流，且事后难补"},
+  "百家号": {"path": "编辑页 → 创作声明", "option": "含 AI 生成内容", "required": true, "note": "不选只在顶部弹一行红字"},
+  "今日头条": {"path": "发布页 → 作品声明", "option": "AI 生成", "required": true, "note": "与「视频生成图文」相邻"},
+  "B 站": {"path": "投稿页 → 创作声明", "option": "含 AI 生成内容", "required": true, "note": "在页面底部，需要滚"},
+  "YouTube": {"path": "编辑页 → 视频元素 → Altered content", "option": "是 / 否", "required": true, "note": "英文界面 Altered content，中文「改编内容」/「合成内容」"},
+  "TikTok": {"path": "发布页 → 设置 → 显示更多 → AI 生成的内容", "option": "开关打开，弹窗点「开启」", "required": true, "note": "开关打开后还有一次说明弹窗，两层都要过"},
+  "百度贴吧": {"path": "视频贴不提供", "option": "", "required": false, "note": "视频贴弹层里内容声明整块 display:none，只有图文贴有「贴子含AI内容」；AI 标识写进标题"},
+  "知乎": {"path": "视频发布页 → 视频标记（必填）", "option": "弹窗「添加视频标记」→ 含AI生成内容 → 确认", "required": true, "note": "点「选择标记」后弹窗约 2 秒延迟；入口 zhihu.com/upload-video"},
+  "微博": {"path": "发布页 → 内容声明（必填）", "option": "含 AI 生成内容（可多选，勾完点「确定」）", "required": true, "note": "同页另有「类型」必填单选：原创 / 二创，选原创"},
+  "CSDN": {"path": "完全没有", "option": "", "required": false, "note": "视频发布页只有封面/标题/标签/简介四项，无任何声明入口；AI 标识写进标题开头与简介正文"}
+}

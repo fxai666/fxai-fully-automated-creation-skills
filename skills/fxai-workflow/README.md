@@ -49,12 +49,12 @@
 | `music-yue2-cover-api.json` | `Yue2音乐翻唱.json`（UI 版导出 API，去掉 FxAiBrandNotice 信息节点） | songcover | Yue2 音乐翻唱（参考音频抽 ABC 旋律，换风格/歌词重唱） | 占位符版（`fxai_audioinput`/`fxai_prompt`/`fxai_lyrics`/`fxai_seed`/`fxai_outputdir`） | fxai-yue2-cover（`resolve_wf("songcover","yue2")`）、极简画布 `songcover.json` |
 | `img-h3-process.json` | （新建，对齐 `img-qwen21-process.json` 占位符规范） | img | 图片处理(MiniMax H3) | 占位符版（`fxai_prompt`/`fxai_seed`/`fxai_imageinput`/`fxai_outputdir`/`fxai_width`/`fxai_height`） | fxai-comfyui-image-gen / fxai-scene-gen（`resolve_wf("scene","h3")`，规范见 `IMAGE_MODEL_SPEC`） |
 | `shortdrama-minimax-filmdrama-api.json` | `MiniMax影视剧场双采版V1API.json`（原 fxai-short-drama/assets） | shortdrama | 影视剧场(批量+合并) | 自包含 API 版 | fxai-short-drama（`drama_pipeline.DEFAULT_WORKFLOW`） |
+| `tts-minimax-h3-api.json` | `MiniMax无限时长配音.json`（UI 版导出 API，SetNode/GetNode 已展平，去音频管理器/信息公示中心/角色管理器/预览等界面节点，自动关机节点保持关闭态作结果触发） | tts | MiniMax H3 纯配音（六段式英文标题 + 台词时间轴 → 音频保存/合并+去噪） | 自包含 API 版（27 节点，合并节点 `音频去噪=true`） | fxai-voiceover（`resolve_wf("tts", "minimax-h3")` / `scripts/tts_h3.py`） |
 | `vc-melband-vocalsep-api.json` | 服务端「人声分离」工作流导出（fxai-toolkit 节点） | vc | 人声分离(Mel-Band RoFormer) | 自包含 API 版 | fxai-vocal-separate（`WF_VOCALSEP`，默认模型 `melband`） |
 | `vc-uvr-vocalsep-api.json` | （占位模板） | vc | 人声分离(换模型备用) | 占位模板 | 备用，不参与运行 |
 | `face-restore-lite.json` | `人脸精修轻量链V1API.json` | face | 人脸精修(全脸·分段) | 占位符版 | fxai-face-edit（`resolve_wf("facerestore")`，默认模型 `lite`，入口 `scripts/face_restore.py`） |
 | `h3-char-swap-api.json` | `凤希AI-H3角色替换循环分段V1.json` | face | 角色替换(整片换人换装·分段) | 占位符版 | fxai-face-edit（`resolve_wf("charswap")`，默认模型 `h3`，入口 `scripts/char_swap.py`） |
 | `upscale-relayvsr.json` | `视频超分RelayVSR.json`（UI 版） | upscale | 视频超分(分段·固定2×) | 占位符版 | fxai-video-upscale（`resolve_wf("upscale","relay")`，入口 `scripts/video_upscale.py`） |
-| `img-moss-process-api.json` | `MOSS-Image指令编辑API.json` | img | 图片指令编辑(在原图上改) | 自包含 API 版 | `resolve_wf("imgedit","moss")`，无独立技能入口，调用方直接提交 |
 
 ## 代码如何加载
 

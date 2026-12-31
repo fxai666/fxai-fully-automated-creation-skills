@@ -132,7 +132,7 @@ def parse_scene_order(text):
 
 
 def scene_arg(scenes):
-    """1 起场景号 → 生成控制器「指定场景序号」的逗号串（保留填写顺序）。"""
+    """1 起场景号 → 生成控制器「指定序号」的逗号串（保留填写顺序，原样透传给循环开始）。"""
     return ",".join(str(n) for n in parse_scene_order(scenes))
 
 

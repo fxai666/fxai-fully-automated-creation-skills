@@ -308,12 +308,18 @@ def _scan(project, root=None):
                 break
 
     finals, merged_file, final_file = [], "", ""
+    finals_mp4, merged_mp4 = [], []
     for x in sorted(base.glob("*.mp4")):
         finals.append({"file": rel(base, x), "size_kb": _kb(x)})
         if x.name.startswith("成片_"):
-            final_file = rel(base, x)
+            finals_mp4.append(x)
         elif x.name.startswith("合并_"):
-            merged_file = rel(base, x)
+            merged_mp4.append(x)
+    # 多个成片/合并并存时（换画布重出等）取最新修改时间的一个，避免 sorted 字典序误拿旧档
+    if finals_mp4:
+        final_file = rel(base, max(finals_mp4, key=lambda p: p.stat().st_mtime))
+    if merged_mp4:
+        merged_file = rel(base, max(merged_mp4, key=lambda p: p.stat().st_mtime))
 
     doc_files = []
     for nm in ("口播文案.md", "口播文案_标签.md", "字幕.srt", "字幕.ass"):
@@ -338,12 +344,24 @@ def write_delivery(project, root=None, extra=None, extra_md=None):
     """重建 交付清单.md + delivery.json（人读 + 机器读，同一份事实），落项目根。
 
     extra 进 delivery.json；extra_md 是追加到清单正文的若干行（如发布信息栏）。
+    重建时保留旧清单里**非本工具自有**的顶层键（如 tts_h3 登记的 `h3` 配音档位），
+    程序即文档：外部环节登记的产物信息合并前滚，下游一律从 delivery.json 读取。
     """
     d = _scan(project, root=root)
     L, base = d.pop("_L"), d.pop("_base")
+    jp = base / "delivery.json"
+    _OWN = {"project", "project_root", "generated_at", "kind", "dirs",
+            "audio", "image", "video", "doc", "_L", "_base"}
+    if jp.is_file():
+        try:
+            _old = json.loads(jp.read_text(encoding="utf-8"))
+            for k, v in _old.items():
+                if k not in _OWN and k not in (extra or {}):
+                    d[k] = v                      # 外部登记键合并前滚（extra 可覆盖）
+        except Exception:
+            pass                                  # 旧清单损坏不阻塞重建
     if extra:
         d.update(extra)
-    jp = base / "delivery.json"
     with open(jp, "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False, indent=2)
 

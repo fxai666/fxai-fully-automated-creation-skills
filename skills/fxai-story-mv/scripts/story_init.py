@@ -282,12 +282,18 @@ def write_project_def(path, song, theme, chars, char_rels, gcfg,
     # 人物走公用 views/；视频输出目录固定 sucai，写死在 story_render_shortdrama.py
     # 的 save_dir，不属于 project_def。此处仍是独立素材兜底目录，不填 sucai。
     sd = (gcfg.get("mv_server_subdir") or "shortdrama_yishengxiangyue")
+    _std = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                         '..', '..', 'fxai-standard', 'scripts'))
+    if _std not in sys.path:
+        sys.path.insert(0, _std)
+    from render_out_dirs import out_dir as _out_dir
     data = {
         "title": song,
         "slug": slug,
         "type": "story_mv",
         "theme": theme or song,
         "server_subdir": sd,
+        "video_subdir": _out_dir('storymv', 'fxai-story-mv'),
         "characters": {c: {"ref": char_rels.get(c, ""),
                            "shared": bool(char_rels.get(c))}
                        for c in chars},
@@ -342,6 +348,8 @@ def write_chain(path, gcfg, song="", sound_mode=None):
     p_needs = os.path.join(STD, "fxai-understand-needs", "scripts", "needs.py")
     p_h3 = os.path.join(STD, "fxai-h3-video-prompt", "scripts", "h3_prompt_operator.py")
     p_story_spec = os.path.join(SKILL_DIR, "scripts", "load_story_spec.py")
+    p_std_spec = os.path.join(STD, "fxai-standard", "scripts", "load_std_spec.py")
+    p_master_build = os.path.join(STD, "fxai-common", "master_build.py")
     p_film_spec = os.path.join(STD, "fxai-standard", "scripts", "load_film_spec.py")
     p_h3_spec = os.path.join(STD, "fxai-h3-video-prompt", "load_h3_spec.py")
     q = lambda s: '"%s"' % s.replace('"', '\\"')
@@ -354,6 +362,7 @@ def write_chain(path, gcfg, song="", sound_mode=None):
     _char_out = [] if _rels and all(str(r).startswith("views/") for r in _rels) else [FN.CHAR_IMAGE_1]
     # 规范已从 md 手册改为程序内置：spec 路牌改成可直接执行的加载命令。
     S = lambda *keys: "%s %s %s" % (Q, q(p_story_spec), " ".join(keys))
+    STDS = lambda *keys: "%s %s %s" % (Q, q(p_std_spec), " ".join(keys))
     # 影视公共规范（含 18 摄影指导路牌）由 fxai-standard 的加载器吐出，也是程序内置。
     F = lambda *keys: "%s %s %s" % (Q, q(p_film_spec), " ".join(keys))
     # H3 提示词写作规范（距离/幅度/落点 + 创作层→模型词表转译）：程序直读，不挂 md 手册。
@@ -374,7 +383,7 @@ def write_chain(path, gcfg, song="", sound_mode=None):
     # 链首「理解需求」由通用类 NeedsFlow 生成，gate 走 needs.py：对话澄清 + 用户确认才放行。
     intent = NeedsFlow(".").first_node(
         name="理解需求",
-        spec=[S("00"), "fxai-understand-needs/references/01-对话澄清与确认.md"],
+        spec=[S("00"), "fxai-understand-needs/load_needs_spec.py 01"],
         gate_cmd="%s %s . gate" % (Q, q(p_needs)),
         role="剧情MV需求分析师",
     )
@@ -467,6 +476,12 @@ def write_chain(path, gcfg, song="", sound_mode=None):
          "gate": "%s %s ." % (Q, q(p_render_gate)),
          "上报目标": "h3_prompt", "role": "H3提示词工程师"},
         # 剥离音轨（渲染后第一步）：删掉模板内置的音乐与音效 → 纯画面母版，再往下配我们的音频。
+        {"id": "master", "name": "母版生成", "source": "generate",
+         "run": "%s %s ." % (Q, q(p_master_build)),
+         "outputs": [V_MASTER],
+         "spec": ["%s %s --help" % (Q, q(p_master_build))],
+         "gate": "%s %s . --verify" % (Q, q(p_master_build)),
+         "上报目标": "render", "role": "H3提示词工程师"},
         {"id": "strip_audio", "name": "剥离音轨", "source": "generate",
          "run": "%s %s . --stage strip-audio" % (Q, q(p_post)),
          "outputs": [V_MASTER],
@@ -518,7 +533,7 @@ def write_chain(path, gcfg, song="", sound_mode=None):
          "gate": "%s %s . --verify" % (Q, q(p_purge))},
         {"id": "deliver", "name": "验收交付", "source": "generate", "run": "",
          "outputs": [V_FINAL],
-         "spec": [S("04")],
+         "spec": [S("04"), STDS("01")],
          "gate": "%s %s . --strict" % (Q, q(p_clean))},
     ]
     # 环节默认具名角色：每个环节都有 AI军团成员负责（角色缺口补齐）。

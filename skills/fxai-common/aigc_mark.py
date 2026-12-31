@@ -3,8 +3,8 @@
 
 共用实现放在 fxai-common，产线按 ../fxai-common 相对路径 import，只调用不复写字段。
 规则正文见 fxai-standard/scripts/load_std_spec.py 01 GB 45438-2025 §6.1＋附录 E。
-所有最终交付视频必须同时具备显式画面角标与本模块写入的隐式 AIGC 元数据；
-写成后强制回读校验，验收不过即停在交付前。只写进中间产物的不算。
+所有最终交付视频必须写入本模块的隐式 AIGC 元数据并强制回读校验，验收不过即停在交付前；
+右下角显式画面角标仅在全局配置 brand.ai_mark_text 有值时叠加，未配置不叠。只写进中间产物的不算。
 
 对外函数（隐式标识）：
     embed(path, project, author=None)  写入并回读校验，返回 AIGC 字符串
@@ -24,7 +24,7 @@
 
 命令行：
     python -B aigc_mark.py --get                 读取当前角标设置
-    python -B aigc_mark.py --set "凤希AI生成"     设置角标文案（写入全局配置）
+    python -B aigc_mark.py --set <角标文案>        设置角标文案（写入全局配置）
     python -B aigc_mark.py --clear               清除角标设置（关闭右下角叠加）
     python -B aigc_mark.py <视频> [<视频> ...]    隐式标识验收门（0=全过 / 1=有未过）
 """

@@ -15,6 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SKILLS = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(SKILLS, "fxai-standard", "scripts"))
+import dance_bgm as BGM  # noqa: E402
 import dance_spec_data as D  # noqa: E402
 import file_index as FI  # noqa: E402
 import video_chain_naming as NAMING  # noqa: E402
@@ -87,14 +88,21 @@ def gate_beat(project):
     for k in ("bpm", "duration", "segments"):
         if not d.get(k):
             errs.append("制作.json 缺 %s" % k)
+    pad = float(d.get("bgm_generate_pad") or 0)
+    if pad + 1e-6 < BGM.BGM_GENERATE_PAD:
+        errs.append("配乐生成余量不足：登记 %.2fs，须 ≥ %.1fs" % (pad, BGM.BGM_GENERATE_PAD))
     wav = os.path.join(project, "dance_bgm.wav")
     if not os.path.isfile(wav):
         errs.append("缺 dance_bgm.wav")
     elif d.get("duration"):
         with wave.open(wav, "rb") as w:
             real = w.getnframes() / float(w.getframerate())
-        if abs(real - float(d["duration"])) > 0.2:
-            errs.append("音轨时长不符：实测 %.3fs / 计划 %.3fs" % (real, float(d["duration"])))
+        visual = float(d["duration"])
+        if abs(real - visual) > 0.2:
+            errs.append("音轨时长不符：实测 %.3fs / 计划 %.3fs" % (real, visual))
+        if abs(float(d.get("bgm_duration") or 0) - real) > 0.2:
+            errs.append("配乐时长登记不符：制作.json.bgm_duration=%s / 实测 %.3fs"
+                        % (d.get("bgm_duration"), real))
     if d.get("segments"):
         sk = os.path.dirname(os.path.dirname(HERE))
         sys.path.insert(0, os.path.join(sk, "fxai-story-mv", "scripts"))
@@ -152,15 +160,13 @@ def gate_package(project):
         return _fail(["缺成片（按公共命名规范 %s 查找）" % NAMING.COMMON["assemble"]["artifact"]])
     _check_final_name(p, errs)
     try:
-        out = subprocess.check_output(
-            ["ffprobe", "-v", "error", "-show_format", "-of", "json", p],
-            text=True, encoding="utf-8", errors="replace")
-        info = json.loads(out).get("format", {})
-        br = int(info.get("bit_rate") or 0)
-        if br and br > 1800000:
-            errs.append("总比特率 %d kbps 超 1800 kbps" % (br // 1000))
         sk = os.path.dirname(os.path.dirname(HERE))
         sys.path.insert(0, os.path.join(sk, "fxai-common"))
+        import video_encode as VENC
+        chk = VENC.check_file(p)
+        if not chk["ok"]:
+            errs.append("总比特率 %.0f kbps 超「%s」档上限 %d kbps（短边 %dpx）" % (
+                chk["kbps"], chk["tier"] or "兜底", chk["tier_max_kbps"], chk["short_side"]))
         import aigc_mark as M
         M.verify(p)
         _check_head_cover(project, p, COVER_FRAMES, float(d.get("fps") or 24), errs)

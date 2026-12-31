@@ -25,6 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 SPECS_DIR = os.path.normpath(os.path.join(HERE, "..", "specs"))
+from workflow_spec_data import LABELS as WF_LABELS, TEXT as WF_TEXT
 if SPECS_DIR not in sys.path:
     sys.path.insert(0, SPECS_DIR)
 
@@ -54,6 +55,8 @@ def _ensure():
         ("clean-01", "spec_clean_01"),
     ]:
         _SPEC[key] = _load_spec(mod)
+    for key, text in WF_TEXT.items():
+        _SPEC[key] = (WF_LABELS[key], text)
 
 
 LABELS = {
@@ -63,6 +66,11 @@ LABELS = {
     "h3-02": "Ref2VA多参考",
     "std-01": "产出铁律",
     "clean-01": "人工判断与例外",
+    "05": "人脸精修ComfyUI链",
+    "08": "全场景替换工作流",
+    "09": "指定人物删除",
+    "10": "主体替换工作流",
+    "11": "只换脸工作流",
 }
 
 

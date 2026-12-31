@@ -23,7 +23,7 @@ MV 多参考固定 1280×768（5:3），封面母版 1920×1080（16:9），抖�
 用法：
     python video_fit.py 源.mp4 --print
     python video_fit.py 源.mp4 --size 1080x1920 --fit fill --align center
-    python video_fit.py 源.mp4 --size 1280x768 --cover 封面_1920x1080.png
+    python video_fit.py 源.mp4 --size 1280x768 --cover 横版_1920x1080.png
     python video_fit.py 源.mp4 --max-edge 1920 --out 成片_1920x1152_适配版.mp4
     python video_fit.py 源.mp4 --size 1280x720 --dry-run
 """
@@ -177,7 +177,7 @@ def main(argv=None):
             a.cover, tmp, out=os.path.join(_tmpd, "fxai_head_%d_%dx%d.png"
                                            % (os.getpid(), tw, th)))
         # 一次成型：拼封面段 + 右下角 AI 角标 + 1600k 交付编码 + 隐式标识
-        # （ass=None → 不烧字幕，尺寸改完的片通常已烧过；角标默认叠，源片已带时传 --no-mark）
+        # （ass=None → 不烧字幕，尺寸改完的片通常已烧过；角标按全局配置决定，源片已带时传 --no-mark）
         proj = a.aigc_project or os.path.splitext(os.path.basename(out))[0]
         _poster.finish_with_cover(card, tmp, None, out, frames=max(1, int(a.frames)),
                                   mark=not a.no_mark, project=proj)

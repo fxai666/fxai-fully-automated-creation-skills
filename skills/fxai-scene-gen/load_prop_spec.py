@@ -26,6 +26,7 @@ if DATA_DIR not in sys.path:
 from prop_spec_data import (
     LABEL, TEXT, SIZE_RULES, TYPE_KEYWORDS, BG_WHITE, BG_CONTRAST,
     PROP_DEF_TPL, PROP_KEEP_TPL, KEEP_PROP_RE, prop_type, prop_size,
+    SCENE_SPEC_TEXT,
 )
 
 KEY = 'prop-ref'
@@ -83,6 +84,7 @@ def main():
     p = argparse.ArgumentParser(description='道具参考图规范加载器（程序即规范）')
     p.add_argument('--list', action='store_true')
     p.add_argument('--size', metavar='道具名/描述')
+    p.add_argument('--scene-spec', action='store_true')
     p.add_argument('--stamp', metavar='项目根')
     p.add_argument('--check-stamp', metavar='项目根')
     a = p.parse_args()
@@ -92,6 +94,10 @@ def main():
     if a.size:
         typ, (w, h) = prop_type(a.size)
         print('%s -> 类型 %s -> 尺寸 %dx%d' % (a.size, typ, w, h))
+        return 0
+    if a.scene_spec:
+        print('===== 场景规格说明已加载 =====\n')
+        print(SCENE_SPEC_TEXT.rstrip())
         return 0
     if a.stamp:
         return cmd_stamp(a.stamp)

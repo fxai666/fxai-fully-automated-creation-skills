@@ -52,7 +52,7 @@ python scripts/ecommerce_feed.py check <项目根>
 6. 分镜表最小字段集：镜号 / 时长 / 画面内容 / 景别 / 运镜 / 逐字口播 / 字幕花字 / 音效BGM / 备注；画面描述只写可见实物与动作。
 7. 字幕静音可看懂、单条 ≤12 汉字，商品名、规格、价格逐字校对；口播先念后拍，领夹麦优先，采样 ≥48 kHz、信噪比 ≥20 dB。
 8. 画面内文字后期添加；实测读数不剪不修、与包装标示同框，订单与快递面单隐私打码。
-9. 卖点文案、口播稿、镜内台词、信息贴片、字幕、标题、封面字与花字提交前逐条过 `ad_compliance.audit()` / `audit_lines()`；商品档案与商品供料包组装自动过同一门禁，项目红线从 `制作.json.banned_words` 或 `禁语清单.json` 读。广告法禁词字面量、投放声明字面量与 AI 标识字面量由对应程序与当次投放要求运行时注入，本层只保留指针（见 `COMPLIANCE_POINTERS`）。
+9. 卖点文案、口播稿、镜内台词、信息贴片、字幕、标题、封面字与花字提交前逐条过 `ad_compliance.audit()` / `audit_lines()`；商品档案与商品供料包组装自动过同一门禁，项目红线从 `制作.json.banned_words` 或 `禁语清单.json` 读。广告法禁词字面量、投放声明字面量由对应程序与当次投放要求运行时注入，本层只保留指针（见 `COMPLIANCE_POINTERS`）。
 10. 参数与功效表述与包装标示、详情页、检测报告逐项核对并保留可查出处；出处未落实降级为创意表达。被比较价格取本渠道真实成交记录，赠品品名数量与活动口径核对；称重与对比镜头一镜拍完、读数不剪不修、与包装标示同框。
 11. 供料包作为创意层派单卡交接物注入下游；场景数、镜数、镜长、资产登记与门禁由所选产线按自身规则推导，本层供料不覆盖管线算法。
 12. 资源引用只填服务端相对路径 `<子目录>/<文件名>`；素材名按 `商品ID_镜头类型_版本号` 或 `商品ID_投放位_比例_版本号`。
@@ -68,7 +68,6 @@ python scripts/ecommerce_feed.py check <项目根>
 |---|---|
 | 创意五步、方案包、派单卡与 launch 分派 | `fxai-creative-dev` |
 | 广告法合规词表与红线判据 | `fxai-ad-video/scripts/ad_compliance.py` |
-| AI 显式与隐式标识 | `fxai-common/aigc_mark.py` |
 | 商品图与封面出图 | `fxai-image-design` / `fxai-poster` / `fxai-scene-gen` |
 | 画面可拍、拍摄组接、H3 写作 | `fxai-standard/scripts/load_shootable.py` / `load_film_spec.py` / `fxai-h3-video-prompt` |
 | 生成产线 | `fxai-ad-video` / `fxai-digital-human-video` / `fxai-short-drama` / `fxai-slide-video` |

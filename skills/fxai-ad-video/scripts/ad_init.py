@@ -54,6 +54,8 @@ H3_NODE = _load("h3_pipeline_node", os.path.join("fxai-h3-video-prompt", "script
                 "h3_pipeline_node")
 NAMING = _load("video_chain_naming", os.path.join("fxai-standard", "scripts", "video_chain_naming.py"),
                "video_chain_naming")
+RSD = _load("render_out_dirs", os.path.join("fxai-standard", "scripts", "render_out_dirs.py"),
+            "ad_render_out_dirs")
 NeedsFlow = _load("needs", os.path.join("fxai-understand-needs", "scripts", "needs.py"),
                   "ad_needs").NeedsFlow
 
@@ -96,13 +98,17 @@ def write_making(path, orientation, route, duration, brand, narrative="", sound_
         f.write("\n")
 
 
-def write_project_def(path, project, brief, orientation, route, duration, brand, narrative="", sound_mode=""):
-    slug = re.sub(r"[^A-Za-z0-9_]+", "_", project).strip("_") or "ad"
+def write_project_def(path, project, brief, orientation, route, duration, brand,
+                      narrative="", sound_mode="", slug=""):
+    slug, server_sd, video_sd = RSD.project_dirs(
+        project, category="ad", skill="fxai-ad-video", slug=slug)
     mode = _sound_mode(narrative, sound_mode)
     data = {
         "title": project,
         "slug": slug,
         "type": "ad",
+        "server_subdir": server_sd,
+        "video_subdir": video_sd,
         "theme": brief or project,
         "route": route or "",
         "narrative_mode": narrative or "",
@@ -171,6 +177,7 @@ def write_chain(path, gcfg, project, orientation, narrative="", sound_mode=""):
     def SP(*keys):  return "%s %s %s" % (Q, q(LOAD), " ".join(keys))
     def TPL(name):  return "%s %s --template %s" % (Q, q(LOAD), q(name))
     STD_LOAD = os.path.join(PARENT, "fxai-standard", "scripts", "load_std_spec.py")
+    MASTER_BUILD = os.path.join(PARENT, "fxai-common", "master_build.py")
     def SSP(*keys):  return "%s %s %s" % (Q, q(STD_LOAD), " ".join(keys))
 
     # 供料层加载命令：每环节开工时 chain_run 真实执行，把该环节要消费的物料喂给模型。
@@ -204,7 +211,7 @@ def write_chain(path, gcfg, project, orientation, narrative="", sound_mode=""):
     # 链首「理解需求」：全管线通用 NeedsFlow，用户确认后门禁才放行。
     intent = NeedsFlow(".").first_node(
         name="理解需求",
-        spec=["fxai-understand-needs/references/01-对话澄清与确认.md"],
+        spec=["fxai-understand-needs/load_needs_spec.py 01"],
         gate_cmd="%s %s . gate" % (Q, q(NEED)),
         role="广告需求分析师",
     )
@@ -256,6 +263,11 @@ def write_chain(path, gcfg, project, orientation, narrative="", sound_mode=""):
          "intermediates": [FN.video_name(FN.VIDEO_BASE_MASTER, proj_dir, orientation)],
          "spec": [SP("06"), TPL("时间线"), SSP("10")], "feeds": FEE("visual", "剪辑师"),
          "gate": gate("画面混排"), "role": "剪辑师"},
+        {"id": "master", "name": "母版生成", "source": "generate",
+         "run": "%s %s ." % (Q, q(MASTER_BUILD)),
+         "outputs": [FN.video_name(FN.VIDEO_BASE_MASTER, proj_dir, orientation)],
+         "spec": ["%s %s --help" % (Q, q(MASTER_BUILD))],
+         "gate": "%s %s . --verify" % (Q, q(MASTER_BUILD)), "role": "渲染执行"},
         {"id": "package", "name": "后期包装", "source": "generate", "run": run("后期包装"),
          "outputs": [FN.BRAND_INFO, FN.INFOCARD, FN.COVER_JSON],
          "spec": [SP("05"), TPL("品牌信息"), TPL("信息贴片")], "feeds": FEE("package", "视觉设计师"),
@@ -273,7 +285,7 @@ def write_chain(path, gcfg, project, orientation, narrative="", sound_mode=""):
          "gate": gate("收尾清理"), "role": "制片人"},
         {"id": "deliver", "name": "验收交付", "source": "generate", "run": run("验收交付"),
          "outputs": [V_FINAL, FN.DELIVERY_MD],
-         "spec": [SP("06"), TPL("交付清单")], "feeds": FEE("deliver", "交付质检官"),
+         "spec": [SP("06"), TPL("交付清单"), SSP("01")], "feeds": FEE("deliver", "交付质检官"),
          "gate": gate("验收交付"), "role": "交付质检官"},
     ]
 
@@ -353,6 +365,7 @@ def main():
                     help="声音三模式：内置台词 / 外置配音 / 内置解说")
     ap.add_argument("--duration", default=0, type=float, help="目标时长秒数")
     ap.add_argument("--brand", default="", help="客户/品牌名")
+    ap.add_argument("--slug", default="", help="项目真实 token（字母/数字/下划线，用于派生 server_subdir）")
     args = ap.parse_args()
 
     ws = _workspace()
@@ -367,7 +380,7 @@ def main():
                  args.route, args.duration, args.brand, args.narrative, args.sound_mode)
     write_project_def(os.path.join(proj, FN.PROJECT_DEF), args.project, args.brief,
                       args.orientation, args.route, args.duration, args.brand,
-                      args.narrative, args.sound_mode)
+                      args.narrative, args.sound_mode, args.slug)
     write_ad_brief(os.path.join(proj, FN.AD_BRIEF), args.project, args.brand,
                    args.route, args.duration, args.orientation, args.narrative, args.sound_mode)
     write_chain(os.path.join(proj, FN.CHAIN_NAME), gcfg, args.project, args.orientation,

@@ -32,7 +32,7 @@ agent_created: true
 
 ## 执行标准
 
-`dh_pipeline.py` 产出 `成片_{W}x{H}.mp4` 为中间成片；交付物是 `成片_最终_{W}x{H}.mp4`。
+`dh_pipeline.py` 产出中间成片；交付命名见 `fxai-standard/scripts/video_chain_naming.py`，由 `fxai-common/deliver_check.py` 验。
 
 | 步 | 做什么 / 怎么跑 |
 |---|---|

@@ -32,6 +32,9 @@ PROP_LOADER = os.path.join(os.path.dirname(HERE), "fxai-scene-gen", "load_prop_s
 SHOT_LOGIC_LOADER = os.path.join(HERE, "load_shot_logic_spec.py")
 ENGINE_SCRIPT = os.path.join(os.path.dirname(HERE), "fxai-video-engine", "scripts", "video_engine.py")
 SKILLS = os.path.dirname(HERE)
+if os.path.join(SKILLS, "fxai-standard", "scripts") not in sys.path:
+    sys.path.insert(0, os.path.join(SKILLS, "fxai-standard", "scripts"))
+MASTER_BUILD = os.path.join(SKILLS, "fxai-common", "master_build.py")
 NEEDS = os.path.join(os.path.dirname(HERE), "fxai-understand-needs", "scripts", "needs.py")
 FILE_INDEX = os.path.join(SKILLS, "fxai-standard", "scripts", "file_index.py")
 # 跨产线通用表达方式：内置台词＝镜内人物对白；外置语音＝画外旁白/配音，画面只做演绎
@@ -92,6 +95,11 @@ def _q(s):
 def _entry(task, action):
     """环节对外只有统一入口签名：task_entry.py <任务名> run|gate。"""
     return "%s %s %s %s" % (_q(sys.executable), _q(ENTRY), task, action)
+
+
+def _mb(name, *extra):
+    tail = " ".join(_q(x) for x in extra)
+    return " ".join(x for x in (_q(sys.executable), _q(MASTER_BUILD), _q(name), tail) if x)
 
 
 def _spec(*keys):
@@ -286,12 +294,13 @@ def build_tasks(ep_dir, width=704, height=1280, expression="内置台词"):
     if expression not in EXPRESSIONS:
         raise ValueError("未知表达方式 %s；仅支持 %s" % (expression, "/".join(EXPRESSIONS)))
     vo = (expression == "外置语音")
-    master = NAMING.master_video(width, height)
-    final_plain = NAMING.final_video_plain(width, height)
+    original = NAMING.original_video(width, height)
+    master = NAMING.master_video(width * 2, height * 2)
+    final_plain = NAMING.final_video_plain(width * 2, height * 2)
     # 链首「理解需求」由通用类 NeedsFlow 生成，gate 经统一入口走 needs.py：对话澄清 + 用户确认才放行。
     intent = NeedsFlow(ep_dir).first_node(
         name="理解需求",
-        spec=["fxai-understand-needs/references/01-对话澄清与确认.md"],
+        spec=["fxai-understand-needs/load_needs_spec.py 01"],
         gate_cmd=_entry("intent", "gate"),
     )
     return [
@@ -314,18 +323,23 @@ def build_tasks(ep_dir, width=704, height=1280, expression="内置台词"):
          "outputs": [NAMING.standard("h3_prompt")["artifact"]], "spec": [_spec("01", "02", "04"), _film_spec("16"), _film_spec("19"), _film_spec("21"), _film_spec("22"), _film_spec("23"), _film_spec("25"), _film_spec("26"), _film_spec("27"), _h3_spec(), _prop_spec(), _shot_logic_spec()],
          "gate": _entry(NAMING.standard("h3_prompt")["id"], "gate")},
         {"id": "render", "name": "逐镜渲染与合并", "source": "generate", "role": "摄影指导",
-         "outputs": [master], "spec": [_spec("04", "06")],
+         "outputs": [original], "spec": [_spec("04", "06")],
          "gate": _entry("render", "gate")},
+        {"id": "master", "name": "母版生成", "source": "generate", "role": "摄影指导",
+         "run": _mb(original),
+         "outputs": [master],
+         "spec": [_q(sys.executable) + " " + _q(MASTER_BUILD) + " --help"],
+         "gate": _mb(original, "--verify")},
         {"id": "post", "name": "字幕封面", "source": "generate", "role": "后期",
          "outputs": [final_plain], "spec": [_spec("03", "06"), _film_spec("20")] + ([_engine_spec("03")] if vo else []),
          "gate": _entry("post", "gate"),
          **({"run": _entry("post", "run")} if vo else {})},
         ADVIS.node(width, height),
         {"id": "cleanup", "name": "收尾清理", "source": "generate",
-         "run": _entry("cleanup", "run"), "outputs": [master], "spec": [_spec("06")],
+         "run": _entry("cleanup", "run"), "outputs": [master, NAMING.original_video(width, height)], "spec": [_spec("06")],
          "gate": _entry("cleanup", "gate")},
         {"id": "deliver", "name": "验收交付", "source": "generate", "role": "交付",
-         "outputs": [final_plain], "spec": [_spec("06")],
+         "outputs": [final_plain, master, NAMING.original_video(width, height)], "spec": [_spec("06")],
          "gate": _entry("deliver", "gate")},
     ]
 

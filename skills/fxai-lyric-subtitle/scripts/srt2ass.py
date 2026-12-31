@@ -61,7 +61,7 @@ def convert(srt, out, size="768x1280", style=None):
     """纯函数入口：返回 (ass_path, fontsize)。字号固定，不接受任何覆盖参数。"""
     w, h = [int(x) for x in size.lower().split("x")]
     header = _style.ass_header(w, h, style=style)
-    fs = _style.assert_fixed_header(header, w, h)
+    fs = _style.assert_fixed_header(header, w, h, style=style)
     lines = [header]
     for s, e, body in parse_srt(srt):
         lines.append("Dialogue: 0,%s,%s,Default,,0,0,0,%s"

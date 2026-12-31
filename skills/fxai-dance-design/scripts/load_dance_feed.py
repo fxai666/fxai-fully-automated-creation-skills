@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """舞蹈公共供料层加载器：按供料方式输出全部舞蹈资料正文与程序数据。
 
-真源唯一：references/01–10.md + data/*.json，本文件不复制正文。
+真源唯一：scripts/dance_spec_data.py + data/*.json，本文件不复制正文。
 """
 import argparse
 import hashlib
@@ -14,8 +14,10 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-REF = os.path.join(ROOT, "references")
 DATA = os.path.join(ROOT, "data")
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+from dance_spec_data import BOOKS as BOOK_TEXT
 
 BOOKS = {
     "skeleton": "01-舞蹈动作三段骨架.md",
@@ -29,6 +31,7 @@ BOOKS = {
     "musicality": "09-卡点八拍与音乐性.md",
     "space": "10-队形构图与空间调度.md",
     "camera": "11-舞蹈镜头设计与拍摄方式.md",
+    "duet": "12-双人舞编排供料.md",
 }
 DATAS = {
     "glossary": "glossary.json",
@@ -38,17 +41,17 @@ DATAS = {
     "camera_data": "camera.json",
 }
 STAGES = {
-    "plan": ("skeleton", "style_base", "styles", "formation_base", "lexicon"),
-    "style": ("style_base", "styles", "styles_data"),
+    "plan": ("skeleton", "style_base", "styles", "duet", "formation_base", "lexicon"),
+    "style": ("style_base", "styles", "duet", "styles_data"),
     "choreography": ("skeleton", "style_base", "beat_base", "formation_base",
-                     "technique", "musicality", "space", "camera", "lexicon",
+                     "technique", "musicality", "space", "camera", "duet", "lexicon",
                      "glossary", "beats", "styles_data", "choreography_data", "camera_data"),
     "technique": ("technique", "choreography_data"),
     "beat": ("beat_base", "musicality", "beats", "choreography_data"),
-    "formation": ("formation_base", "space", "choreography_data"),
+    "formation": ("formation_base", "space", "duet", "choreography_data"),
     "camera": ("camera", "camera_data", "contract"),
     "storyboard": ("skeleton", "beat_base", "formation_base", "musicality",
-                   "space", "camera", "contract", "camera_data"),
+                   "space", "camera", "duet", "contract", "camera_data"),
     "h3_prompt": ("skeleton", "beat_base", "formation_base", "musicality", "space",
                   "camera", "lexicon", "contract", "glossary", "beats", "camera_data"),
     "terms": tuple(DATAS),
@@ -59,7 +62,7 @@ STAGES = {
 CONTRACT = {
     "程序": "load_dance_feed.py",
     "职责": "舞蹈动作编排与镜头设计公共供料层，供所有视频产线涉及舞蹈镜时直读",
-    "真相源": "fxai-dance-design/references/01–11.md + data/glossary,beats,styles,choreography,camera.json",
+    "真相源": "fxai-dance-design/scripts/dance_spec_data.py + data/glossary,beats,styles,choreography,camera.json",
     "供料方式": sorted(STAGES),
     "取数": "python <fxai-dance-design>/scripts/load_dance_feed.py <供料方式> [--query 关键词]",
     "验真": "--stamp <供料方式> <项目> / --check-stamp <供料方式> <项目>",
@@ -75,15 +78,15 @@ def _data_json(name):
     return json.loads(_read(os.path.join(DATA, name)))
 
 
-def _source_path(key):
-    return os.path.join(REF if key in BOOKS else DATA, BOOKS.get(key) or DATAS.get(key))
+def _source_text(key):
+    return BOOK_TEXT[key] if key in BOOKS else _read(os.path.join(DATA, DATAS[key]))
 
 
 def fingerprint(stage):
     keys = STAGES.get(stage)
     if keys is None:
         return ""
-    parts = ["%s:%s" % (k, hashlib.sha256(_read(_source_path(k)).encode("utf-8")).hexdigest()[:16]) for k in keys]
+    parts = ["%s:%s" % (k, hashlib.sha256(_source_text(k).encode("utf-8")).hexdigest()[:16]) for k in keys]
     return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()[:16]
 
 
@@ -96,7 +99,7 @@ def render(stage, query=""):
     keys = STAGES.get(stage)
     if keys is None:
         return ""
-    out = [_read(_source_path(k)).strip() if k in BOOKS else _data_block(k) for k in keys]
+    out = [BOOK_TEXT[k].strip() if k in BOOKS else _data_block(k) for k in keys]
     if stage == "query" and query:
         res = subprocess.run(
             [sys.executable, os.path.join(HERE, "dance_route.py"), "glossary", "--query", query],
@@ -156,11 +159,14 @@ def cmd_check_stamp(stage, project):
 
 def validate():
     errs = []
-    for k in list(BOOKS) + list(DATAS):
-        p = _source_path(k)
+    for k in BOOKS:
+        if k not in BOOK_TEXT:
+            errs.append("缺正文真源：%s" % k)
+    for k in DATAS:
+        p = os.path.join(DATA, DATAS[k])
         if not os.path.isfile(p):
             errs.append("缺真源：%s" % p)
-        elif k in DATAS:
+        else:
             try:
                 _data_json(DATAS[k])
             except Exception as exc:

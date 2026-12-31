@@ -20,6 +20,7 @@ import render_out_dirs as RSD  # noqa: E402
 import video_chain_naming as NAMING  # noqa: E402
 
 # 立项阶段尚无实测分辨率，任务链输出用公共命名登记模板占位
+ORIGINAL_TEMPLATE = NAMING.pattern("original_video").format(w="<宽>", h="<高>")
 MASTER_TEMPLATE = NAMING.pattern("master_video").format(w="<宽>", h="<高>")
 FINAL_TEMPLATE = NAMING.COMMON["assemble"]["artifact"]
 COVER_TEMPLATE = NAMING.pattern("cover_image").format(w="<宽>", h="<高>")
@@ -87,9 +88,11 @@ def build_chain(project, name, brief, bpm, duration, pipeline, style):
          [FR.layer_feed("dance", "h3_prompt", "H3提示词工程师", "动作术语、卡点链、队形与落点"),
           FR.layer_feed("h3_spec", "writing", "H3提示词工程师", ""),
           FR.layer_feed("h3_spec", "camera", "H3提示词工程师", "")]),
-        ("render", "渲染出片", "generate", [MASTER_TEMPLATE],
+        ("render", "渲染出片", "generate", [ORIGINAL_TEMPLATE],
          [S("05")], "渲染执行", "h3_prompt",
          [FR.layer_feed("dance", "terms", "H3提示词工程师", "仅舞蹈镜触发：术语与卡点数据")]),
+        ("master", "母版生成", "generate", [MASTER_TEMPLATE],
+         [_cmd("fxai-common/master_build.py", "--help")], "渲染执行", "render", None),
         ("cover", "生成封面", "generate", [COVER_TEMPLATE, COVER_HORIZ, COVER_PORTRAIT],
          [S("06")], "美术指导", "render", None),
         ("package", "成片封装", "generate", [FINAL_TEMPLATE],
@@ -98,14 +101,14 @@ def build_chain(project, name, brief, bpm, duration, pipeline, style):
          [S("07")], "项目清理", "package", None),
         ("overview", "编排总览", "generate", ["编排总览.html"],
          [S("07")], "编排总览", "package", None),
-        ("deliver", "验收交付", "generate", [FINAL_TEMPLATE, COVER_TEMPLATE, COVER_HORIZ,
+        ("deliver", "验收交付", "generate", [FINAL_TEMPLATE, MASTER_TEMPLATE, ORIGINAL_TEMPLATE, COVER_TEMPLATE, COVER_HORIZ,
                                           COVER_PORTRAIT, "交付清单.md", "编排总览.html"],
-         [S("07")], "交付验收", "overview", None),
+         [S("07"), _cmd("fxai-standard/scripts/load_std_spec.py", "01")], "交付验收", "overview", None),
     ]
     py = _q(sys.executable)
     needs = os.path.join(SKILLS, "fxai-understand-needs", "scripts", "needs.py")
     intent = NeedsFlow(".").first_node(
-        name="理解需求", spec=[S("00"), "fxai-understand-needs/references/01-对话澄清与确认.md"],
+        name="理解需求", spec=[S("00"), "fxai-understand-needs/load_needs_spec.py 01"],
         gate_cmd="%s %s . gate" % (py, _q(needs)), role="舞蹈需求分析师")
     tasks = [intent]
     for tid, tname, src, outs, spec, role, upstream, feeds in task_defs:

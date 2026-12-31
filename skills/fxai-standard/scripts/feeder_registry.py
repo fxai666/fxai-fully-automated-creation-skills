@@ -136,8 +136,9 @@ REGISTRY = {
             "fxai-dance-design/scripts/load_dance_feed.py", "--check-stamp", stage, _q(proj)),
         "加载凭据命令": lambda stage, proj: _cmd(
             "fxai-dance-design/scripts/load_dance_feed.py", "--stamp", stage, _q(proj)),
-        "判据": "11 册正文 + 5 份程序数据为唯一真源；load_dance_feed.py 按供料方式直读并验指纹；"
-                "dance_route.py 保留术语检索入口",
+        "判据": "12 册正文 + 5 份程序数据为唯一真源；load_dance_feed.py 按供料方式直读并验指纹；"
+                "dance_route.py 保留术语检索入口；"
+                "when_dance 判定覆盖 styles.json 全部舞种名，由 dance_scope.py --validate-styles 校验（FAIL 即漏判定）",
     },
     "image_design": {
         "层名": "图片设计供料层",

@@ -22,10 +22,12 @@ STD = os.path.join(SKILLS, "fxai-standard", "scripts")
 sys.path.insert(0, STD)
 import video_chain_naming as NAMING  # noqa: E402
 
+COMMON = os.path.join(SKILLS, "fxai-common")
+if COMMON not in sys.path:
+    sys.path.insert(0, COMMON)
+import video_encode as VENC  # noqa: E402
+
 COVER_FRAMES = 10
-VB_TARGET = "1550k"
-VB_MAX = "1650k"
-VB_BUF = "3100k"
 
 
 def _load_mark():
@@ -84,17 +86,19 @@ def main():
     tmp = tempfile.mkdtemp(prefix="dance_pkg_")
     try:
         mark = os.path.join(tmp, "mark.png")
-        A.make_mark_png(mark, text=A.mark_text() or "凤希AI生成")
+        mark_on = A.mark_enabled()
+        if mark_on:
+            A.make_mark_png(mark)
         body = os.path.join(tmp, "body.mp4")
+        filt = ("[0:v]fps=%d,format=yuv420p[base];%s[v]" % (a.fps, A.overlay_filter(base_label="base"))
+                if mark_on else "[0:v]fps=%d,format=yuv420p[v]" % a.fps)
         cmd = [
             "ffmpeg", "-y", "-loglevel", "error", "-i", src,
-            *A.mark_args(mark, fps=a.fps),
-            "-filter_complex",
-            "[0:v]fps=%d,format=yuv420p[base];%s[v]" % (a.fps, A.overlay_filter(base_label="base")),
+            *(A.mark_args(mark, fps=a.fps) if mark_on else []),
+            "-filter_complex", filt,
             "-map", "[v]", "-map", "0:a:0",
-            "-c:v", "libx264", "-b:v", VB_TARGET, "-maxrate", VB_MAX, "-bufsize", VB_BUF,
-            "-preset", "medium", "-pix_fmt", "yuv420p",
-            "-c:a", "aac", "-b:a", "112k", "-movflags", "+faststart", body,
+            *VENC.delivery_venc(audio_copy=False, audio_bps=128000, width=w, height=h),
+            body,
         ]
         rc = subprocess.call(cmd)
         if rc:
@@ -109,9 +113,8 @@ def main():
                 "-f", "lavfi", "-i",
                 "anullsrc=channel_layout=stereo:sample_rate=48000:duration=%.6f" % csec,
                 "-frames:v", str(COVER_FRAMES),
-                "-c:v", "libx264", "-b:v", VB_TARGET, "-maxrate", VB_MAX, "-bufsize", VB_BUF,
-                "-preset", "medium", "-pix_fmt", "yuv420p",
-                "-c:a", "aac", "-b:a", "112k", "-shortest", cover,
+                *VENC.delivery_venc(audio_copy=False, audio_bps=128000, width=w, height=h),
+                "-shortest", cover,
             ])
             if rc:
                 return rc
@@ -122,9 +125,8 @@ def main():
             rc = subprocess.call([
                 "ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst,
                 "-af", "volume=0:enable='lt(t,%.6f)'" % (csec + 0.08),
-                "-c:v", "libx264", "-b:v", VB_TARGET, "-maxrate", VB_MAX, "-bufsize", VB_BUF,
-                "-preset", "medium", "-pix_fmt", "yuv420p",
-                "-c:a", "aac", "-b:a", "112k", "-movflags", "+faststart", dst,
+                *VENC.delivery_venc(audio_copy=False, audio_bps=128000, width=w, height=h),
+                dst,
             ])
             print("[封装] 片头封面 %d 帧（%.3fs，静音）" % (COVER_FRAMES, csec))
         else:

@@ -16,6 +16,7 @@
     { "id": "flow", "name": "流动/过渡", "en": "flow and transition" },
     { "id": "prop", "name": "道具/服饰惯性", "en": "props and cloth inertia" },
     { "id": "formation", "name": "队形/换位", "en": "formation" },
+    { "id": "duet", "name": "双人配合/引带跟随", "en": "duet and lead-follow" },
     { "id": "finish", "name": "收势/定格", "en": "finish and freeze" },
     { "id": "reaction", "name": "环境反馈", "en": "environment feedback" }
   ],
@@ -243,6 +244,86 @@
       "keywords": ["回到站姿", "收势站稳", "落定"],
       "weak_keywords": [], "avoid_when": [],
       "body": "从最后一个大动作过渡到站姿，给 1-2 拍缓冲。"
+    },
+    {
+      "id": "duet-01", "name": "开式握持建场", "category": "duet", "tier": "high",
+      "pinyin": "kai shi wo chi jian chang", "en": "open hold established",
+      "summary": "双人段首两拍完成的单手相握连接，拉丁与摇摆系默认。",
+      "keywords": ["开式握持", "建场握持", "单手相握"],
+      "weak_keywords": [], "avoid_when": ["摩登标准舞段（用闭式）"],
+      "body": "首 1–2 拍完成相握与落位：写清谁左手谁右手、相距一臂；握持建立后才起动作链，防两人各跳各的。"
+    },
+    {
+      "id": "duet-02", "name": "闭式握持建场", "category": "duet", "tier": "high",
+      "pinyin": "bi shi wo chi jian chang", "en": "closed hold established",
+      "summary": "两人正面相对一臂距离、一手相握一手扶肩胛，标准舞与阿根廷探戈默认。",
+      "keywords": ["闭式握持", "相对站位", "扶肩胛"],
+      "weak_keywords": [], "avoid_when": ["分离位 Shine 段"],
+      "body": "写清内外手分工与两人朝向；升降与摆荡同步由引带方发起，跟随方重心随后。"
+    },
+    {
+      "id": "duet-03", "name": "抬手引带转", "category": "duet", "tier": "high",
+      "pinyin": "tai shou yin dai zhuan", "en": "underarm turn led by raised hand",
+      "summary": "引带方抬手让出通道、跟随方轴转一圈的招牌双人转。",
+      "keywords": ["引带", "抬手带转", "underarm turn"],
+      "weak_keywords": [], "avoid_when": ["多人密集队形里"],
+      "body": "引带方抬手让通道在前，跟随方顺势轴转一圈回到握持；只写一圈，转完朝向与手位写死。"
+    },
+    {
+      "id": "duet-04", "name": "顺势回应轴转", "category": "duet", "tier": "mid",
+      "pinyin": "shun shi hui ying zhou zhuan", "en": "follow response spin on cue",
+      "summary": "跟随方接到引带信号后再动的回应动作。",
+      "keywords": ["跟随", "顺势轴转", "回应"],
+      "weak_keywords": [], "avoid_when": ["两人同时转会散"],
+      "body": "跟随方动作写「接到引带信号后」再起；先引带后回应各占一拍，落点写清重心脚与朝向。"
+    },
+    {
+      "id": "duet-05", "name": "换位引带穿行", "category": "duet", "tier": "mid",
+      "pinyin": "huan wei yin dai chuan xing", "en": "cross body lead position change",
+      "summary": "引带方让开通道、跟随方直行穿过换到对侧。",
+      "keywords": ["换位", "cross body lead", "让通道"],
+      "weak_keywords": [], "avoid_when": ["狭小景别框不进两人路径"],
+      "body": "写清让开哪一侧、穿过到对侧哪个位置；一次只换一条路径，落点与朝向写死。"
+    },
+    {
+      "id": "duet-06", "name": "双人镜像对称", "category": "duet", "tier": "mid",
+      "pinyin": "shuang ren jing xiang dui chen", "en": "mirrored duet movement",
+      "summary": "两人左右互为镜像做同一动作，对视构图常用。",
+      "keywords": ["镜像", "对称动作", "对映"],
+      "weak_keywords": [], "avoid_when": ["需要引带跟随强弱关系时"],
+      "body": "写清谁做左侧谁做右侧、动作对称展开；适合招牌造型与对视段，快拍里先慢速对齐再加速。"
+    },
+    {
+      "id": "duet-07", "name": "支撑下腰", "category": "duet", "tier": "mid",
+      "pinyin": "zhi cheng xia yao", "en": "supported dip",
+      "summary": "引带方扶稳腰背、跟随方后弯下腰的重拍造型。",
+      "keywords": ["下腰", "dip", "扶持"],
+      "weak_keywords": [], "avoid_when": ["近景特写框不进两人全身"],
+      "body": "引带方一手扶稳跟随方腰背，跟随方后弯，重心与弯幅写死；起身后回到握持；只在中全景以上景别写，防截断。"
+    },
+    {
+      "id": "duet-08", "name": "双人托举", "category": "duet", "tier": "low",
+      "pinyin": "shuang ren tuo ju", "en": "supported lift",
+      "summary": "双脚稳落重心明确时的扶持举起，剧场古典双人专用。",
+      "keywords": ["托举", "扶持举起", "lift"],
+      "weak_keywords": [], "avoid_when": ["双脚不稳、重心不明、全景框不进两人"],
+      "body": "只在双脚稳落、重心明确时写；托起后写清两人相对位置，落地下蹲缓冲写全；不写腾空翻转等高风险动作。"
+    },
+    {
+      "id": "duet-09", "name": "双人定格造型", "category": "duet", "tier": "high",
+      "pinyin": "shuang ren ding ge zao xing", "en": "duet signature freeze",
+      "summary": "收势段两人招牌造型同时到位，双人舞收尾必写。",
+      "keywords": ["双人定格", "招牌造型", "相依"],
+      "weak_keywords": [], "avoid_when": [],
+      "body": "写清两人各自姿态与连接方式（谁在哪、手怎么连、朝向哪），定格 1.5–2 秒（绝对秒数），衣摆发丝惯性回摆后收住。"
+    },
+    {
+      "id": "duet-10", "name": "相携出场", "category": "duet", "tier": "mid",
+      "pinyin": "xiang xie chu chang", "en": "exit hand in hand",
+      "summary": "定格后两人牵手或并肩退场，双人段收束动作。",
+      "keywords": ["出场", "相携退场", "牵手离场"],
+      "weak_keywords": [], "avoid_when": ["段间硬切（下一段新组合从相反方向入场）"],
+      "body": "招牌定格后动作链收束再动身，从画外另一侧退场；不硬切消失，出场走位写清方向。"
     },
     {
       "id": "reaction-01", "name": "脚步带起地面尘土", "category": "reaction", "tier": "low",

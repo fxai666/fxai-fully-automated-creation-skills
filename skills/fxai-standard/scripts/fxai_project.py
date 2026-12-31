@@ -263,8 +263,9 @@ def cmd_init(root, a):
         obj['summary'] = a.summary.strip()
     if not obj['title']:
         obj['title'] = os.path.basename(root.rstrip('\\/')) or '未命名项目'
-    from render_out_dirs import out_dir as _out_dir
-    _sd = _out_dir(obj.get('category', ''), obj.get('skill', ''))
+    from render_out_dirs import ensure_project_def_dirs
+    _slug, _server_sd, _sd = ensure_project_def_dirs(
+        root, obj.get('category', ''), obj.get('skill', ''), slug=a.slug or '')
     if _sd:
         rt = obj.get('runtime')
         if not isinstance(rt, dict):
@@ -342,6 +343,18 @@ def cmd_runtime(root, a):
         if not ok:
             raise ValueError('fxai_outputdir「%s」不在服务端固定目录白名单内（%s）' % (seg, white))
         rt['fxai_outputdir'] = seg
+        pd_path = os.path.join(root, 'project_def.json')
+        if os.path.isfile(pd_path):
+            try:
+                with open(pd_path, 'r', encoding='utf-8') as fp:
+                    pd = json.load(fp)
+                if isinstance(pd, dict) and pd.get('video_subdir') != seg:
+                    pd['video_subdir'] = seg
+                    with open(pd_path, 'w', encoding='utf-8', newline='\n') as fp:
+                        json.dump(pd, fp, ensure_ascii=False, indent=2)
+                        fp.write('\n')
+            except (OSError, ValueError):
+                pass
     save(root, obj)
     msg = '已记录生成服务地址：%s' % a.url.strip()
     if a.out_dir:
@@ -361,7 +374,9 @@ def _server_subdir_ok(name):
         text = fp.read()
     m = re.search(r'SERVER_SUBDIR_WHITELIST\s*=\s*frozenset\(\{(.*?)\}\)', text, re.S)
     wl = set(re.findall(r'"([^"]+)"', m.group(1))) if m else set()
-    return (name in wl), '/'.join(sorted(wl))
+    pm = re.search(r'_SERVER_SUBDIR_PATTERN_RE\s*=\s*re\.compile\(r"([^"]+)"\)', text)
+    token_ok = bool(pm and re.match(pm.group(1), name))
+    return (name in wl or token_ok), '/'.join(sorted(wl)) + ' / shortdrama_<slug> / <歌名>_vocalsep'
 
 
 def cmd_deliver(root, a):
@@ -567,6 +582,7 @@ def main(argv):
     p.add_argument('--title', default=None)
     p.add_argument('--category', default=None, help='/'.join(CATEGORIES))
     p.add_argument('--skill', default=None)
+    p.add_argument('--slug', default='', help='项目真实 token（字母/数字/下划线，用于派生 server_subdir）')
     p.add_argument('--summary', default=None)
 
     p = sub.add_parser('episode', help='登记一集（可同时设该集阶段）')

@@ -244,12 +244,18 @@ def write_project_def(path, song, theme, chars, char_rels, gcfg,
     # 人物走公用 views/；视频输出目录固定 sucai，写死在 story_render_shortdrama.py
     # 的 save_dir，不属于 project_def。此处仍是独立素材兜底目录，不填 sucai。
     sd = (gcfg.get("mv_server_subdir") or "shortdrama_yishengxiangyue")
+    _std = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                         '..', '..', 'fxai-standard', 'scripts'))
+    if _std not in sys.path:
+        sys.path.insert(0, _std)
+    from render_out_dirs import out_dir as _out_dir
     data = {
         "title": song,
         "slug": slug,
         "type": "singing_mv",
         "theme": theme or song,
         "server_subdir": sd,
+        "video_subdir": _out_dir('mv', 'fxai-singing-mv'),
         "characters": {c: {"ref": char_rels.get(c, ""),
                            "shared": bool(char_rels.get(c))}
                        for c in chars},
@@ -280,10 +286,13 @@ def write_chain(path, gcfg, song=""):
     STD = os.path.dirname(SKILL_DIR)               # skills 根
     p_entry = os.path.join(SKILL_DIR, "scripts", "task_entry.py")
     p_spec = os.path.join(SKILL_DIR, "scripts", "load_singing_spec.py")
+    p_std_spec = os.path.join(STD, "fxai-standard", "scripts", "load_std_spec.py")
+    p_master_build = os.path.join(STD, "fxai-common", "master_build.py")
     q = lambda s: '"%s"' % s.replace('"', '\\"')
     Q = q(py)
     # 任务名黑盒封装：run/gate 一律只写任务名，工具路径关在 task_entry.py 内。
     S = lambda *keys: "%s %s %s" % (Q, q(p_spec), " ".join(keys))
+    STDS = lambda *keys: "%s %s %s" % (Q, q(p_std_spec), " ".join(keys))
     # H3 通用运镜底座（10 册：多 [Shot N] 硬切 + 详细度八要素），与 MV 业务规范并用。
     p_h3_spec = os.path.join(STD, "fxai-h3-video-prompt", "load_h3_spec.py")
     Hh3 = lambda *keys: "%s %s %s" % (Q, q(p_h3_spec), " ".join(keys))
@@ -294,7 +303,7 @@ def write_chain(path, gcfg, song=""):
 
     intent = NeedsFlow(".").first_node(
         name="理解需求",
-        spec=["fxai-understand-needs/references/01-对话澄清与确认.md"],
+        spec=["fxai-understand-needs/load_needs_spec.py 01"],
         gate_cmd="%s %s . gate" % (
             Q, q(os.path.join(STD, "fxai-understand-needs", "scripts", "needs.py"))),
         role="演唱式MV需求分析师",
@@ -335,6 +344,12 @@ def write_chain(path, gcfg, song=""):
          "spec": [S("01"), S("02")],
          "gate": EN("渲染出片", "gate"),
          "role": "渲染工程师"},
+        {"id": "master", "name": "母版生成", "source": "generate",
+         "run": "%s %s ." % (Q, q(p_master_build)),
+         "outputs": [V_MASTER],
+         "spec": ["%s %s --help" % (Q, q(p_master_build))],
+         "gate": "%s %s . --verify" % (Q, q(p_master_build)),
+         "role": "渲染工程师"},
         {"id": "burn_subtitle", "name": "烧字幕", "source": "generate", "run": EN("烧字幕", "run"),
          "outputs": [V_FINAL],
          "spec": [S("03"), S("11")],
@@ -357,7 +372,7 @@ def write_chain(path, gcfg, song=""):
          "role": "制片人"},
         {"id": "deliver", "name": "验收交付", "source": "generate", "run": "",
          "outputs": [V_FINAL],
-         "spec": [S("05")],
+         "spec": [S("05"), STDS("01")],
          "gate": EN("验收交付", "gate"),
          "role": "交付质检官"},
     ]
