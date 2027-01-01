@@ -1,6 +1,6 @@
-# 凤希AI-全自动化创作短剧MV数字人生成技能包V3.3
+# 凤希AI-全自动化创作短剧MV数字人生成技能包V3.5
 
-本压缩包包含一套可直接安装到 [WorkBuddy](https://www.workbuddy.cn/events/invite/?inviteCode=q8j94equzsvuskb) 的技能（Skill），
+本压缩包包含一套可直接安装到 [WorkBuddy](https://www.workbuddy.cn/events/invitee/?inviteCode=y6c1aqy0oaolg62) 的技能（Skill），
 用于自动化完成相关创作/运营任务。
 
 ## 包含内容
@@ -11,9 +11,10 @@
 - `合规使用边界.md` / `已知合规缺口清单.md` / `字体与素材授权台账.md`：**分发必备的合规三件套**，装完先读第一份
 - 相关资源（如工作流 JSON 等，见各技能说明）
 
-## 本包包含 71 个目录
+## 本包包含 78 个目录
 - `fxai-acting-design`
 - `fxai-ad-video`
+- `fxai-ad-visual-design`
 - `fxai-ai-legion`
 - `fxai-asset-library`
 - `fxai-asset-registry`
@@ -30,8 +31,11 @@
 - `fxai-content-review`
 - `fxai-creative-dev`
 - `fxai-dance-design`
+- `fxai-dance-video`
 - `fxai-digital-human-video`
 - `fxai-directing-design`
+- `fxai-ecommerce-video`
+- `fxai-explainer-video`
 - `fxai-face-edit`
 - `fxai-fight-storyboard-doctor`
 - `fxai-font-install`
@@ -46,6 +50,7 @@
 - `fxai-material-collect`
 - `fxai-mixed-layout`
 - `fxai-model-registry`
+- `fxai-model-sync`
 - `fxai-music-style-dict`
 - `fxai-novel-writing`
 - `fxai-outro-card`
@@ -57,6 +62,7 @@
 - `fxai-role-management`
 - `fxai-rvc-convert`
 - `fxai-scene-gen`
+- `fxai-score-compose`
 - `fxai-short-drama`
 - `fxai-short-drama-script`
 - `fxai-singing-mv`
@@ -81,6 +87,7 @@
 - `fxai-work-handoff`
 - `fxai-workflow`
 - `fxai-xiangongyun-deploy`
+- `fxai-xiangongyun-infocard`
 - `fxai-yue2`
 - `fxai-yue2-cover`
 
@@ -92,7 +99,7 @@
 
 ## 开始使用
 0. **（建议先看）安装配置视频** 👉 https://www.bilibili.com/video/BV1EfHL6eEPQ/ —— 先整体了解怎么用。你**不用先装任何环境**就能装技能；技能装完后，凤希AI 会引导你选「本地部署 / 仙宫云（云端 GPU）」，并按你的选择完成环境配置与跑通验证。
-1. 还没装 WorkBuddy？点这里带推广码下载安装 👉 https://www.workbuddy.cn/events/invite/?inviteCode=q8j94equzsvuskb
+1. 还没装 WorkBuddy？点这里带推广码下载安装 👉 https://www.workbuddy.cn/events/invitee/?inviteCode=y6c1aqy0oaolg62
 2. 解压本包，把解压后的文件夹拖进对话框，发送「请安装此文件夹里的全部技能」，凤希AI 会自动复制并加载。
 3. **装完先读 `凤希AI技能操作手册.html`（浏览器直接打开），再动手。**手册按本包实际技能生成，写清每个技能「怎么说才触发、产出什么、不干什么」，另有一节「交付前自检」，交付判据由 `fxai-common/deliver_check.py` 判定。**这是硬要求**，详见 `安装说明.md` 开头。
 4. **合规三件套同步读**：`合规使用边界.md` 写清允许范围与边界，`已知合规缺口清单.md` 列未落地能力，`字体与素材授权台账.md` 给交付记录格式。发布前逐项过缺口表，每个交付物填一份台账；缺任一份的包不得对外分发。
