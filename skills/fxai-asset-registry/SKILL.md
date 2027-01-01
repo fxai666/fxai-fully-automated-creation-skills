@@ -16,7 +16,7 @@ agent_created: true
 | 文件 | 什么时候读 |
 |---|---|
 | `scripts/registry.py` | 唯一的脚本；改判定规则、加字段时才读 |
-| `references/01-登记规范.md` | 定字段含义、判「精选 / 过程」、写用途话术、多人协作时 |
+| `scripts/load_fxai-asset-registry_spec.py 01` | 定字段含义、判「精选 / 过程」、写用途话术、多人协作时 |
 
 **确定本次要做什么之后，只读对应的那一册，其余一律不读。**
 

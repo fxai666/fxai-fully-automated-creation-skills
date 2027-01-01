@@ -111,14 +111,14 @@ SPEC = {
 
 | 步骤 | 加载对象 | 加载命令或位置 | 用途 |
 |---|---|---|---|
-| 01 | 多图素材整合与世界观基准 | `fxai-storyboard-previz/references/01-多图素材整合.md` | 逐图编号、冲突仲裁、连续性锁定 |
+| 01 | 多图素材整合与世界观基准 | `fxai-storyboard-previz/specs/spec_01.py` | 逐图编号、冲突仲裁、连续性锁定 |
 | 01 / 04 | 素材主张三档、购买动机、阻力、价值链、钩子五型、结构框架、证据链、三遍桌面检查、平台节奏 | `python <fxai-ad-video>/scripts/load_ad_spec.py 07` | 广告与通用创意策略判据 |
 | 02 / 03 | 创意领地七类、机制库十二项、六轴分叉、六维打分、专属性测试、陈词滥调换法 | `python <fxai-ad-video>/scripts/load_ad_spec.py 08` | 方向发散与选型 |
 | 04 | 创意总监三问、从素材到创意脚本六步、怎么拍/植入/演绎、脚本可拍性、经典案例库、拉片方法 | `python <fxai-ad-video>/scripts/load_ad_spec.py 10` | 把方向落成拍法与演绎 |
 | 04 | 广告策划案字段契约 | `python <fxai-ad-video>/scripts/load_ad_spec.py --template 广告策划案` | 主张档位到专属性七项落盘 |
-| 03 / 05 | 爆款结构五项硬规则、钩子 6 型、10 镜模板、结尾卡点 3 型、三条核心情报法、开场三要素、台词写法 | `fxai-short-drama-script/references/storyformula.md` | 短剧情景剧方向的结构判据 |
-| 05 | 故事弧五段、镜号表、衔接对、镜头递进策略、情绪弧 | `fxai-storyboard-previz/references/02-故事弧与镜号拆解.md` | 方案包故事与镜号层 |
-| 05 | 画面感文字层六项、影像层四项、两步自测 | `fxai-storyboard-previz/references/08-画面感判据.md` | 画面感统一判据 |
+| 03 / 05 | 爆款结构五项硬规则、钩子 6 型、10 镜模板、结尾卡点 3 型、三条核心情报法、开场三要素、台词写法 | `fxai-short-drama-script/specs/spec_15.py` | 短剧情景剧方向的结构判据 |
+| 05 | 故事弧五段、镜号表、衔接对、镜头递进策略、情绪弧 | `fxai-storyboard-previz/specs/spec_02.py` | 方案包故事与镜号层 |
+| 05 | 画面感文字层六项、影像层四项、两步自测 | `fxai-storyboard-previz/specs/spec_08.py` | 画面感统一判据 |
 | 05 | 画面描述可拍规范 | `python <fxai-standard>/scripts/load_shootable.py public` | 画面描述的通用可拍判据 |
 | 05 | 镜头设计语言、景别机位运镜转场 | `python <fxai-standard>/scripts/load_film_spec.py 16` | 镜头语法与 A/B/C 落地分级 |
 | 04 / 05 | 导演推理层与题材镜头语法 | `python <fxai-directing-design>/scripts/load_rules.py director` | 跨段连续性、题材镜头语法 |
@@ -132,7 +132,7 @@ SPEC = {
 | 表达方式 | 含义 | 广告片 `fxai-ad-video` | 其他产线 |
 |---|---|---|---|
 | 内置台词（默认） | 画面内人物之间镜内对白，自己说台词，模型出声 | `--narrative=剧情式`（已整链支持） | 短剧/情景剧默认，已支持 |
-| 内置解说（默认） | 台词用画外音/旁白说出，模型随画面出声，画面角色不张嘴 | 广告 `--narrative=解说式 --sound-mode=内置解说`；短剧 `--expression=内置解说` | 全视频产线统一三模式契约，真源 `fxai-ad-visual-design/references/04-声音三模式.md` |
+| 内置解说（默认） | 台词用画外音/旁白说出，模型随画面出声，画面角色不张嘴 | 广告 `--narrative=解说式 --sound-mode=内置解说`；短剧 `--expression=内置解说` | 全视频产线统一三模式契约，真源 `fxai-ad-visual-design/scripts/load_fxai-ad-visual-design_spec.py 04` |
 | 外置语音 | 画外旁白/配音由技能包语音合成单独生成，画面只做演绎 | 广告 `--narrative=解说式 --sound-mode=外置配音`；短剧 `--expression=外置语音` | 仅用户明确要求外置语音/外置配音时使用；MV 等尚未接入，须先扩链 |
 
 **默认口径（全产线）**：用户没有明确要求「外置语音 / 外置配音」时，一律走内置语音（模型出声）——人物开口→内置台词；画外旁白→内置解说。

@@ -71,7 +71,7 @@ CHECKLIST = """# 站点接入清单
 标题 / 正文 / 标签字段候选、命中状态与视口指纹、**档位覆盖 `copy_profile`**。
 
 文案档位决定标题与详情的写法：`tech` 技术名词前置且可写实现，`mass` 娱乐化钩子且
-不得写技术名词与制作过程；两档均保留 AI 显式标识。细则见 `references/13-标题与详情生成规范.md`。
+不得写技术名词与制作过程；两档均保留 AI 显式标识。细则见 `scripts/load_fxai-browser-publish_spec.py 13`。
 未定档按 `mass` 处理。
 
 同一站点的视频页与图文页往往不是同一个地址，必须各记各的、各验各的。
@@ -104,14 +104,14 @@ CHECKLIST = """# 站点接入清单
 `descr_footer` 里的资料下载 / 开源地址 / 网盘链接属**技术向信息**：`mass` 档站点须置
 `footer_in_desc: false`（保留公共标签）或 `common_block: false`（连标签一起关）。
 公共标签同样须过「无技术名词」检查；标签会并进标题的站点，带工艺 / 自动化意味的标签
-不得进大众向标题。开关按站点 / 按类型落，勿为单站收口改公共文件。见 `references/13`。
+不得进大众向标题。开关按站点 / 按类型落，勿为单站收口改公共文件。见 `scripts/load_fxai-browser-publish_spec.py 13`。
 
 ## 六、判定打通
 
 - `goto <站点> --type <类型>` 输出命中，且第二次运行输出「零写盘、零分析」。
 - `platforms --type <类型>` 里该站点出现，且该类型标记为已验证。
 - 该组合在直达清单里独占一行，地址与状态齐全。
-- 该格 `copy_profile` 已确定（未填按 `mass`），发布物料按 `references/13` 自检通过。
+- 该格 `copy_profile` 已确定（未填按 `mass`），发布物料按 `scripts/load_fxai-browser-publish_spec.py 13` 自检通过。
 
 ## 七、日常顺序
 
@@ -318,7 +318,7 @@ def main() -> int:
             print(f"  - {item}")
         g = res["global_config"]
         print(f"全局配置    : {g['note']}；写盘={g['written']}")
-        print("提示        : 先读 config/接入清单.md，再按 references/03 逐站逐类型接入；骨架 sites 为空属正常初始状态。")
+        print("提示        : 先读 config/接入清单.md，再按 scripts/load_fxai-browser-publish_spec.py 03 逐站逐类型接入；骨架 sites 为空属正常初始状态。")
     return 0
 
 

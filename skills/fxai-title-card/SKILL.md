@@ -23,8 +23,8 @@ agent_created: true
 
 | 文件 | 什么时候读 |
 |---|---|
-| `references/01-排版与时间码.md` | 调排版参数、选时间码来源、查常见坑 |
-| `references/02-标题卡模板库.md` | 说「套模板 / 又要那个侧栏字条 / 加推广引导卡」时 |
+| `scripts/load_fxai-title-card_spec.py 01` | 调排版参数、选时间码来源、查常见坑 |
+| `scripts/load_fxai-title-card_spec.py 02` | 说「套模板 / 又要那个侧栏字条 / 加推广引导卡」时 |
 | `templates/*.json` | 现成 timeline，复制改字即可（清单见 02 册） |
 | `scripts/align_titles.py` | 三拍以上、文字长短不一时，出卡后必须做顶对齐 |
 
@@ -37,7 +37,7 @@ agent_created: true
 | T-01 | 多段循环引导卡 | `guide-loop-card` | 讲「在哪 → 怎么找 → 选哪个」；横版走左右侧栏、竖版走上下横排（`--axis v`）；≤30s 一次排完，**>30s 必须多拍循环**（`scripts/make_loop_timeline.py`，一拍 7s 撤 1.5s、相邻拍交替换边，挂超过 10s 等于没贴） |
 | T-02 | 仙宫云三段式循环引导卡 | `xiangongyun-loop-card` | 仙宫云推广专用，首拍副标按项目类型动态选：`--kind replace`=角色替换类、`--kind general`=普通创作类（默认）；循环口径同 T-01 |
 
-模板 = 文案骨架 + 时间分配 + 排版参数 + 生成命令，一节写在 `references/02`。
+模板 = 文案骨架 + 时间分配 + 排版参数 + 生成命令，一节写在 `scripts/load_fxai-title-card_spec.py 02`。
 **新增模板**：追加到 02 册末尾、上表加一行，可跑的 timeline 放 `templates/`。
 
 ## 三件事别混
@@ -112,7 +112,7 @@ python scripts/title_card.py --video in.mp4 --timeline timeline.json --out out.m
 
 ## 排版规范（已写死进脚本，项目里别另调）
 
-> 完整参数、三种时间码来源、5 个常见坑 → `references/01-排版与时间码.md`
+> 完整参数、三种时间码来源、5 个常见坑 → `scripts/load_fxai-title-card_spec.py 01`
 
 - **字号固定档，不按画布比例算**：按**短边**分 4 档（≤800 / ≤1200 / ≤1800 / >1800），同档同一字号。改字号只改 `cardkit.TIERS`，四档参数见 `01-排版与时间码.md`；分档阈值（800/1200/1800）全局唯一出处为 `fxai-common/screen_size.py::SHORT_EDGE_SMALL/MEDIUM/LARGE`，横屏/竖屏共用同一条短边线，`TIERS.upto` 直接引用，阈值统一从 `screen_size.py` 取。
 - 主标：**得意黑 SmileySans-Oblique**，金色 `(224,180,95)` + 深棕描边；副标：**Noto Sans SC Bold** 纯白（竖排字号更大 + 极淡描边）；引语：**Noto Sans SC** `(235,235,235,220)`。

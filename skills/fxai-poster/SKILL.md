@@ -13,19 +13,19 @@ agent_created: true
 
 | 文件 | 什么时候读 |
 |---|---|
-| `references/01-模式选择.md` | **开工必读**：这次走 web / image / hybrid |
-| `references/02-网页模式版式.md` | web / hybrid 排版、主题、文案结构、吸睛 |
-| `references/03-生图与混合模式.md` | 写生图提示词、调底图蒙板 |
-| `references/04-接入视频首帧.md` | 把海报铺到 MP4 前（接入、两个致命点、校验） |
-| `references/05-封面模板库.md` | **做封面必读**：9 种样式、封面段长度与音轨 |
-| `references/06-图文信息图版式.md` | 信息块 ≥3：结构选型、编号卡、图标配色 |
-| `references/07-叙事与信息层级.md` | 定主张、情绪强度、画幅与可读性门禁 |
-| `references/08-图片类型矩阵.md` | **定类型必读**：15 类用途的尺寸、要素、质检重点 |
-| `references/09-质检门禁.md` | **交付前必读**：三道门的判据与返修路径 |
-| `references/10-千问2.1提示词规范.md` | **写提示词必读**：六段骨架、引号规则、人物绑定、尺寸、跨技能调用 |
-| `references/11-封面多尺寸与平台规格.md` | 跨平台封面：尺寸 key / 留白侧 / 生图优先 / 验收 |
+| `scripts/load_fxai-poster_spec.py 01` | **开工必读**：这次走 web / image / hybrid |
+| `scripts/load_fxai-poster_spec.py 02` | web / hybrid 排版、主题、文案结构、吸睛 |
+| `scripts/load_fxai-poster_spec.py 03` | 写生图提示词、调底图蒙板 |
+| `scripts/load_fxai-poster_spec.py 04` | 把海报铺到 MP4 前（接入、两个致命点、校验） |
+| `scripts/load_fxai-poster_spec.py 05` | **做封面必读**：9 种样式、封面段长度与音轨 |
+| `scripts/load_fxai-poster_spec.py 06` | 信息块 ≥3：结构选型、编号卡、图标配色 |
+| `scripts/load_fxai-poster_spec.py 07` | 定主张、情绪强度、画幅与可读性门禁 |
+| `scripts/load_fxai-poster_spec.py 08` | **定类型必读**：15 类用途的尺寸、要素、质检重点 |
+| `scripts/load_fxai-poster_spec.py 09` | **交付前必读**：三道门的判据与返修路径 |
+| `scripts/load_fxai-poster_spec.py 10` | **写提示词必读**：六段骨架、引号规则、人物绑定、尺寸、跨技能调用 |
+| `scripts/load_fxai-poster_spec.py 11` | 跨平台封面：尺寸 key / 留白侧 / 生图优先 / 验收 |
 | `../fxai-singing-mv/scripts/load_singing_spec.py 11` | 🔴 多语种歌必读：封面须中文标题 + 原语种标题双显示，由 `bilingual_guard` 强制 |
-| `references/svg-icons.md`、`infographic-template.html` | 图标与信息图版式实例 |
+| `scripts/load_fxai-poster_spec.py 12`、`infographic-template.html` | 图标与信息图版式实例 |
 | `poster.py`、`cover_batch.py` | 出图入口；`--gen-cover` 带字 / `--gen-base` 底图 |
 | `cover_styles.py`、`cover_side.py` | 9 种样式（`render` / `render_matrix`）；按留白判文字侧 |
 | `cover_prompt.py` | 版式 → 生图提示词，六段骨架第三段写足排版 |

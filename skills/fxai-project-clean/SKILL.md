@@ -20,7 +20,7 @@ description: 项目收尾清理：按程序汇总的交付白名单，把项目�
 |---|---|
 | `SKILL.md` | 触发本技能时，先读入口与铁律 |
 | `scripts/clean_project.py` | 需要改白名单来源、删除判据或加开关时 |
-| `references/01-人工判断与例外.md` | 预览里出现疑似要保留的文件、需人工判断时 |
+| `scripts/load_fxai-project-clean_spec.py 01` | 预览里出现疑似要保留的文件、需人工判断时 |
 
 ## 单一职责
 
@@ -41,7 +41,7 @@ python scripts/clean_project.py <项目> --verify    # 只读验收：白名单�
 
 白名单完全由程序汇总，不手写清单：任务链 outputs ∪ 文件索引.json（逻辑名+物理名）∪ 固定锚点 ∪ 成品命名 pattern ∪ 保留目录。
 判据细节、目录规则见脚本 `clean_project.py`，本技能不复述。需新增保留项，改任务链 outputs 或文件索引，不改本技能。
-程序覆盖不了的人工判断（源素材是否仍要保留、命名例外）见 references/01。
+程序覆盖不了的人工判断（源素材是否仍要保留、命名例外）见 scripts/load_fxai-project-clean_spec.py 01。
 
 ## 删除铁律
 

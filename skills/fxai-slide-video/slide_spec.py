@@ -83,7 +83,7 @@ def is_video_media(p):
 def _media_items(fields, base_dir=None, seg_fit=None):
     """把一段的媒体素材归一成 [{"path","kind","fit",...}]（转发公共件）。
 
-    写法与判据只有一处：`fxai-mixed-layout/references/01-素材槽规格.md`。
+    写法与判据只有一处：`fxai-mixed-layout/specs/spec_01.py`。
     seg_fit 是版式给的默认填充档（左中右分栏默认 "height"：满高居中、上下零边距），
     段里显式写 media_fit 或逐条写 fit 时以段里的为准。
     """

@@ -20,7 +20,7 @@
   「面带微笑」就被做成闭嘴微笑 —— 出片观感是「人根本不动嘴」。
 - ★10 入场 / 走位句自带「讲」：★9 管不到位移句。整段有强指令、位移句却是纯位移
   （「走到桌前站定」），模型照样按「先走到位、再开口」演，开场两三秒嘴是闭的。
-  规范口径见 fxai-h3-video-prompt/references/01 册 2.3「入画即开口，全程不停嘴」。
+  规范口径见 fxai-h3-video-prompt/scripts/load_fxai-h3-video-prompt_spec.py 01 册 2.3「入画即开口，全程不停嘴」。
 """
 import argparse
 import io
@@ -345,7 +345,7 @@ def main():
     # 实测（2026-10-22 第 1 镜）：entry 与 motion 都写了「从画面右侧缓缓走入，走到桌前站定」，
     # 且都带「全程边走边讲，嘴部不停开合」——人走进来站好才开口，成片被判「丑 + 闭嘴」。
     # 判据：两两字段的最长公共子串 ≥5 字，且剔掉通用词后仍 ≥3 字。
-    # 规范口径见 fxai-h3-video-prompt/references/01 册「同一件事只写一次」。
+    # 规范口径见 fxai-h3-video-prompt/scripts/load_fxai-h3-video-prompt_spec.py 01 册「同一件事只写一次」。
     dup = []
     for s in shots:
         try:

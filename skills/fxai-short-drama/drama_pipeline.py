@@ -2638,17 +2638,7 @@ def _pid_file_of(project_root, ep, for_write=False):
 
 
 def acceptance_raw(project_root, ep, title_hint=None, min_seconds=None, pid=None):
-    """默认落盘（2026-12-01 用户定）：只下载合并裸片 + 验收 + 写 manifest，到此为止。
-
-    🔴 不生成 SRT、不烧字幕、不叠封面、不做上线后期。产物是画面干净的**无字幕母版**，
-    供人工目检 / 单镜返修。后期手动调用「fxai-video-postprocess」技能的默认「普通字幕成片」模板；
-    明确要提交平台才显式用「上线合规处理」模板；字幕对齐也在那一侧按需做。
-
-    min_seconds（2026-12-03 加，单镜返修保护）：给了就在覆盖母版**之前**校验时长，
-    实测低于该值即删掉临时文件并报错——防止把单镜裸片（几秒）当成整集母版覆盖掉。
-
-    返回裸片绝对路径。
-    """
+    """下载合并裸片落 `原版_<宽>x<高>.mp4`，验收并写 manifest，返回路径。"""
     if pid is None:
         pid_file = _pid_file_of(project_root, ep)
         pid = open(pid_file, encoding="utf-8").read().strip()
@@ -2673,12 +2663,12 @@ def acceptance_raw(project_root, ep, title_hint=None, min_seconds=None, pid=None
             pass
         raise RuntimeError(
             "落盘时长 %.2fs 低于下限 %.1fs——拿到的大概率是单镜裸片而不是整集合并片，"
-            "已删除临时文件、未覆盖母版。请确认服务端已把全部段合并回整集后重试。"
+            "已删除临时文件、未覆盖原版。请确认服务端已把全部段合并回整集后重试。"
             % (dur, float(min_seconds)))
     w, h = probe_video_size(stage)
     raw = os.path.join(ep_dir, f"原版_{w}x{h}.mp4")
     os.replace(stage, raw)
-    print("[命名] 原片按实测分辨率归位 ->", raw)
+    print("[命名] 原版按实测分辨率归位 ->", raw)
 
     mpath = os.path.join(project_root, "scenes_manifest.json")
     m = json.load(open(mpath, encoding="utf-8")) if os.path.exists(mpath) else {}
@@ -2695,10 +2685,10 @@ def acceptance_raw(project_root, ep, title_hint=None, min_seconds=None, pid=None
     json.dump(m, open(mpath, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
     print("[归档] scenes_manifest.json 已更新（merged_url / ep%d_raw）" % ep)
 
-    print("\n== 合并成片已落盘（无字幕母版，短剧侧到此为止）==")
-    print("成片:", raw)
+    print("\n== 服务端合并原版已落盘 ==")
+    print("原版:", raw)
     print("请人工目检每个分镜是否合格；不合格走单镜返修后重新落盘。")
-    print("后期手动单独跑：默认「fxai-video-postprocess / 普通字幕成片」出普通版（烧字幕 + 封面铺片头 10 帧）；明确要提交平台才加 --template compliance 出上线版。")
+    print("下一步：`master` 节点自动 2× 超分生成母版，再走 post 烧字幕出成片。")
     return raw
 
 

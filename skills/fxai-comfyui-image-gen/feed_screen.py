@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """视频信息流：把结构化 spec 按六段固定顺序拼成中文提示词并提交生图。
 
-段序、UI 五区判据与验收项见 references/06-视频信息流.md。
+段序、UI 五区判据与验收项见 scripts/load_fxai-comfyui-image-gen_spec.py 06
 """
 import sys
 sys.dont_write_bytecode = True

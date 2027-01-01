@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "实例目录站点配置骨架。sites 初始为空，按 references/03 接入站点时逐条填入。本文件不含任何站点名称、域名、选择器值、账号别名与凭据。",
+  "note": "实例目录站点配置骨架。sites 初始为空，按 scripts/load_fxai-browser-publish_spec.py 03 接入站点时逐条填入。本文件不含任何站点名称、域名、选择器值、账号别名与凭据。",
   "defaults": {
     "viewport": {
       "width": 1440,

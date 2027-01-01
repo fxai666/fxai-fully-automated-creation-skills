@@ -529,7 +529,7 @@ def write_chain(path, gcfg, song="", sound_mode=None):
         {"id": "cleanup", "name": "收尾清理", "source": "generate",
          "run": "%s %s . --apply" % (Q, q(p_purge)),
          "outputs": [],
-         "spec": ["fxai-project-clean/references/01-人工判断与例外.md"],
+         "spec": ["fxai-project-clean/scripts/load_fxai-project-clean_spec.py 01"],
          "gate": "%s %s . --verify" % (Q, q(p_purge))},
         {"id": "deliver", "name": "验收交付", "source": "generate", "run": "",
          "outputs": [V_FINAL],

@@ -367,7 +367,7 @@ def write_chain(path, gcfg, song=""):
          "role": "剪辑师"},
         {"id": "cleanup", "name": "收尾清理", "source": "generate", "run": EN("收尾清理", "run"),
          "outputs": [V_FINAL],
-         "spec": ["fxai-project-clean/references/01-人工判断与例外.md"],
+         "spec": ["fxai-project-clean/scripts/load_fxai-project-clean_spec.py 01"],
          "gate": EN("收尾清理", "gate"),
          "role": "制片人"},
         {"id": "deliver", "name": "验收交付", "source": "generate", "run": "",

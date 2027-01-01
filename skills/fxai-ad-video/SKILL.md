@@ -80,7 +80,7 @@ python scripts/load_ad_feed.py --validate              # 自检
 
 每环节角色与职责见 `feeders/<id>.py` 的 `ROLE/HANDOFF_*` + `fxai-ai-legion/data/roles/<角色名>.json`；调整供料只改对应 `feeders/` 文件。
 
-链首「理解需求」读 `fxai-understand-needs/references/01`；资源路径读 `fxai-standard/scripts/load_std_spec.py 10`；收尾清理读 `fxai-project-clean/references/01`。
+链首「理解需求」读 `fxai-understand-needs/load_needs_spec.py 01`；资源路径读 `fxai-standard/scripts/load_std_spec.py 10`；收尾清理读 `fxai-project-clean/scripts/load_fxai-project-clean_spec.py 01`。
 
 | 文件 | 什么时候读 |
 |---|---|
@@ -153,4 +153,4 @@ python "$P" stage "<项目>" --script 3 --image 1 --audio 1 --video 1
 python "$P" memory "<项目>" --add "<一条结论>" --tag 决策
 ```
 
-记忆随建档生成，开工先读它；写法见 `fxai-standard` `references/01-产出铁律.md`「项目记忆」。
+记忆随建档生成，开工先读它；写法见 `fxai-standard` `scripts/load_std_spec.py 01`「项目记忆」。

@@ -7,7 +7,7 @@ ROLE_DATA = "fxai-ai-legion/data/roles/视觉设计师.json"
 
 FEEDS = [
     {"物料": "广告视觉知识库 + 广告图片供料层 + 封面规格与质检", "类别": "参考", "形态": "规范",
-     "来源": "fxai-ad-visual-design/references/01–03",
+     "来源": "fxai-ad-visual-design/scripts/load_fxai-ad-visual-design_spec.py 01–03",
      "用途": "定群像主视觉、版式与三道质检门"},
     {"物料": "成片_<宽>x<高>.mp4 + 母版_<宽>x<高>.mp4 + 角色库", "类别": "内容", "形态": "媒体",
      "来源": "成片组装产出 + 全局配置 + 品牌信息.json",

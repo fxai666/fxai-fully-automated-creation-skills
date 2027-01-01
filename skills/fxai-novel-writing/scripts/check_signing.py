@@ -398,7 +398,7 @@ def main():
         bad = sum(1 for l, _ in issues if l == "ERROR")
         warn = sum(1 for l, _ in issues if l == "WARN")
         print("汇总：ERROR %d / WARN %d" % (bad, warn))
-        print("打分区间由大模型按 references/08-签约验收.md 完成。")
+        print("打分区间由大模型按 scripts/load_fxai-novel-writing_spec.py 08 完成。")
     return 1 if any(l == "ERROR" for l, _ in issues) else 0
 
 

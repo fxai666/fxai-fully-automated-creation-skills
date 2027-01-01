@@ -1036,7 +1036,7 @@ def submit_workflow(wf_path, params, optional_keys=None, validate=True, tag="run
     # 🔴 服务端目录唯一门禁（万法归宗，2026-11-25）：所有图片/视频/音频生成任务的输出目录
     # 都从 fxai_outputdir 进来，这里一次性校验——不在固定集合白名单、又不是项目 token
     # （shortdrama_<slug> / <歌名>_vocalsep）的名字直接拒，测试与版本派生目录进不了服务端。
-    # 判据正文见 fxai-standard references/01「服务端目录白名单」。
+    # 判据正文见 fxai-standard scripts/load_fxai-workflow_spec.py 01「服务端目录白名单」。
     if "fxai_outputdir" in pdict:
         _od = str(pdict["fxai_outputdir"]).strip()
         if not is_valid_server_subdir(_od):
@@ -1107,7 +1107,7 @@ PUBLIC_ASSET_SUBDIRS = ("charview", "charview3", "charview4", "mv_scene", "scene
 # 服务端 image/ video/ 下的合法目录只有两类：① 下面这份「一用途一名」固定集合；
 # ② 项目 token shortdrama_<slug> 与逐歌人声分离目录 <歌名>_vocalsep。集合之外一律视为
 # 测试 / 版本派生的垃圾目录：程序提交时一律拒绝并改写为固定目录，存量走回收站清理。
-# 判据正文见 fxai-standard references/01「服务端目录白名单」。新增用途先往集合里加名。
+# 判据正文见 fxai-standard scripts/load_fxai-workflow_spec.py 01「服务端目录白名单」。新增用途先往集合里加名。
 SERVER_SUBDIR_WHITELIST = frozenset({
     # 图片：角色参考与公用试验田（工作流写死的五官底图目录含 avatar）
     "avatar", "charview", "charview3", "charview4", "mv_scene", "scene", "views",

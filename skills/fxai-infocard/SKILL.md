@@ -13,9 +13,9 @@ agent_created: true
 
 | 文件 | 什么时候读 |
 |---|---|
-| `references/01-内容设计.md` | 写贴片文字、定内容类型、定密度与位置时机时 |
-| `references/02-形状与配色.md` | 选形状、气泡尾巴、指示箭头、主题、字体、动效时 |
-| `references/03-数据结构与叠加.md` | 写 json 全字段、跑两个脚本、定项目归属、排 ffmpeg 错时 |
+| `scripts/load_fxai-infocard_spec.py 01` | 写贴片文字、定内容类型、定密度与位置时机时 |
+| `scripts/load_fxai-infocard_spec.py 02` | 选形状、气泡尾巴、指示箭头、主题、字体、动效时 |
+| `scripts/load_fxai-infocard_spec.py 03` | 写 json 全字段、跑两个脚本、定项目归属、排 ffmpeg 错时 |
 
 **确定本次要做什么之后，只读对应的那一册，其余一律不读。**
 

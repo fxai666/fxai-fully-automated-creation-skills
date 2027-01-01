@@ -14,8 +14,8 @@ agent_created: true
 
 | 文件 | 什么时候读 |
 |---|---|
-| `references/01-接口与目录约定.md` | 配官网域名 / 路径前缀、改服务端 `skill.json`、确认本机落点与专家落点时 |
-| `references/02-更新与合并规程.md` | 执行更新、做三方合并、处理冲突、专家安装与回滚时 |
+| `scripts/load_fxai-auto-update_spec.py 01` | 配官网域名 / 路径前缀、改服务端 `skill.json`、确认本机落点与专家落点时 |
+| `scripts/load_fxai-auto-update_spec.py 02` | 执行更新、做三方合并、处理冲突、专家安装与回滚时 |
 | `scripts/update.py` | 查版本 / 下整包 / 建待合并任务 / 专家检查安装 / 回滚（命令行直接跑） |
 | `scripts/apply_merge.py` | 合并完一个文件后落盘并刷新基线 |
 | `scripts/make_index.py` | 作者侧：由整包 zip 生成 `skill.json` 并摆好发布目录 |

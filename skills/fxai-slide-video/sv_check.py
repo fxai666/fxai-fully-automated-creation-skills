@@ -8,7 +8,7 @@
 （壳冻结 / 背景虚化 / slogan 单行）→ 解析 _tmp/media_*.log（字幕位置/条数/对齐率）→
 核对 segments 素材混搭 → 写项目根 质检报告.md（检查清单结果 + 问题记录，保留历史 P 记录）。
 
-判据与清单见 references/08-成片质检.md。质检不过 → 修复后重跑，全绿才交付。
+判据与清单见 scripts/load_fxai-slide-video_spec.py 08 → 修复后重跑，全绿才交付。
 """
 import argparse
 import glob

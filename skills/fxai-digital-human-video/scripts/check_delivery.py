@@ -21,7 +21,7 @@ OK, BAD, WARN, INFO = "✅", "❌", "⚠️ ", "•"
 
 
 def _cover_sec():
-    """封面段秒数。帧数定案见 fxai-poster/references/05-封面模板库.md「封面段时长」，
+    """封面段秒数。帧数定案见 fxai-poster/specs/spec_05.py「封面段时长」，
     本脚本只按本产线帧率换算，不写死数值。"""
     try:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -128,7 +128,7 @@ def main():
         warn_only=True)
 
     # 10 封面有没有真的拼上（时长差应等于封面段；--no-cover 时差 ≈0，属可选）
-    # 封面段帧数的定案在 fxai-poster/references/05-封面模板库.md「封面段时长」，此处只换算。
+    # 封面段帧数的定案在 fxai-poster/specs/spec_05.py「封面段时长」，此处只换算。
     if has_mid and has_final:
         d1, d2 = ffprobe_dur(mid), ffprobe_dur(final)
         if d1 and d2:

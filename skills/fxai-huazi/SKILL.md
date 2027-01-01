@@ -21,9 +21,9 @@ agent_created: true
 | `scripts/render_hero.js` | 题眼巨字逐帧渲染（大字+黄字同水平拼句），内置字体自动检查下载、随机方向飘入、CSS 削细、静止帧复用 |
 | `scripts/hero_timeline.py` | 歌词时间轴 → 花字 timeline，支持 `--template glow-focus --theme ...` |
 | `scripts/composite.py` | 透明帧 → ProRes 4444 → overlay 贴回 |
-| `references/01-模板与排错.md` | 加新模板、调参、排错时 |
-| `references/02-题眼巨字.md` | 做题眼大字布局时 |
-| `references/03-流光对焦.md` | 做流光对焦、调色系、接剧情 MV 管线时 |
+| `scripts/load_fxai-huazi_spec.py 01` | 加新模板、调参、排错时 |
+| `scripts/load_fxai-huazi_spec.py 02` | 做题眼大字布局时 |
+| `scripts/load_fxai-huazi_spec.py 03` | 做流光对焦、调色系、接剧情 MV 管线时 |
 
 **确定要做什么后，只读对应那册，其余不读。**
 
@@ -64,8 +64,8 @@ agent_created: true
 | `glow-focus`（流光对焦） | 整句先失焦模糊，再逐字由模糊变清晰；霓虹光晕随清晰同步增强，弧形流光光带掠过；无星芒、无小星星小点装饰；7 套色系可调、支持自定义色值 | 梦幻/氛围向 MV、剧情 MV 歌词、金句渐显 |
 | `dianjing`（点睛） | 一句挑一个字做超大毛笔大字，其余细手写黄字同水平拼句；大字从屏幕随机方向飘入落位 | 副歌高潮、金句强调、国风/情绪向 MV |
 
-🔴 **色系（文字 + 光晕 + 流光带整套颜色）统一走公共色系集 `fxai-common/subtitle_style_set.py`**，由它导出 `templates/themes.js`：动效模板与色系解耦，换色只换 `--theme` / `timeline.theme`，`--colors` / `timeline.colors` 覆盖 `core/glow/glow2/trail/sparkle/outline`（`sparkle` 仅兼容保留、不渲染星点），具体见 `references/03-流光对焦.md`。`mint` 薄荷青与 ASS 薄荷青主字色/描边同源；解说类传 `theme: "mint"` 即整套换为薄荷青，动效不变。
-🔴 **剧情 MV 管线切换**：`制作.json.huazi` 写 `{"template":"glow-focus","theme":"pink-purple"}` 即走流光对焦；不写仍走原点睛，详见 `references/03`。
+🔴 **色系（文字 + 光晕 + 流光带整套颜色）统一走公共色系集 `fxai-common/subtitle_style_set.py`**，由它导出 `templates/themes.js`：动效模板与色系解耦，换色只换 `--theme` / `timeline.theme`，`--colors` / `timeline.colors` 覆盖 `core/glow/glow2/trail/sparkle/outline`（`sparkle` 仅兼容保留、不渲染星点），具体见 `scripts/load_fxai-huazi_spec.py 03`。`mint` 薄荷青与 ASS 薄荷青主字色/描边同源；解说类传 `theme: "mint"` 即整套换为薄荷青，动效不变。
+🔴 **剧情 MV 管线切换**：`制作.json.huazi` 写 `{"template":"glow-focus","theme":"pink-purple"}` 即走流光对焦；不写仍走原点睛，详见 `scripts/load_fxai-huazi_spec.py 03`。
 
 ## 题眼巨字布局（render_hero.js · 点睛模板）
 
@@ -76,12 +76,12 @@ agent_created: true
 - 🔴 **黄字必须纤细手写**：font-weight 400，禁止粗体、禁止描边；用配置 `thin`（SVG feMorphology erode，默认 0.5）削细。字体用 `small_font`（龙藏/志莽/悠哉等已装手写体）。 <!-- std:allow -->
 - 🔴 **字体随网页目录走相对路径（已验证结论）**：装进 Windows 的毛笔字体用系统族名引用一律回退黑体，即使注册进注册表也不行。唯一稳法：字体复制到帧目录 `_web/fonts/<别名>.ttf`，HTML 落盘 `_web/render.html`，`@font-face{src:url('fonts/<别名>.ttf')}` 相对路径，`page.goto` 加载。整目录打包即可复现，不写死盘符。render_hero.js 已内置。
 - 🔴 **风飘进入**：每字错峰 0.06s，`outCubic` 从 blur9→0、轻微左偏归位，柔和收尾（回弹幅度为零）。
-配置见 `references/02-题眼巨字.md`。
+配置见 `scripts/load_fxai-huazi_spec.py 02`。
 
-每行可用 `preset` 字段单独指定模板，不指定则走顶层 `--preset`。加新模板见 `references/01`。
+每行可用 `preset` 字段单独指定模板，不指定则走顶层 `--preset`。加新模板见 `scripts/load_fxai-huazi_spec.py 01`。
 
 ## 指针
 
 - 字体获取安装 → `fxai-font-install`；字体协议白名单 → `fxai-standard/scripts/load_std_spec.py 06`
 - 句级/字级对齐真相源 → `fxai-lyric-subtitle`
-- 模板开发与排错 → `references/01-模板与排错.md`
+- 模板开发与排错 → `scripts/load_fxai-huazi_spec.py 01`

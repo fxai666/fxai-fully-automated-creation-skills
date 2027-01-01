@@ -13,8 +13,8 @@ agent_created: true
 
 | 文件 | 什么时候读 |
 |---|---|
-| `references/01-交接清单写法.md` | 写或改清单、逐节填内容、判「够不够细」时 |
-| `references/02-接手开工.md` | 你是接手方，读完清单要开工；或清单与实际不符时 |
+| `scripts/load_fxai-work-handoff_spec.py 01` | 写或改清单、逐节填内容、判「够不够细」时 |
+| `scripts/load_fxai-work-handoff_spec.py 02` | 你是接手方，读完清单要开工；或清单与实际不符时 |
 | `scripts/handoff.py` | 生成骨架 / 体检 / 打印；改判定规则才读 |
 
 **确定本次要做什么之后，只读对应的那一册，其余一律不读。**

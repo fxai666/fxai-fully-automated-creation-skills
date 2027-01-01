@@ -12,9 +12,9 @@ agent_created: true
 
 | 文件 | 什么时候读 |
 |------|-----------|
-| `references/01-采集执行.md` | 跑单条 / 批量采集、定素材落点、选参数、验收下载结果时 |
-| `references/02-扩展解析.md` | 理解通用解析路径、查/写使用层全局配置、追加专用解析器时 |
-| `references/03-风控与故障.md` | 拿不到地址、需要登录态 cookie、换出口、外部下载器兜底时 |
+| `scripts/load_fxai-material-collect_spec.py 01` | 跑单条 / 批量采集、定素材落点、选参数、验收下载结果时 |
+| `scripts/load_fxai-material-collect_spec.py 02` | 理解通用解析路径、查/写使用层全局配置、追加专用解析器时 |
+| `scripts/load_fxai-material-collect_spec.py 03` | 拿不到地址、需要登录态 cookie、换出口、外部下载器兜底时 |
 | `scripts/collect.py` | 统一入口；改命令行行为才读 |
 | `scripts/core.py` | 公共底座；改 HTTP / 下载 / 文件名规则才读 |
 | `scripts/sources/*.py` | 页面解析器；改取数逻辑才读 |
@@ -50,6 +50,6 @@ python -B scripts/collect.py --selftest
 
 ## 指针
 
-- 通用规范（路径可移植、目录整洁、文档写作）见 `fxai-standard`；字体与素材授权见其 `references/06`。
+- 通用规范（路径可移植、目录整洁、文档写作）见 `fxai-standard`；字体与素材授权见其 `scripts/load_fxai-material-collect_spec.py 06`。
 - 合规边界、已知缺口与授权台账见分享包包根《合规使用边界.md》《已知合规缺口清单.md》《字体与素材授权台账.md》：采集对象须自有或获授权，遵守目标站 robots 协议与用户协议，不得绕过登录校验、验证码、访问控制与频率限制，不得用代理池或换出口规避风控，不得去水印或绕开权利管理电子信息。 <!-- std:allow -->
 - 下游：角色替换 `fxai-face-edit`、数字人 `fxai-digital-human-video`、剪辑 `fxai-video-editing`。

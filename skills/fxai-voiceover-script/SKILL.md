@@ -38,11 +38,11 @@ agent_created: true
 
 | 文件 | 什么时候读 |
 |------|-----------|
-| `references/01-贴标签规则.md` | 贴语气标签、写 `--tag-file`、判断每段情绪时 |
-| `references/02-流程与参数.md` | 开工前读经验库、查 CLI 参数、看质检流程与产出时 |
-| 🔴 `references/03-叙事范式.md` | **写稿前必读**：共同经历式开篇、13 拍弧、厚度四件套、第一人称在场、**迭代历程式叙事（产品/品牌介绍专用）** |
-| 🔴 `references/04-用词与选题.md` | **写稿前必读**：数字中文读法、热点选题、首帧点名、画面即证据、第一人称用词 |
-| 🔴 `references/05-结尾与引导.md` | **写稿前必读**：结尾写法、关注动作白名单、问句写法与数量 |
+| `scripts/load_fxai-voiceover-script_spec.py 01` | 贴语气标签、写 `--tag-file`、判断每段情绪时 |
+| `scripts/load_fxai-voiceover-script_spec.py 02` | 开工前读经验库、查 CLI 参数、看质检流程与产出时 |
+| 🔴 `scripts/load_fxai-voiceover-script_spec.py 03` | **写稿前必读**：共同经历式开篇、13 拍弧、厚度四件套、第一人称在场、**迭代历程式叙事（产品/品牌介绍专用）** |
+| 🔴 `scripts/load_fxai-voiceover-script_spec.py 04` | **写稿前必读**：数字中文读法、热点选题、首帧点名、画面即证据、第一人称用词 |
+| 🔴 `scripts/load_fxai-voiceover-script_spec.py 05` | **写稿前必读**：结尾写法、关注动作白名单、问句写法与数量 |
 | `script_gen.py` | 文案生成实现；按本文件调，改行为才读 |
 
 ## 🚨 铁律（每次开工都守）
@@ -84,4 +84,4 @@ python script_gen.py --project <项目名> --text-file 文案.txt \
 python script_gen.py --project <项目名> --text-file 文案.txt --lang 四川话
 ```
 
-完整参数与流程见 `references/02-流程与参数.md`。
+完整参数与流程见 `scripts/load_fxai-voiceover-script_spec.py 02`。

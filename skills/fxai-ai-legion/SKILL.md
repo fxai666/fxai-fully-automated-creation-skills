@@ -23,7 +23,7 @@ python scripts/role_audit.py --capabilities --role 摄影指导   # 已装载的
 python scripts/role_audit.py <项目目录> --role 摄影指导       # 执行审查，出门禁结论
 ```
 
-需要了解某角色"该干什么、边界在哪、按什么顺序审、有哪些能力"时，**跑 `--describe` 取数**，不找任何手册。角色清单以 `--list` 输出为准，程序路牌见 `references/01-角色库总册.md`。
+需要了解某角色"该干什么、边界在哪、按什么顺序审、有哪些能力"时，**跑 `--describe` 取数**，不找任何手册。角色清单以 `--list` 输出为准，程序路牌见 `scripts/load_fxai-ai-legion_spec.py 01`。
 
 ## 本技能文件清单（先读这里，再决定读哪册）
 
@@ -31,7 +31,7 @@ python scripts/role_audit.py <项目目录> --role 摄影指导       # 执行�
 |---|---|
 | `data/roles/<角色名>.json` | 要拿某角色职责/边界/判断顺序/能力/词表/判据时——用 `--describe` 取数（程序真相源） |
 | `scripts/role_audit.py` | 要执行审查或查对外接口时（`--list`/`--describe`/`--contract`/`--capabilities`） |
-| `references/01-角色库总册.md` | 要建新角色、查有哪些角色、确定节点声明谁审时——只是程序路牌 |
+| `scripts/load_fxai-ai-legion_spec.py 01` | 要建新角色、查有哪些角色、确定节点声明谁审时——只是程序路牌 |
 
 确定本次要用哪个角色之后，只读该角色对应的那一份数据，其余一律不读。
 

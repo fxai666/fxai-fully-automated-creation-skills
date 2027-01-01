@@ -16,7 +16,7 @@
     3  待补（已存在不覆盖、缺节、有 <待填 残留、路径失效）
     1  出错
 
-口径见 fxai-standard `references/01-产出铁律.md` 与本技能 `references/01-交接清单写法.md`。
+口径见 fxai-standard `scripts/load_fxai-work-handoff_spec.py 01` 与本技能 `scripts/load_fxai-work-handoff_spec.py 01`。
 """
 
 import argparse
@@ -160,7 +160,7 @@ def build(root, to):
     add('')
     add('> 交接时间：%s　交接给：%s' % (now(), to))
     add('> 项目根：`%s`　分类：%s' % (root, category))
-    add('> 接手方先读第一、三、十二节，读完即开工；逐节要求见 `fxai-work-handoff/references/01-交接清单写法.md`。')
+    add('> 接手方先读第一、三、十二节，读完即开工；逐节要求见 `fxai-work-handoff/specs/spec_01.py`。')
     add('')
 
     add('## 一、一句话现状')

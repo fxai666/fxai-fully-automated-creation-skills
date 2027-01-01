@@ -11,14 +11,14 @@ agent_created: true
 | 文件 | 什么时候读 |
 |------|-----------|
 | `SKILL.md` | 本文件：产出物结构/六步流程/爆款铁律/分镜格式要点/验收/设定变更 |
-| `references/storyformula.md` | 爆款五项硬规则/钩子6型/每集结构/反转三层/结尾卡点/钩子与集间连贯性铁律/续季/台词——**写钩子与反转前读** |
-| `references/storyboard-template.md` | project_def/角色库/场景库/分镜模板/镜头六要素/打斗取词/写作禁令/目录命名——**立项与写分镜前读** |
-| `references/h3-link.md` | 分镜→shots 规则/与 fxai-short-drama 接口——**移交渲染前读** |
+| `scripts/load_fxai-short-drama-script_spec.py 15` | 爆款五项硬规则/钩子6型/每集结构/反转三层/结尾卡点/钩子与集间连贯性铁律/续季/台词——**写钩子与反转前读** |
+| `scripts/load_fxai-short-drama-script_spec.py 14` | project_def/角色库/场景库/分镜模板/镜头六要素/打斗取词/写作禁令/目录命名——**立项与写分镜前读** |
+| `scripts/load_fxai-short-drama-script_spec.py 13` | 分镜→shots 规则/与 fxai-short-drama 接口——**移交渲染前读** |
 | `scripts/check_storyboard.py` | 验收脚本；写完跑 `python scripts/check_storyboard.py --root`，不读源码 |
 | `scripts/check_adaptation.py` | 原文转剧本验收；写完跑 `python scripts/check_adaptation.py --root <项目根> --source <原文全文.txt>` |
 | `scripts/check_compliance.py` | 小说转剧本合规验收；写完跑 `python scripts/check_compliance.py --root <项目根>` |
-| `references/compliance-rules.md` | 合规规范：标记行格式/词表/判据/豁免/更新方式——**写剧本前读，法规更新时改** |
-| `references/check-rules.md` | 老写法/验收判据/常驻误报/解析规则/提交前自检/后台长跑/六段式交付——**验收报错或改判据时读** |
+| `scripts/load_fxai-short-drama-script_spec.py 12` | 合规规范：标记行格式/词表/判据/豁免/更新方式——**写剧本前读，法规更新时改** |
+| `scripts/load_fxai-short-drama-script_spec.py 11` | 老写法/验收判据/常驻误报/解析规则/提交前自检/后台长跑/六段式交付——**验收报错或改判据时读** |
 | `PACKAGE.md` | 打包清单/对外交付说明 |
 
 **确定本次要做什么之后，只读对应的那一两册，其余一律不读。**
@@ -35,7 +35,7 @@ agent_created: true
 
 ## 一、产出物与目录结构
 
-目录树与命名见 `references/storyboard-template.md` 第九节：`project_def.json` / `剧集档案.md` / `角色库.md` / `场景库.md` / `assets/角色三视图|场景图/` / `N、集名/完整分镜脚本.md` / `assets_map.json` + `scenes_manifest.json`。
+目录树与命名见 `scripts/load_fxai-short-drama-script_spec.py 14` 第九节：`project_def.json` / `剧集档案.md` / `角色库.md` / `场景库.md` / `assets/角色三视图|场景图/` / `N、集名/完整分镜脚本.md` / `assets_map.json` + `scenes_manifest.json`。
 
 目录名 = `序号、四字集名`（4 字方便封面居中盖字）。集名取原剧本小标题，不改写。
 
@@ -45,12 +45,12 @@ agent_created: true
 
 ## 二、六步流程
 
-1. **立项** → `project_def.json`（模板见 `references/storyboard-template.md`）
+1. **立项** → `project_def.json`（模板见 `scripts/load_fxai-short-drama-script_spec.py 14`）
 2. **世界观 + 人物** → 五幕结构、三条核心情报、人物关系图、角色库、场景库
 3. **逐集拆解** → `剧集档案.md`，每集一个块
 4. **写分镜** → 每集 `完整分镜脚本.md`，10 镜
 5. **验收** → 跑 `scripts/check_storyboard.py`（全绿才往下走）
-6. **移交** → 按 `references/h3-link.md` 转成 shots 交给 `fxai-short-drama`
+6. **移交** → 按 `scripts/load_fxai-short-drama-script_spec.py 13` 转成 shots 交给 `fxai-short-drama`
 
 ---
 
@@ -72,33 +72,33 @@ agent_created: true
 `> **合规**：题材=一般|特殊；AI=是|否；标识=有|无；集名=<本集集名>`
 
 验收：`python scripts/check_compliance.py --root <项目根>`
-判据在脚本内：禁载内容 7 组、负面清单 8 类命中镜头画面/台词、单集与全剧击打超 1 处、AI 剧无提示标识、集名重复 = ERROR；特殊题材关键词 = WARN。词表与豁免口径见 `references/compliance-rules.md`，法规更新直接改词表，文件名不带版本。
+判据在脚本内：禁载内容 7 组、负面清单 8 类命中镜头画面/台词、单集与全剧击打超 1 处、AI 剧无提示标识、集名重复 = ERROR；特殊题材关键词 = WARN。词表与豁免口径见 `scripts/load_fxai-short-drama-script_spec.py 12`，法规更新直接改词表，文件名不带版本。
 
 ---
 
 ## 三、爆款结构（硬规则，逐项达标才往下写）
 
-五项硬规则表（3 秒钩子 / ≥2 反转 / 结尾卡点 / 信息密度 / 连续钩子）见 `references/storyformula.md` 第〇节。
+五项硬规则表（3 秒钩子 / ≥2 反转 / 结尾卡点 / 信息密度 / 连续钩子）见 `scripts/load_fxai-short-drama-script_spec.py 15` 第〇节。
 
 ### 钩子与集间连贯性铁律（用户拍板 · 逐条达标才写开场）
 
-四条铁律见 `references/storyformula.md` 第六节：① 钩子靠对话/人物关系立住，藏脸/只给手/只给局部判错；② 开场三要素（接住上集悬念、新威胁来由的因果桥、新角色身份锚点）；③ 集间钩子链与回指前集核对；④ 开场写作四条硬约束。
+四条铁律见 `scripts/load_fxai-short-drama-script_spec.py 15` 第六节：① 钩子靠对话/人物关系立住，藏脸/只给手/只给局部判错；② 开场三要素（接住上集悬念、新威胁来由的因果桥、新角色身份锚点）；③ 集间钩子链与回指前集核对；④ 开场写作四条硬约束。
 
 ---
 
 ## 四、写分镜的固定格式（每集 10 镜 × 6-8s ≈ 65-70s）
 
-头部信息块 + 10 个镜头块 + 资产清单 + 本集技术注意，完整骨架见 `references/storyboard-template.md` 第五节。要点：
+头部信息块 + 10 个镜头块 + 资产清单 + 本集技术注意，完整骨架见 `scripts/load_fxai-short-drama-script_spec.py 14` 第五节。要点：
 
 - **时长按内容定，不给全集统一规格**：长台词 8–9 秒、两句对白或群戏 7–8 秒、一个眼神或过场空镜 5–6 秒；**单镜上限 10 秒**。写进头部的是自算总和，落在 60–180 秒（1–3 分钟）。
-- **每集讲完一件事**：按事件边界切集，一集一条因果链；超 180 秒或多条因果链按拆集处置，判据见 `references/check-rules.md`。
+- **每集讲完一件事**：按事件边界切集，一集一条因果链；超 180 秒或多条因果链按拆集处置，判据见 `scripts/load_fxai-short-drama-script_spec.py 11`。
 - 600 秒以内的短剧按 10 镜 × 6–8 秒（≈65–80 秒）起手，不够就按"还差几秒 ÷ 每镜上限"补镜。
 - 每镜 2 句对白；女主/主角先动手（泼/拔刀/扑），情感在动作之后才露
 - 「画面」写到能照着生成的程度，**六要素齐全**（见下）
 
 ### 四之一、每镜必写的镜头设计六要素（站位 / 动作 / 视线 / 表情 / 运镜 / 背景）
 
-六要素逐项写什么、漏写后果、四条硬约束，见 `references/storyboard-template.md` 第六节。
+六要素逐项写什么、漏写后果、四条硬约束，见 `scripts/load_fxai-short-drama-script_spec.py 14` 第六节。
 
 ### 四之二、打斗镜先取词再写（自动化钩子）
 
@@ -119,7 +119,7 @@ python scripts/check_storyboard.py --root "<项目根>"
 python scripts/check_storyboard.py --root <项目根> --min-seconds 60 --max-seconds 180 --pattern "*完整分镜脚本.md"
 ```
 
-六项硬查判据（镜数 / 序号 / 总时长 / 钩子在位 / 小节 / 写作禁令）、历史写法降级、常驻误报见 `references/check-rules.md`。**全绿才进渲染**。
+六项硬查判据（镜数 / 序号 / 总时长 / 钩子在位 / 小节 / 写作禁令）、历史写法降级、常驻误报见 `scripts/load_fxai-short-drama-script_spec.py 11`。**全绿才进渲染**。
 
 ---
 

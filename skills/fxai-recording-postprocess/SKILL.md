@@ -29,9 +29,9 @@ agent_created: true
 | 文件 | 什么时候读 |
 |---|---|
 | `scripts/postprocess.py` | 入口：跑完整链；改编排步骤/断句规则/降噪参数时才读 |
-| `references/01-工序与契约.md` | 每步输入输出契约、SRT 断句规则、跳过与复用、失败怎么办 |
-| `references/02-验收与交付.md` | 验收清单、目录整洁、交付清单写法 |
-| `references/03-分享声明文案模板.md` | 教学/实操/分享类作品开场声明的取用方式与口径摘要（全文在工作区 `软件教学\声明文案\`） |
+| `scripts/load_fxai-recording-postprocess_spec.py 01` | 每步输入输出契约、SRT 断句规则、跳过与复用、失败怎么办 |
+| `scripts/load_fxai-recording-postprocess_spec.py 02` | 验收清单、目录整洁、交付清单写法 |
+| `scripts/load_fxai-recording-postprocess_spec.py 03` | 教学/实操/分享类作品开场声明的取用方式与口径摘要（全文在工作区 `软件教学\声明文案\`） |
 
 **确定本次要做什么之后，只读对应的那一册，其余一律不读。**
 
@@ -89,7 +89,7 @@ python -B "$P" "<项目>/录制母版.mp4" --dry-run
 - 语音转写（带时间轴/异步/本机优先）→ `fxai-whisper-transcribe`（`whisper_client.transcribe`）。
 - 烧字幕+封面+交付编码 → `fxai-video-postprocess`（普通模板 `post_process.py`，04 册）。
 - 对外分享声明文案（教学视频片头/文章开头统一用）→ 全文在工作区 `软件教学\声明文案\`（唯一真身），
-  本技能 `references/03-分享声明文案模板.md` 只留取用方式与口径摘要。
+  本技能 `scripts/load_fxai-recording-postprocess_spec.py 03` 只留取用方式与口径摘要。
 - 字幕配色档与公共默认 → `fxai-common/subtitle_style.py`。
 - 规范体检/技能结构 → `fxai-standard`（`scripts/load_std_spec.py 03`）。
 

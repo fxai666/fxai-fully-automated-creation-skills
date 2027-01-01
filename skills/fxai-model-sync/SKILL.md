@@ -12,7 +12,7 @@ agent_created: true
 
 | 文件 | 什么时候读 |
 |---|---|
-| `references/01-取用规则.md` | 定路径解析、目录映射、匹配与冲突判据、退出码时读 |
+| `scripts/load_fxai-model-sync_spec.py 01` | 定路径解析、目录映射、匹配与冲突判据、退出码时读 |
 
 确定本次要做什么之后，只读对应的那一册，其余一律不读。
 
@@ -38,5 +38,5 @@ python scripts/model_sync.py check <关键词或相对路径>        # 核对本
 
 ## 指针
 
-- 本机路径存全局配置 `comfyui.model_library` / `comfyui.root`，或环境变量 `FXAI_MODEL_LIBRARY` / `FXAI_COMFY_ROOT`；解析顺序见 `references/01-取用规则.md`。
+- 本机路径存全局配置 `comfyui.model_library` / `comfyui.root`，或环境变量 `FXAI_MODEL_LIBRARY` / `FXAI_COMFY_ROOT`；解析顺序见 `scripts/load_fxai-model-sync_spec.py 01`。
 - 拷贝后的身份核验、规范命名与分册登记走 `fxai-model-registry`。

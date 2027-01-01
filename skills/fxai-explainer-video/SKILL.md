@@ -12,8 +12,8 @@ agent_created: true
 
 | 文件 | 什么时候读 |
 |---|---|
-| `references/01-对齐与形态.md` | 拆解说动作单元、逐节对齐判据、展示形式选择与后期替换口径 |
-| `references/02-命令与验收.md` | 运行命令、门禁判据、交付验收项与清单登记 |
+| `scripts/load_fxai-explainer-video_spec.py 01` | 拆解说动作单元、逐节对齐判据、展示形式选择与后期替换口径 |
+| `scripts/load_fxai-explainer-video_spec.py 02` | 运行命令、门禁判据、交付验收项与清单登记 |
 
 确定本次要做什么之后，只读对应的那一册，其余一律不读。
 

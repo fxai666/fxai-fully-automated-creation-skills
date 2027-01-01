@@ -16,15 +16,15 @@ agent_created: true
 
 | 文件 | 什么时候读 |
 |---|---|
-| `references/01-配图与文案.md` | 做配图、写文案（版式、`fields`、生图约束） |
-| `references/02-模板库.md` | 按模板名做一套、抄版式字段、做封面、横版 |
-| `references/03-动画与录制.md` | 页内动效、开录制（`--rec`）、调滚动 |
-| `references/04-字幕与合成.md` | 字幕 / 拼接 / 响度 / **BGM** / 烧录排查 |
-| `references/05-配置与产物.md` | 配环境、找产物、查脚本职责 |
-| `references/06-投稿规则.md` | 写稿阶段（引流红线、标签、违禁词、标题） |
-| `references/07-样式集.md` | 换配色 / 新增样式 / 查变量（用默认样式不读） |
-| 🔴 `references/08-成片质检.md` | **交付前必读**（11 项清单 + 问题记录 + 返修回环） |
-| 🔴 `fxai-voiceover-script/references/03、04` | **写稿前必读**（叙事范式 + 用词选题） |
+| `scripts/load_fxai-slide-video_spec.py 01` | 做配图、写文案（版式、`fields`、生图约束） |
+| `scripts/load_fxai-slide-video_spec.py 02` | 按模板名做一套、抄版式字段、做封面、横版 |
+| `scripts/load_fxai-slide-video_spec.py 03` | 页内动效、开录制（`--rec`）、调滚动 |
+| `scripts/load_fxai-slide-video_spec.py 04` | 字幕 / 拼接 / 响度 / **BGM** / 烧录排查 |
+| `scripts/load_fxai-slide-video_spec.py 05` | 配环境、找产物、查脚本职责 |
+| `scripts/load_fxai-slide-video_spec.py 06` | 写稿阶段（引流红线、标签、违禁词、标题） |
+| `scripts/load_fxai-slide-video_spec.py 07` | 换配色 / 新增样式 / 查变量（用默认样式不读） |
+| 🔴 `scripts/load_fxai-slide-video_spec.py 08` | **交付前必读**（11 项清单 + 问题记录 + 返修回环） |
+| 🔴 `fxai-voiceover-script/scripts/load_fxai-voiceover-script_spec.py 03、04` | **写稿前必读**（叙事范式 + 用词选题） |
 | `slides.py` / `themes/*.css` | 配图脚本、版式模板、`--theme` 加载 |
 | `sv_pipeline.py` | 整套入口（文案→配音→配图→拼接→字幕） |
 | `sv_media.py` / `sv_layout.py` | 拼接与字幕（`--bgm` 混 BGM、`--cover` 铺首帧，**顺序：封面先、BGM 后**）；存储格式 + 清单 |

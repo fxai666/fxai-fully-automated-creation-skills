@@ -14,8 +14,8 @@ agent_created: true
 | 文件 | 什么时候读 |
 |------|-----------|
 | `SKILL.md` | 本文件：命令速查、铁律、文件清单 |
-| `references/01-角色字段与命令.md` | **干活必读**：34 个可写字段、命令全参数、输出格式、回滚办法 |
-| `references/02-数据落点与页面联动.md` | 写到哪、几个用户库怎么选、页面为什么看不到、写入限制 |
+| `scripts/load_fxai-role-management_spec.py 01` | **干活必读**：34 个可写字段、命令全参数、输出格式、回滚办法 |
+| `scripts/load_fxai-role-management_spec.py 02` | 写到哪、几个用户库怎么选、页面为什么看不到、写入限制 |
 | `scripts/role_mgr.py` | 唯一入口；只跑命令，不通读源码 |
 | `data/backup/` | 每次写操作自动生成的单行备份 |
 

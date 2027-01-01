@@ -337,6 +337,84 @@ def loudnorm_all(paths, target=None):
             os.remove(tmp)
 
 
+# ---------------------------------------------------------------- MiniMax H3 分发
+def _h3_script_of(tasks, doc_dir):
+    """统一签名下的文案段 → H3 台词脚本（空行分段、段内「角色：台词」）。
+
+    CosyVoice 语气标签在这里剥离：H3 管线只吃纯正文，语气由 H3 侧音色与提示词自管；
+    文案行已带「角色：」前缀的原样保留，单段裸文案默认挂女主。
+    """
+    role_re = re.compile(r"^[^：:]{1,16}：")
+    blocks = []
+    for txt, _p, _ins in tasks:
+        content = str(txt or "").strip()
+        if fxc.MARK in content:
+            content = fxc.parse_line(content)[1].strip()
+        if not content:
+            continue
+        lines = [ln.strip() for ln in content.splitlines() if ln.strip()]
+        if len(lines) == 1 and not role_re.match(lines[0]):
+            lines = ["女主：" + lines[0]]
+        blocks.append("\n".join(lines))
+    if not blocks:
+        raise SystemExit("! H3 台词脚本为空：文案剥掉语气标签后没有正文")
+    path = os.path.join(doc_dir, "台词_H3.txt")
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n\n".join(blocks) + "\n")
+    return path
+
+
+def _run_h3(tasks, args, audio_dir, doc_dir, prefix, ext):
+    """引擎分发：minimax-h3 → scripts/tts_h3.py（ComfyUI 链，管线自实现）。
+
+    顶层封装只传统一签名（台词脚本 + 产物约定）：H3 产出合并音频 + 档位清单，
+    这里按档位切回逐段 wav——产物命名与 HTTP 引擎链同构，下游链无感。
+    """
+    script = _h3_script_of(tasks, doc_dir)
+    tmp_merged = os.path.join(audio_dir, prefix + "_H3合并" + ext)
+    cmd = [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                        "scripts", "tts_h3.py"),
+           "--script", script, "--out", tmp_merged]
+    print("[tts] 引擎分发 → MiniMax H3（%s）" % os.path.basename(script), flush=True)
+    r = subprocess.run(cmd)
+    if r.returncode != 0 or not os.path.isfile(tmp_merged):
+        raise SystemExit("! MiniMax H3 合成失败（exit %s）：%s" % (r.returncode, tmp_merged))
+    man = os.path.splitext(script)[0] + "_档位时长.json"
+    marks = json.load(open(man, encoding="utf-8")).get("segments", [])
+    if len(marks) != len(tasks):
+        raise SystemExit("! H3 档位段数 %d 与文案段数 %d 不一致：%s"
+                         % (len(marks), len(tasks), man))
+    ff = _ffmpeg_bin()
+    results = []
+    start = 0.0
+    for i, ((txt, path, _ins), mk) in enumerate(zip(tasks, marks), start=1):
+        dur = float(mk.get("duration_sec") or 0.0)
+        subprocess.run([ff, "-y", "-hide_banner", "-loglevel", "error",
+                        "-ss", "%.3f" % start, "-t", "%.3f" % dur,
+                        "-i", tmp_merged, "-c", "copy", path], check=True)
+        results.append({"index": i, "ok": True, "path": os.path.abspath(path),
+                        "text": txt, "duration": dur, "engine": "minimax-h3"})
+        start += dur
+    if args.out:
+        shutil.move(tmp_merged, args.out)
+        joined = args.out
+    elif len(tasks) == 1:
+        os.remove(tmp_merged)
+        joined = None
+    else:
+        dest = os.path.join(audio_dir, prefix + ext)
+        if os.path.normcase(dest) != os.path.normcase(tmp_merged):
+            shutil.move(tmp_merged, dest)
+        joined = dest
+    if joined:
+        results.append({"index": 0, "ok": True, "path": os.path.abspath(joined),
+                        "joined": True, "duration": tc.wav_seconds(joined),
+                        "segments": len(tasks), "text": "", "engine": "minimax-h3"})
+    print("[tts] H3 合并音频已按档位切回 %d 段%s"
+          % (len(tasks), ("，合并件：%s" % joined) if joined else ""), flush=True)
+    return results, joined
+
+
 def _guard_no_foreign_tag(tasks, args):
     """按最终生效引擎拦截「串台格式」：语气/情绪标签是 CosyVoice 专用，
     千问 Qwen3-TTS 没有 instruct 入口，带进去会把「用…的语气说」整段念出来并吞字。
@@ -397,7 +475,7 @@ def _build_parser():
     ap.add_argument("--force", action="store_true", help="输出文件已存在也重新合成（默认复用）")
     ap.add_argument("--no-local", action="store_true", help="跳过本机探测，直接走线上")
     ap.add_argument("--url", help="显式指定服务地址（参数优先于配置）")
-    ap.add_argument("--engine", help="语音引擎：cosyvoice / qwen3tts（不传取 tts.default_engine）")
+    ap.add_argument("--engine", help="语音引擎：minimax-h3（默认）/ cosyvoice / qwen3tts / ming3tts（不传取 tts.default_engine）")
     ap.add_argument("--json", action="store_true", help="末尾输出 JSON（供其它技能解析）")
     return ap
 
@@ -481,29 +559,37 @@ def main():
     # 🔴 生成前门禁：千问文案不得混入 CosyVoice 专用语气标签（合成前最后一道，一条不过全退）
     _guard_no_foreign_tag(tasks, args)
 
-    results = []
-    for i, (txt, path, instruct) in enumerate(tasks, start=1):
-        try:
-            results.append(_one(txt, sp, args, path, index=i, instruct=instruct))
-        except Exception as e:
-            print("[tts] ✗ %s 失败：%s" % (path, e), flush=True)
-            results.append({"ok": False, "path": os.path.abspath(path), "text": txt, "error": str(e)})
-
-    # 分段响度归一化：全部生成完先拉齐各段音量，再拼接/交付（已处理的带 .norm 标记跳过）
-    loudnorm_all([r["path"] for r in results if r.get("ok")])
-
+    # 🔴 顶层封装（统一签名）：文案进来按引擎分发，各引擎管线自实现（解耦）
+    eng = tc.norm_engine(args.engine or tc.default_engine())
     joined = None
-    if (auto_join or args.join_all) and len(results) > 1 and all(r.get("ok") for r in results):
-        joined = tc.join_wavs([r["path"] for r in results],
-                              args.out or os.path.join(audio_dir, prefix + ext))
-        total = tc.wav_seconds(joined)
-        results.append({"index": 0, "ok": True, "path": joined, "joined": True,
-                        "duration": total, "segments": len(results), "text": ""})
-        print("[tts] 已拼成一条：%s（%.2fs）" % (joined, total or 0), flush=True)
+    if eng == "minimax-h3":
+        # H3 → scripts/tts_h3.py（ComfyUI 链）：合并音频 + 档位清单，切回逐段，产物同构
+        results, joined = _run_h3(tasks, args, audio_dir, doc_dir, prefix, ext)
+        loudnorm_all([r["path"] for r in results if r.get("ok") and not r.get("joined")])
+    else:
+        results = []
+        for i, (txt, path, instruct) in enumerate(tasks, start=1):
+            try:
+                results.append(_one(txt, sp, args, path, index=i, instruct=instruct))
+            except Exception as e:
+                print("[tts] ✗ %s 失败：%s" % (path, e), flush=True)
+                results.append({"ok": False, "path": os.path.abspath(path), "text": txt, "error": str(e)})
+
+        # 分段响度归一化：全部生成完先拉齐各段音量，再拼接/交付（已处理的带 .norm 标记跳过）
+        loudnorm_all([r["path"] for r in results if r.get("ok")])
+
+        if (auto_join or args.join_all) and len(results) > 1 and all(r.get("ok") for r in results):
+            joined = tc.join_wavs([r["path"] for r in results],
+                                  args.out or os.path.join(audio_dir, prefix + ext))
+            total = tc.wav_seconds(joined)
+            results.append({"index": 0, "ok": True, "path": joined, "joined": True,
+                            "duration": total, "segments": len(results), "text": ""})
+            print("[tts] 已拼成一条：%s（%.2fs）" % (joined, total or 0), flush=True)
 
     # 失败的那条不进交付清单（清单只记能交付的东西）
     items = [_item_of(root, r) for r in results if r.get("ok")]
-    voice = {"speaker_id": args.speaker or "",
+    voice = {"engine": eng,
+             "speaker_id": args.speaker or "",
              "mode": "cross_lingual",
              "ref_audio": (args.ref_audio or (sp or {}).get("ref_audio") or ""),
              "qwen_speaker": (args.qwen_speaker or (sp or {}).get("qwen_speaker") or ""),

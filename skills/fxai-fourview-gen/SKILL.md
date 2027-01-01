@@ -13,8 +13,8 @@ description: 生成角色四视图/三视图。四视图必须提供角色参考
 | `fourview_gen.py` | gen_char_view() 实现（提交/下载/质检/重出）；按 SKILL.md 调，改行为才读 |
 | `charview_qc.py` | 出图后头部质检（格数/发长档/发色/头饰）；改判据或阈值才读 |
 
-| references/01-调用与参数.md | 查怎么调 gen_char_view / gen_threeview、参数含义 |
-| references/02-环境与依赖.md | 三视图报空图列表错、换机器配依赖 |
+| scripts/load_fxai-fourview-gen_spec.py 01 | 查怎么调 gen_char_view / gen_threeview、参数含义 |
+| scripts/load_fxai-fourview-gen_spec.py 02 | 三视图报空图列表错、换机器配依赖 |
 
 独立的「角色视图」技能，不依赖 fxai-singing-mv，任何项目都能直接调。底层复用公共目录 `fxai-workflow/` 的共享 ComfyUI 客户端 `comfy_client.py` 与工作流 `img-qwen21-fourview.json` / `img-qwen21-threeview.json`。
 
@@ -34,7 +34,7 @@ ComfyUI 是**服务器端模式**运行，服务器很可能装在**另一台机
 
 ## 调用方式（其它技能导入）
 
-调用参数与返回值见 references/01-调用与参数.md。
+调用参数与返回值见 scripts/load_fxai-fourview-gen_spec.py 01
 
 ## 参数说明
 
@@ -75,7 +75,7 @@ ComfyUI 是**服务器端模式**运行，服务器很可能装在**另一台机
 
 ## ⚠️ 三视图空参考的运行时依赖
 
-运行时依赖与外部依赖见 references/02-环境与依赖.md。
+运行时依赖与外部依赖见 scripts/load_fxai-fourview-gen_spec.py 02
 
 ## 等任务
 

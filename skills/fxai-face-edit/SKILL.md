@@ -38,7 +38,7 @@ agent_created: true
 |---|---|
 | `scripts/load_swap_spec.py 05` | 走本机整片精修时：工作流、占位符、调参、接缝、排障 |
 | `python scripts/load_swap_spec.py 06`（程序规范数据，原 `load_swap_spec.py 06`） | 本机换人 / 换脸：LoRA、提示词、主体绑定、镜头切段、逐镜质检闭环、排障；全文内嵌在 `specs/spec_06.py`，任务链执行时由 feeds 程序直读，AI 不翻 MD |
-| `python scripts/load_swap_spec.py 07`（程序规范数据，原 `references/07`） | 建档 / 交付：目录、清单字段、对比片画幅、命名、提示词人读版 Markdown 排版；全文内嵌在 `specs/spec_07.py` |
+| `python scripts/load_swap_spec.py 07` | 建档 / 交付：目录、清单字段、对比片画幅、命名、提示词人读版 Markdown 排版；全文内嵌在 `specs/spec_07.py` |
 | `scripts/load_swap_spec.py 08` | 全场景替换：拆镜头、分组模板、配乐、验收 |
 | `scripts/load_swap_spec.py 09` | 删人物 / 只留一位：源片预处理、验收、清单 |
 | `scripts/load_swap_spec.py 10` | 主体替换：只换主体不动场景、模板、保留段、验收 |

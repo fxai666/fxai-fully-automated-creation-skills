@@ -17,7 +17,7 @@ description: ComfyUI 客户端公共层（工作流 JSON + comfy_client.py），
 | `output_layout.py` | 产物目录命名 |
 | `*.json` | 工作流（`resolve_wf` 解析文件名；`_api` 版自包含模板，非 `_api` 版走占位符注入），改节点才看 |
 | `README.md` | 公共层总览；铁律细则、开机流程与进度日志、关机两档、子命令、新增工作流 |
-| `references/01-仙宫云实例.md` | 要开关仙宫云实例、解析实例 ID、关机前确认档位时 |
+| `scripts/load_fxai-workflow_spec.py 01` | 要开关仙宫云实例、解析实例 ID、关机前确认档位时 |
 
 **确定要做什么后只读对应那一两册，其余按需取用。**各技能通过 `comfy_client.submit_workflow` 提交任务，可变参数以 `fxai_xxx` 占位符预埋、提交时注入；文件名由 `resolve_wf(任务, 模型)` 解析。
 
@@ -91,4 +91,4 @@ description: ComfyUI 客户端公共层（工作流 JSON + comfy_client.py），
 
 ## 仙宫云：开工前自动开机、收工后问着关机
 
-`comfy_url` 指向仙宫云容器（`*.container.x-gpu.com`）时实例大概率关机。`xgy_guard.py` 统一管两头，所有调用方技能自动生效；本机与非仙宫云地址不触发。开机流程、实例 ID 解析顺序、关机两档口径见 `references/01-仙宫云实例.md`。
+`comfy_url` 指向仙宫云容器（`*.container.x-gpu.com`）时实例大概率关机。`xgy_guard.py` 统一管两头，所有调用方技能自动生效；本机与非仙宫云地址不触发。开机流程、实例 ID 解析顺序、关机两档口径见 `scripts/load_fxai-workflow_spec.py 01`。

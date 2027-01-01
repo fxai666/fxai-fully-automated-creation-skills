@@ -67,14 +67,14 @@ description: 分镜故事板预演（画面 pre-viz）。把用户给的多张�
 
 | 文件 | 什么时候读 |
 |---|---|
-| `references/01-多图素材整合.md` | 用户给了一堆图要混搭（MV 多人、漫剧、广告） |
-| `references/02-故事弧与镜号拆解.md` | 定故事、拆镜号、写衔接对 |
-| `references/03-宫格故事板与镜头配额.md` | 出宫格图、定格数、写铅笔线稿提示词 |
-| `references/04-关键帧七字段卡.md` | 写每帧的分镜卡（七字段固定模板） |
-| `references/05-关键帧提示词清单.md` | 整理交付清单、写通用前缀与负向块 |
-| `references/06-生图实操与故障修词.md` | 出图翻车、要修词、要重生成 |
-| `references/07-接入各产线.md` | 短剧/MV/漫剧/广告具体怎么接 |
-| `references/08-画面感判据.md` | 判定描述或画面有没有画面感；写分镜描述、画面提示词时的统一判据（全影视产线共用） |
+| `scripts/load_fxai-storyboard-previz_spec.py 01` | 用户给了一堆图要混搭（MV 多人、漫剧、广告） |
+| `scripts/load_fxai-storyboard-previz_spec.py 02` | 定故事、拆镜号、写衔接对 |
+| `scripts/load_fxai-storyboard-previz_spec.py 03` | 出宫格图、定格数、写铅笔线稿提示词 |
+| `scripts/load_fxai-storyboard-previz_spec.py 04` | 写每帧的分镜卡（七字段固定模板） |
+| `scripts/load_fxai-storyboard-previz_spec.py 05` | 整理交付清单、写通用前缀与负向块 |
+| `scripts/load_fxai-storyboard-previz_spec.py 06` | 出图翻车、要修词、要重生成 |
+| `scripts/load_fxai-storyboard-previz_spec.py 07` | 短剧/MV/漫剧/广告具体怎么接 |
+| `scripts/load_fxai-storyboard-previz_spec.py 08` | 判定描述或画面有没有画面感；写分镜描述、画面提示词时的统一判据（全影视产线共用） |
 
 ## 5. 工具
 

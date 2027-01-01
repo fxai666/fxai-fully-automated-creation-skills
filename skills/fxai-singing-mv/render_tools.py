@@ -347,7 +347,7 @@ def load_song_project(song_dir, song, require_scenes=True):
         "style": style,
         # ★ 「## 音乐描述」= 直接喂给音乐模型的那段文本（可选）。
         #   M3 需要结构化 Caption（基本属性/人声/编曲三段），与给人读的「## 曲风」职责不同，
-        #   故单独一段承载；缺省时回退用「## 曲风」。见 references/09-音乐生成-MiniMaxMusic3.md。
+        #   故单独一段承载；缺省时回退用「## 曲风」。见 scripts/load_fxai-singing-mv_spec.py 09
         "music_prompt": sec.get("音乐描述", "").strip(),
         "char_desc": sec.get("穿搭", "").strip(),
         # ★ 多人物各自穿搭：制作.json 的 char_outfits = {角色名: 穿搭}，优先于歌曲.md 的 ## 穿搭。
@@ -361,7 +361,7 @@ def load_song_project(song_dir, song, require_scenes=True):
         #   minimax3 支持男女对唱（人声性别写在 Caption 的 Vocal Details），lyrics 用英文结构标签；
         #   ace 为 ACE 音乐生成（两段式 plan+ABC，Caption+英文标签歌词，4096 字符预算）；
         #   yue2 无男女声标签，对唱只能靠风格描述碰运气。三套写法差异见
-        #   references/08 / 09 / 14 与 comfy_client.MUSIC_MODEL_SPEC。
+        #   scripts/load_fxai-singing-mv_spec.py 08 / 09 / 14 与 comfy_client.MUSIC_MODEL_SPEC。
         "music_model": prod.get("music_model") or "",
         # ★ 音乐最长时长（秒）：minimax3 / ace 生效（占位符 fxai_music_duration，模型可提前结束）。
         "music_duration": int(prod.get("music_duration") or 300),

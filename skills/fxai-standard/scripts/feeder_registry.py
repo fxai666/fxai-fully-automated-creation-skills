@@ -114,7 +114,7 @@ REGISTRY = {
     "dance": {
         "层名": "舞蹈编排公共供料层（全管线通用）",
         "技能": "fxai-dance-design",
-        "资料数据": "fxai-dance-design/references/01–11.md + data/glossary,beats,styles,choreography,camera.json",
+        "资料数据": "fxai-dance-design/scripts/load_fxai-dance-design_spec.py 01–11.md + data/glossary,beats,styles,choreography,camera.json",
         "入口": "fxai-dance-design/scripts/load_dance_feed.py",
         "产出资料": "舞蹈动作方案与镜头设计（三段骨架/舞种风格与节奏/编舞技法/八拍卡点/队形调度/多镜头切镜/结尾定格/逐拍术语）",
         "取数命令": {

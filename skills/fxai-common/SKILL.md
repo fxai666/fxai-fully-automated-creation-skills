@@ -23,22 +23,22 @@ description: fxai 全系列技能共用的底层公共件（公共目录，没�
 | `rework_batch.py` | **返修编排器**：`--shots` 逐镜串行（无指定场景入口的技能用）；`--scenes` / `--start-index` / `--resume-from` 一次提交 |
 | `deliver_check.py` | **交付前自检**：一次跑完全部交付判据，判据以脚本为准 |
 | `env_guard.py` | 换机器/给客户装时的环境守卫：缺「凤希AI伴侣」打下载指引、缺 pip 小包自动补。**只在这两种场景读**：① 技能要在新机器上跑起来 ② 改安装引导文案/下载链接 |
-| references/01-公共函数速查.md | 查它提供哪些函数：地址与代理 / HTTP / 环境守卫 / 口播文案 / 影调接缝 |
-| references/02-依赖与改动影响.md | 查谁在依赖它、改公共函数会波及哪些技能 |
-| references/03-ref路径速查.md | 传参考图前查 role / 关键字到服务端 rel 的映射 |
-| references/04-等任务速查.md | 等后台任务、开机等 GPU 前查等法对照表与故障处置 |
-| references/05-影调与接缝对齐.md | **拼段前段间跳色 / 画面发灰**：两道工序的原理、参数口径、参考数值、排障 |
+| scripts/load_fxai-common_spec.py 01 | 查它提供哪些函数：地址与代理 / HTTP / 环境守卫 / 口播文案 / 影调接缝 |
+| scripts/load_fxai-common_spec.py 02 | 查谁在依赖它、改公共函数会波及哪些技能 |
+| scripts/load_fxai-common_spec.py 03 | 传参考图前查 role / 关键字到服务端 rel 的映射 |
+| scripts/load_fxai-common_spec.py 04 | 等后台任务、开机等 GPU 前查等法对照表与故障处置 |
+| scripts/load_fxai-common_spec.py 05 | **拼段前段间跳色 / 画面发灰**：两道工序的原理、参数口径、参考数值、排障 |
 
 `fxai_common.py` 是 fxai 全系列技能共用的底层模块。**它不是一个技能**——没有触发条件，智能体不会主动"调用"它；
 它是被别的技能 `import` 的库。装包时它必须和各技能目录**同级**（所有依赖方都用 `../fxai-common` 相对路径找它）。
 
 ## 谁在依赖它
 
-依赖清单见 references/02-依赖与改动影响.md。
+依赖清单见 scripts/load_fxai-common_spec.py 02
 
 ## 它提供什么
 
-函数清单见 references/01-公共函数速查.md，分七类：
+函数清单见 scripts/load_fxai-common_spec.py 01
 
 ### 地址与代理 / HTTP
 
@@ -90,7 +90,7 @@ fixed = video_tone.align(段列表, outdir="tmp/tone")   # 返回等长同序的
 
 ### 三类等待
 
-三类等待的等法、界面无动静判定、云端冷却期与开机顺序见 `references/04-等任务速查.md`。
+三类等待的等法、界面无动静判定、云端冷却期与开机顺序见 `scripts/load_fxai-common_spec.py 04`。
 
 ### 🔴 后台 Bash 任务：不得阻塞等待 <!-- std:allow -->
 
@@ -104,7 +104,7 @@ fixed = video_tone.align(段列表, outdir="tmp/tone")   # 返回等长同序的
 
 ## 改这个文件的影响面
 
-见 `references/02-依赖与改动影响.md`。
+见 `scripts/load_fxai-common_spec.py 02`。
 
 ## 公共约定：参考图 ref 路径语义（代码层事实 + 指针）
 
@@ -122,7 +122,7 @@ fixed = video_tone.align(段列表, outdir="tmp/tone")   # 返回等长同序的
 
 ### 解析（实现见 `fxai-workflow/comfy_client._role_ref`）
 
-取值解析表见 references/03-ref路径速查.md。
+取值解析表见 scripts/load_fxai-common_spec.py 03
 
 ### 自有形象
 

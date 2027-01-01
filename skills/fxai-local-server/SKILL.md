@@ -13,7 +13,7 @@ description: 本地预览服务器。写完稿、出完图或生成任何 HTML �
 | 文件 | 什么时候读 |
 |---|---|
 | 本册 `SKILL.md` | 每次都用：命令、固定工作流、铁律速查 |
-| `references/01-原理与排障.md` | 图片不显示、端口被占、双版本混图、想弄清改路径为何免重启、要改服务行为 |
+| `scripts/load_fxai-local-server_spec.py 01` | 图片不显示、端口被占、双版本混图、想弄清改路径为何免重启、要改服务行为 |
 | `scripts/local_server.py` | 直接执行，不必读；要改服务行为时才看代码 |
 
 **确定本次要做什么之后，只读对应的那一册，其余一律不读。**
@@ -57,5 +57,5 @@ python scripts/local_server.py make   "<项目目录>"            # 只生成预
 
 ## 指针
 
-- 原理、图片不显示的根因、端口排障、四种入参细节 → `references/01-原理与排障.md`
+- 原理、图片不显示的根因、端口排障、四种入参细节 → `scripts/load_fxai-local-server_spec.py 01`
 - 文章产线用法（开工 ensure、收尾 finish 已写进其铁律）→ `fxai-weixin-gzh-publisher`

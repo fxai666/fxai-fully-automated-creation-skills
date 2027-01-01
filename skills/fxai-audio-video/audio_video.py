@@ -308,7 +308,7 @@ _NARR = {
         "scene_role": "作为人物演唱的环境。",
         "summary_act": "演唱",
         "style": "目标视频采用电影感、自然主义的音乐视频风格。",
-        # 🔴 2026-11-24 用户定（规范 fxai-singing-mv/references/10 §3.2/3.3）：
+        # 🔴 2026-11-24 用户定（规范 fxai-singing-mv/scripts/load_fxai-singing-mv_spec.py 10 §3.2/3.3）：
         #   提供原音频＝整段人声已存在，第一帧声音就在响，人必须从第一帧就开口；
         #   整段唱到尾＝一句全程同步，不写任何时间锚点。旧的「她轻轻吸气 + At 00:02.000
         #   她开始演唱」是被规范点名的反面教材（段首先闭唇 + 起唱时间戳 → 唇形整体错位）。
@@ -608,7 +608,7 @@ def build_ref2va_prompt(char_descs, scene_desc, audio_label=None, kind="sing",
     shot_spec = SHOT_SPEC.get(shot_size or "中景", "%s镜头" % (shot_size or "中景"))
     # 🔴 铁律 17 配套：详细描述**不复述外观**，只用编号引用 —— 复述一次等于又下一遍文字指令，
     # 参考图的服装/发型会被这段文字重新覆盖（2026-11-12 实测）。
-    # 🔴 2026-11-24 规范对齐（fxai-singing-mv/references/10 §2.4 / §3.2）：
+    # 🔴 2026-11-24 规范对齐（fxai-singing-mv/scripts/load_fxai-singing-mv_spec.py 10 §2.4 / §3.2）：
     #   首帧钉死句必须写在 `[Shot 1]` 之前——图生视频首帧天生等于参考图构图，
     #   不写就从白底人像起手（前 1~1.5s 棚拍半身像）。后面第一事件不写时间戳，
     #   人从第一帧就开口（sing 的 pre 已清空、action 直接「面向镜头持续开口演唱」）。

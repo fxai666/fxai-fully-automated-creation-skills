@@ -100,7 +100,7 @@ ASK_PAT = re.compile(r"[？?]\s*(你|大家|各位|咱们)|(你|大家|各位)\s
 GROUP_PAT = re.compile(r"大家|各位|你们|朋友们")     # 面向群体，不是只问某一个人
 # 关注动作白名单：当页就能完成的关注 / 收藏 / 点赞
 CTA_PAT = re.compile(r"评论区|评论|留言|收藏|关注|点赞")
-# 关注动作白名单之外的主页类引导跳转，见 fxai-voiceover-script/references/05-结尾与引导.md
+# 关注动作白名单之外的主页类引导跳转，见 fxai-voiceover-script/specs/spec_05.py
 JUMP_HOME_PAT = re.compile(r"点头像|进我?主页|看主页|主页合集|主页找")
 
 # 🔴 套路化开篇：模板句式每条稿子都套一遍，观众一听就出戏（见 fxai-voiceover-script 03 册「开篇三不」）

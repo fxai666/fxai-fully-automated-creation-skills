@@ -24,8 +24,8 @@ agent_created: true
 |---|---|
 | `scripts/lib.py` | 台账与命令入口；要加字段、改展示逻辑时才读 |
 | `scripts/idx.py` | 检索引擎（SQLite 倒排）；只有要调检索、改索引结构时才读 |
-| `references/01-库结构与检索.md` | 定库地址、定形态归属、写用途话术、检索命中不了时 |
-| `references/02-索引与性能.md` | 库大了（过千条）、检索变慢、要重建索引、想调权重时 |
+| `scripts/load_fxai-asset-library_spec.py 01` | 定库地址、定形态归属、写用途话术、检索命中不了时 |
+| `scripts/load_fxai-asset-library_spec.py 02` | 库大了（过千条）、检索变慢、要重建索引、想调权重时 |
 | `<库根>/_库/README.md` | 库里自带的规矩说明（入库时顺手同步） |
 
 **确定本次要做什么之后，只读对应的那一册。**
@@ -106,7 +106,7 @@ python $S/lib.py stats                              # ⑫ 看库与索引规模
 | 引用反查（谁用过这条） | 1.1 – 1.8 ms | 115 ms | ~100× |
 
 索引本身：5 000 条约 2.2 秒建完，20 000 条约 13 秒（一次性，之后只做增量）。
-细节与调参见 `references/02-索引与性能.md`。
+细节与调参见 `scripts/load_fxai-asset-library_spec.py 02`。
 
 ## 快速定位的三条路
 

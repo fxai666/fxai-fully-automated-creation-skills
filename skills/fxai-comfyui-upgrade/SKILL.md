@@ -11,10 +11,10 @@ agent_created: true
 ## 本技能文件清单（先读这里，再决定读哪册）
 | 文件 | 什么时候读 |
 |---|---|
-| `references/01-升级流程与判据.md` | 全流程步骤、每步判据、失败处置、验收口径 |
-| `references/02-镜像源与依赖.md` | 镜像探测原理、源可用性、钉死版本规则、大包断点续传、保护包清单 |
-| `references/03-本地与云端通道.md` | local/cloud 两种 target 的连法、Python 解释器解析、SSH 异常分类 |
-| `references/04-验收清理与扩展.md` | 默认工作流补丁与 JS 语法验收、残留清理清单、回滚、模型更新扩展位 |
+| `scripts/load_fxai-comfyui-upgrade_spec.py 01` | 全流程步骤、每步判据、失败处置、验收口径 |
+| `scripts/load_fxai-comfyui-upgrade_spec.py 02` | 镜像探测原理、源可用性、钉死版本规则、大包断点续传、保护包清单 |
+| `scripts/load_fxai-comfyui-upgrade_spec.py 03` | local/cloud 两种 target 的连法、Python 解释器解析、SSH 异常分类 |
+| `scripts/load_fxai-comfyui-upgrade_spec.py 04` | 默认工作流补丁与 JS 语法验收、残留清理清单、回滚、模型更新扩展位 |
 
 **确定本次要做什么之后，只读对应的那一册，其余一律不读。**
 

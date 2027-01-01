@@ -12,12 +12,12 @@ description: 本地 ComfyUI 文生图能力（千问2.1 模板，原生中文提
 | `SKILL.md` | 本文件：前置条件/本机优先/仙宫云开关机/三种调用方式/参数/长期约定/等结果 |
 | `image_gen.py` | generate_image() 实现；按 SKILL.md 调，改行为才读对应函数 |
 | `feed_screen.py` | 视频信息流（界面模板）：spec → 六段骨架提示词 → 提交 |
-| `references/01-环境与路由.md` | 开工前查前置条件、本机优先路由、仙宫云自动开关机 |
-| `references/02-调用与参数.md` | 查怎么调 generate_image、参数默认值、产物落哪 |
-| `references/03-穿搭校验细则.md` | 人物图被 ValueError 拦下时查校验词与放行条件 |
-| `references/04-批量等结果细则.md` | 一次出多张图时查两种等法与「界面没动静」判据 |
-| `references/05-长期约定.md` | 写提示词前、传参考图前、遇穿搭校验或 `<imageN>` 报错时查红线判据 |
-| `references/06-视频信息流.md` | 要做视频信息流这类界面模板（播放页 / 直播页 / 笔记详情 / 商品详情，含状态栏 / 导航栏 / 互动数 / 底部导航）时查段序、UI 五区写法、尺寸表与验收项 |
+| `scripts/load_fxai-comfyui-image-gen_spec.py 01` | 开工前查前置条件、本机优先路由、仙宫云自动开关机 |
+| `scripts/load_fxai-comfyui-image-gen_spec.py 02` | 查怎么调 generate_image、参数默认值、产物落哪 |
+| `scripts/load_fxai-comfyui-image-gen_spec.py 03` | 人物图被 ValueError 拦下时查校验词与放行条件 |
+| `scripts/load_fxai-comfyui-image-gen_spec.py 04` | 一次出多张图时查两种等法与「界面没动静」判据 |
+| `scripts/load_fxai-comfyui-image-gen_spec.py 05` | 写提示词前、传参考图前、遇穿搭校验或 `<imageN>` 报错时查红线判据 |
+| `scripts/load_fxai-comfyui-image-gen_spec.py 06` | 要做视频信息流这类界面模板（播放页 / 直播页 / 笔记详情 / 商品详情，含状态栏 / 导航栏 / 互动数 / 底部导航）时查段序、UI 五区写法、尺寸表与验收项 |
 
 把"中文提示词"提交到本机部署的 ComfyUI（千问2.1 图片处理工作流），生成 PNG 并返回本地路径。
 核心逻辑在 `image_gen.py`：`generate_image` 只做参数映射，真正的「占位符工作流提交 → 轮询 → 经 HTTP 下载」
@@ -35,11 +35,11 @@ fxai-singing-mv 共用同一套）。统一使用占位符模式（fxai_xxx 占�
 
 ## 前置条件
 
-其余四条前置条件见 references/01-环境与路由.md。
+其余四条前置条件见 scripts/load_fxai-comfyui-image-gen_spec.py 01
 
 ## 🔴 本机优先，其次才是仙宫云
 
-路由细则与云端开关机见 references/01-环境与路由.md。
+路由细则与云端开关机见 scripts/load_fxai-comfyui-image-gen_spec.py 01
 
 ## 仙宫云：自动开机 + 收工关机
 
@@ -60,7 +60,7 @@ python feed_screen.py <spec.json> --tag <项目>_<界面> --save-dir <项目目�
 python feed_screen.py <spec.json> --print-only   # 只看拼出的提示词
 ```
 
-段序、UI 五区写法、尺寸表与验收项见 `references/06-视频信息流.md`。
+段序、UI 五区写法、尺寸表与验收项见 `scripts/load_fxai-comfyui-image-gen_spec.py 06`。
 
 ## 参数说明（generate_image）
 
@@ -104,9 +104,9 @@ paths = rework_images(
 - CLI：`python image_gen.py --prompt-list <完整列表.json> --scene 2,5,6 --tag batch_x --save-dir <原目录>`（返修须配 `--prompt-list` 提交完整列表）。
 - 仅 qwen21 工作流支持（h3 无循环节点，不支持批量/返修）。
 
-其他参数（role/width/height/tag/comfy_subdir/save_dir/timeout/model/allow_no_outfit/outfit_in_ref）见 `references/02-调用与参数.md`。
+其他参数（role/width/height/tag/comfy_subdir/save_dir/timeout/model/allow_no_outfit/outfit_in_ref）见 `scripts/load_fxai-comfyui-image-gen_spec.py 02`。
 
-## 长期约定（务必遵守，细则见 `references/05-长期约定.md`）
+## 长期约定（务必遵守，细则见 `scripts/load_fxai-comfyui-image-gen_spec.py 05`）
 
 1. 🔴 **参考图**：人物一律用自有角色 000/001（`role=woman/man/both` 或自定义相对路径）；封面/海报类用该作品自己的角色形象图，不用全局头像库 `avatar/000、001`。
 2. 🔴 **提示词**：中文直达图像，无需英文；画面里有人就必须写【穿搭/服装】+【头型/发型】，`check_outfit()` 硬校验。
@@ -116,7 +116,7 @@ paths = rework_images(
 
 ## 输出目录
 
-产物落点见 references/02-调用与参数.md。
+产物落点见 scripts/load_fxai-comfyui-image-gen_spec.py 02
 
 ## 等结果：走全局广播监听（已内置）
 
@@ -128,7 +128,7 @@ paths = rework_images(
 
 ### 🔴 批量生图怎么等
 
-收到「仍在运行 / 会被自动通知」后立刻停止查询；`block=true` 只在剩余 ≤60 秒时用。task_id 三态与「界面没动静≠卡住」判据见 `references/04-批量等结果细则.md`。
+收到「仍在运行 / 会被自动通知」后立刻停止查询；`block=true` 只在剩余 ≤60 秒时用。task_id 三态与「界面没动静≠卡住」判据见 `scripts/load_fxai-comfyui-image-gen_spec.py 04`。
 
 ## 验证
 

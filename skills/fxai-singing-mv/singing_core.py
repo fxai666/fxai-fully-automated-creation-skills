@@ -29,7 +29,7 @@
 歌再多脚本体积也不增长；加新歌 = 建项目目录 + 写这几个文件，**不改代码**。
   项目目录 {WORKSPACE}/{歌名}/
   ├ 歌曲.md      【输入·创作源】## 创作思路 / ## 曲风 / ## 穿搭 / ## 歌词
-  │              （多语种歌另写 ## 中文对照，与歌词逐行对应；见 references/11）
+  │              （多语种歌另写 ## 中文对照，与歌词逐行对应；见 scripts/load_fxai-singing-mv_spec.py 11）
   ├ 场景素材.md  【输入】创意素材池：`## 素材 N｜名称` + img/sdesc/cam/camf/act
   │             （只提供场景氛围 + 各自运镜，**数量不由它决定**，由时间规则算）
   ├ 分镜剧本.md  【输入/输出】N 条最终分镜（唯一创作档，脚本回读解析）
@@ -786,7 +786,7 @@ def load_song_project(song_dir, song, require_scenes=True):
         "style": style,
         # ★ 「## 音乐描述」= 直接喂给音乐模型的那段文本（可选）。
         #   M3 需要结构化 Caption（基本属性/人声/编曲三段），与给人读的「## 曲风」职责不同，
-        #   故单独一段承载；缺省时回退用「## 曲风」。见 references/09-音乐生成-MiniMaxMusic3.md。
+        #   故单独一段承载；缺省时回退用「## 曲风」。见 scripts/load_fxai-singing-mv_spec.py 09
         "music_prompt": sec.get("音乐描述", "").strip(),
         "char_desc": sec.get("穿搭", "").strip(),
         # ★ 多人物各自穿搭：制作.json 的 char_outfits = {角色名: 穿搭}，优先于歌曲.md 的 ## 穿搭。
@@ -800,7 +800,7 @@ def load_song_project(song_dir, song, require_scenes=True):
         #   minimax3 支持男女对唱（人声性别写在 Caption 的 Vocal Details），lyrics 用英文结构标签；
         #   ace 为 ACE 音乐生成（两段式 plan+ABC，Caption+英文标签歌词，4096 字符预算）；
         #   yue2 无男女声标签，对唱只能靠风格描述碰运气。三套写法差异见
-        #   references/08 / 09 / 14 与 comfy_client.MUSIC_MODEL_SPEC。
+        #   scripts/load_fxai-singing-mv_spec.py 08 / 09 / 14 与 comfy_client.MUSIC_MODEL_SPEC。
         "music_model": prod.get("music_model") or "",
         # ★ 音乐最长时长（秒）：minimax3 / ace 生效（占位符 fxai_music_duration，模型可提前结束）。
         "music_duration": int(prod.get("music_duration") or 300),
@@ -980,7 +980,7 @@ def has_singing_word(text):
     return any(w in t for w in _SING_WORDS)
 
 
-# 🔴 首尾安全区常量固定为 0：开口与收音一律按该段真实 vocal_windows（见 references/10-提示词写作规范.md §3.3），
+# 🔴 首尾安全区常量固定为 0：开口与收音一律按该段真实 vocal_windows（见 scripts/load_fxai-singing-mv_spec.py 10 §3.3），
 # 有歌声的第一帧即开口、唱到人声窗口终点自然收，唇形全程贴音频；第一个事件不写时间戳
 # （官方 full-reference-en.txt §5.1：Shot 1 has no timestamp）。
 # 两个变量仅为兼容旧调用保留（0 = 不插入任何人为闭唇区）。
@@ -1174,7 +1174,7 @@ def build_story_segment_prompt(char_descs, sdesc, cam, camf, act, seg, next_seg=
 
     歌声是画外原声（<Audio 1> 整条复用），与画面人物无关；时间轴按分镜 act 的剧情动作
     拆【起/承/合】，不用 vocal_windows，不写唇形/开口/收音。格式其余同 build_segment_prompt，
-    门禁走 profile='narrative'（见 references/10 / fxai-story-mv references/03）。
+    门禁走 profile='narrative'（见 scripts/load_fxai-singing-mv_spec.py 10 / fxai-story-mv scripts/load_fxai-singing-mv_spec.py 03）。
     """
     import audio_video as _av
     if not isinstance(char_descs, list):
@@ -1303,7 +1303,7 @@ seg: 来自 lyrics_align.classify_segments 的分段信息
     wins = seg.get("vocal_windows") or []
     stype = seg.get("type") or ("演唱" if seg.get("vocal") else "间奏")
     act = (act or "").strip()
-    # 🔴 段首无「闭唇过渡」句（见 references/10 §3.2）：音频整段已存在，第一帧声音就在响。
+    # 🔴 段首无「闭唇过渡」句（见 scripts/load_fxai-singing-mv_spec.py 10 §3.2）：音频整段已存在，第一帧声音就在响。
     # ★ 逐段首帧句（2026-11-24）：项目可用 prompt_rules.head_by_seg = {段号: 首帧句} 为每段
     #   写「承接上一段动作/姿态/神情」的延续句，保证镜头连贯；缺该段则回退 head_text。
     _rules = prompt_rules or {}
@@ -1537,7 +1537,7 @@ seg: 来自 lyrics_align.classify_segments 的分段信息
     if _pair_lock and k >= 2:
         _frame_tail = ("构图全程保持人物同框：%s 始终同时出现在同一画面内，"
                        "镜头不得收窄成单人特写、不得推成只拍一个人；" % people) + _frame_tail
-    # 🔴 六段小标题一律中文（2026-11-24 用户定，规范见 references/10 §1）：
+    # 🔴 六段小标题一律中文（2026-11-24 用户定，规范见 scripts/load_fxai-singing-mv_spec.py 10 §1）：
     # 门禁已支持中英段名归一化（实测中文段名 PASS），MV 与短剧都用中文小标题。
     # ★ 裸代词归一（2026-12-06）：双人段把 act / 首帧句 / 器乐拍里的「她、他」换成
     #   <Subject N> 全称——H3 靠主体名判断动作落到哪张脸上，裸代词会让它押错人。
@@ -1577,7 +1577,7 @@ def audit_ref2va_prompts(prompts, prompt_rules=None, seg_meta=None):
     延续分析白名单、详细描述（触发词 / `[Shot 1]` / 首帧钉死）、整体音效、非叙事音乐，
     外加跨段主体一致性。任一条不过直接抛错，不进入渲染。
 
-    本函数在公共门禁之上补一层 MV 音频驱动的语义格式断言（规范见 references/10）：
+    本函数在公共门禁之上补一层 MV 音频驱动的语义格式断言（规范见 scripts/load_fxai-singing-mv_spec.py 10）：
     ① 原音频无台词 ② 第一帧开口 ③ 首事件无时间戳 ④ 无提前收唇
     ⑤ 首帧钉死实景句存在（只防白底首帧，不查景别——景别按镜头需要选，规范 §3.4.1）
     ⑥ 多段跨镜头延续覆盖 ⑦ full_sing 配置与段内人声窗口一致。
@@ -2035,7 +2035,7 @@ def render_storyboard_md(scenes, song, duration, seg, seg_sec, seg_secs=None, n_
 
 ★ 两套模板，按角色数自动切换（互不干扰）：
   - 单人（n_chars≤1）：基础字段 img/sdesc/cam/camf/act —— 与旧版完全一致。
-  - 双人/多人（n_chars>1）：额外输出 `- sing:` 演唱者字段 + 对唱规范说明（见 references/07-双人对唱.md）。
+  - 双人/多人（n_chars>1）：额外输出 `- sing:` 演唱者字段 + 对唱规范说明（见 scripts/load_fxai-singing-mv_spec.py 07
 
 结构（脚本可回读解析）：
   ## 分镜 <i>｜<场景名>（<start>s - <end>s）
@@ -2062,7 +2062,7 @@ def render_storyboard_md(scenes, song, duration, seg, seg_sec, seg_secs=None, n_
         lines += [
             "> ★ 本档为【对唱模板】（%d 人）：`- sing:` 指定谁开口 —— 写角色名（如 `女主`/`男主`）表示整段由他唱；" % n_chars,
             ">   段内切换写 `男主(0.00-4.50) 女主(4.50-9.42)`（秒为**段内相对秒**，可精确到 0.01s）。留空则默认第一个角色整段唱。",
-            ">   完整规范见 references/07-双人对唱.md。",
+            ">   完整规范见 scripts/load_fxai-singing-mv_spec.py 07",
         ]
     else:
         lines.append("> 本档为【独唱模板】（1 人）：演唱段默认由该角色开口，无需 sing 字段。")

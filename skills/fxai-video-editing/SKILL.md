@@ -12,7 +12,7 @@ agent_created: true
 |------|-----------|
 | `SKILL.md` | 本文件：开工前读经验库/何时使用/前置关键坑/5步流水线/交付 |
 | `scripts/build_highlight.py` | 自动剪+烧字幕实现；按命令调，改行为才读 |
-| `references/ffmpeg_notes.md` | ffmpeg 参数/滤镜笔记——**调参或排障时查** |
+| `scripts/load_fxai-video-editing_spec.py 01` | ffmpeg 参数/滤镜笔记——**调参或排障时查** |
 
 **确定本次要做什么之后，只读对应的那一两册，其余一律不读。**
 
@@ -89,4 +89,4 @@ $PY "<技能目录>/fxai-video-editing/scripts/build_highlight.py" \
 
 ## 与其它技能配合
 - 转写：`fxai-whisper-transcribe`；数字人/生视频：`fxai-comfyui-image-gen`、`fxai-singing-mv`。
-- 详见 `references/ffmpeg_notes.md`（subtitles 写法、ASS 字体与路径坑）。
+- 详见 `scripts/load_fxai-video-editing_spec.py 01`（subtitles 写法、ASS 字体与路径坑）。

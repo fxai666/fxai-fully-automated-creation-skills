@@ -10,11 +10,11 @@ description: 仙宫云 GPU 实例一键部署凤希技能包（ComfyUI + fxai-to
 ## 本技能文件清单（先读这里，再决定读哪册）
 | 文件 | 什么时候读 |
 |---|---|
-| `references/01-实例管理API.md` | **安装入口与模式切换**（本地/云端判定、两条配置路径、随时切换）、开机/关机/释放GPU/建实例/存镜像/查余额/充值。认证、命令表、API 判据、接口规范；**SSH 维护免手输密码（`xgy_ssh_api.py`）** |
-| `references/02-部署清单与下载管线.md` | 装节点/下模型/探源/对账/本机直传。装什么、怎么下、下坏了怎么办 |
-| `references/03-装完与排障.md` | 装完后的配置、**镜像内置默认工作流（扩展 TARGETS + bundle 兜底）**、重启、节点报IMPORT FAILED、**升级 ComfyUI/节点（命令+脚本口径）**、网络现状 |
-| `references/04-实例现状与云端运维.md` | 实例现状、本机复用工具、推节点、外网连通性 |
-| `references/仙宫云速查.md` | 官方教程摘录：HF 加速、传文件 5 法、系统盘/数据盘、排障 |
+| `scripts/load_fxai-xiangongyun-deploy_spec.py 01` | **安装入口与模式切换**（本地/云端判定、两条配置路径、随时切换）、开机/关机/释放GPU/建实例/存镜像/查余额/充值。认证、命令表、API 判据、接口规范；**SSH 维护免手输密码（`xgy_ssh_api.py`）** |
+| `scripts/load_fxai-xiangongyun-deploy_spec.py 02` | 装节点/下模型/探源/对账/本机直传。装什么、怎么下、下坏了怎么办 |
+| `scripts/load_fxai-xiangongyun-deploy_spec.py 03` | 装完后的配置、**镜像内置默认工作流（扩展 TARGETS + bundle 兜底）**、重启、节点报IMPORT FAILED、**升级 ComfyUI/节点（命令+脚本口径）**、网络现状 |
+| `scripts/load_fxai-xiangongyun-deploy_spec.py 04` | 实例现状、本机复用工具、推节点、外网连通性 |
+| `scripts/load_fxai-xiangongyun-deploy_spec.py 05` | 官方教程摘录：HF 加速、传文件 5 法、系统盘/数据盘、排障 |
 
 **确定本次要做什么之后，只读对应的那一两册，其余一律不读。**
 
@@ -30,19 +30,19 @@ description: 仙宫云 GPU 实例一键部署凤希技能包（ComfyUI + fxai-to
 9. **失败时保留半截文件**（`curl -C -` 天然续传）。**并发 4 路封顶**，**一轮全跑完之后**才对账重下。
 10. **长任务后台跑 + 等完成通知**，用 `xgy_progress.py` 或 `progress.html` 看进度（纪律见 `fxai-common`/SKILL.md）。
 11. **资源存在性走接口确认**，云端盘留给下载落盘。
-12. 🔴 **SSH 是唯一能执行命令的通道**（Jupyter kernel 405/terminal 404）。维护免手输密码：`python xgy_ssh_api.py run <id> "<cmd>"`（info/run/put/get/shell），凭证 `GET /instance/{id}` 实时取、只靠 `xgy_api_token`，省略 ID 走 `xgy_instance_id`；库函数 `xgy_cfg.ssh_cred_from_api(iid)`。见 `references/01`。
-13. 🔴 **V1.9 及更早须重建实例**（V2.0 常规更新即可）：模型在实例系统盘，旧镜像缺本版模型，重下/改名/重启都补不齐。用镜像 ID `9463d4ca-2f86-45cf-b0a3-a81ba6f3b27c` 新建。报「模型不存在」即判缺底座→提示新建并给 `deploy-image <ID> --yes`，**只提示不自动建**。见 `references/01`。
-14. 🔴 **工作流唯一来源 = ComfyUI 工作区 `user/default/workflows/发布版`**（旧名「仙宫云」已改）。单向同步、线上只收不编：`sync_workflows.py --profile <实例ID>`（先 `--dry-run`，md5 对账）；来源读全局配置 `workflows.release_dir`（配 `comfy_root` 时拼接，`--src`/`FXAI_XGY_WF_SRC` 覆盖），禁硬编码。勿混 `workflows/凤希AI/`（本机 dev）。公示统一走 `FxAiBrandNotice` 节点，不再有品牌条切图。见 `references/04`。 <!-- std:allow -->
+12. 🔴 **SSH 是唯一能执行命令的通道**（Jupyter kernel 405/terminal 404）。维护免手输密码：`python xgy_ssh_api.py run <id> "<cmd>"`（info/run/put/get/shell），凭证 `GET /instance/{id}` 实时取、只靠 `xgy_api_token`，省略 ID 走 `xgy_instance_id`；库函数 `xgy_cfg.ssh_cred_from_api(iid)`。见 `scripts/load_fxai-xiangongyun-deploy_spec.py 01`。
+13. 🔴 **V1.9 及更早须重建实例**（V2.0 常规更新即可）：模型在实例系统盘，旧镜像缺本版模型，重下/改名/重启都补不齐。用镜像 ID `9463d4ca-2f86-45cf-b0a3-a81ba6f3b27c` 新建。报「模型不存在」即判缺底座→提示新建并给 `deploy-image <ID> --yes`，**只提示不自动建**。见 `scripts/load_fxai-xiangongyun-deploy_spec.py 01`。
+14. 🔴 **工作流唯一来源 = ComfyUI 工作区 `user/default/workflows/发布版`**（旧名「仙宫云」已改）。单向同步、线上只收不编：`sync_workflows.py --profile <实例ID>`（先 `--dry-run`，md5 对账）；来源读全局配置 `workflows.release_dir`（配 `comfy_root` 时拼接，`--src`/`FXAI_XGY_WF_SRC` 覆盖），禁硬编码。勿混 `workflows/凤希AI/`（本机 dev）。公示统一走 `FxAiBrandNotice` 节点，不再有品牌条切图。见 `scripts/load_fxai-xiangongyun-deploy_spec.py 04`。 <!-- std:allow -->
 15. 🔴 **缺卡不是错，默认抢到为止**：`deploy-image` / `boot` 缺卡（部署 `code=1000`、开机 `code=1003`，不扣费）自动每 5 秒重抢一次、**不限次数**，`Ctrl+C` 停；`--grab N` 限次、`--no-grab` 关闭。缺卡必须走软调用 `call(..., soft=True)`，抛异常会把重试变成死代码（v2.x 真实翻车点）。
 16. 🔴 **体检、升级都只认咱们镜像建的机器**：`check` 三态、`upgrade <id>` 在线升级，判定一律只看 image_id == `9463d4ca`，其他镜像实例不算、不提示、不碰。
 
 ## 安装入口：判本地 / 仙宫云（开工第一步）
-`python xgy_entry.py`（`--json`）只读探测：按 `comfy_url` 判本机 / 云端 / 未定，分流两条路径（复制令牌 / 自动部署）；切换 `use local` / `use cloud <id>`。详见 `references/01「安装入口与模式切换」`。
+`python xgy_entry.py`（`--json`）只读探测：按 `comfy_url` 判本机 / 云端 / 未定，分流两条路径（复制令牌 / 自动部署）；切换 `use local` / `use cloud <id>`。详见 `scripts/load_fxai-xiangongyun-deploy_spec.py 01「安装入口与模式切换」`。
 
 ## 接入体检 + 部署后在线升级（选仙宫云先跑）
-`python xgy_api.py check`：验令牌 → 列咱们镜像（`9463d4ca`）机器 → 给绑定 / 验服务命令；无机器给建机请求体，**确认后才 `--yes`**（扣费）。无令牌时打印注册 / 镜像链接与 `9LWQ36` 赠金口径，写 `xgy_api_token` 再重跑。详见 `references/01`。
+`python xgy_api.py check`：验令牌 → 列咱们镜像（`9463d4ca`）机器 → 给绑定 / 验服务命令；无机器给建机请求体，**确认后才 `--yes`**（扣费）。无令牌时打印注册 / 镜像链接与 `9LWQ36` 赠金口径，写 `xgy_api_token` 再重跑。详见 `scripts/load_fxai-xiangongyun-deploy_spec.py 01`。
 
-`python xgy_api.py upgrade <id>`：技能包更新后同步云端——只对咱们镜像实例、走令牌免密 SSH 执行 `xgy_upgrade.sh`：检测落后 → pull ComfyUI / 节点 → 不无脑升 torch → 自动重启 + 四服务验收 → **启动脚本自愈（补回扩展+重打默认图兜底）+ `--check` 判断验证**（每次升级后必做，没换镜像时这是与技能同步的唯一方式）。`--check` 只检测、`--no-restart` 不重启、`--no-comfy` 只升节点；报告在 `/tmp/xgy_upgrade.report`。🔴 判定只看 image_id，其它镜像实例不碰。本机技能包更新后，`fxai-auto-update` 会自检是仙宫云就提示跑本命令（只提示不自动重启线上）。详见 `references/01`、`03`。
+`python xgy_api.py upgrade <id>`：技能包更新后同步云端——只对咱们镜像实例、走令牌免密 SSH 执行 `xgy_upgrade.sh`：检测落后 → pull ComfyUI / 节点 → 不无脑升 torch → 自动重启 + 四服务验收 → **启动脚本自愈（补回扩展+重打默认图兜底）+ `--check` 判断验证**（每次升级后必做，没换镜像时这是与技能同步的唯一方式）。`--check` 只检测、`--no-restart` 不重启、`--no-comfy` 只升节点；报告在 `/tmp/xgy_upgrade.report`。🔴 判定只看 image_id，其它镜像实例不碰。本机技能包更新后，`fxai-auto-update` 会自检是仙宫云就提示跑本命令（只提示不自动重启线上）。详见 `scripts/load_fxai-xiangongyun-deploy_spec.py 01`、`03`。
 
 ## 三种跑法，按现场条件选
 
@@ -69,7 +69,7 @@ python deploy.py run --no-nodes    # 只下模型
 ```
 
 ## 常用开关
-各分组体积与全部开关见 `references/02-部署清单与下载管线.md`；`--variant pruned` 已废弃（现役清单只认 full，PRISM 底座已下线）。
+各分组体积与全部开关见 `scripts/load_fxai-xiangongyun-deploy_spec.py 02`；`--variant pruned` 已废弃（现役清单只认 full，PRISM 底座已下线）。
 
 ## 全装体积
 **≈ 89.8 GB**（13 条模型）。系统盘 = 镜像 + 100 GB × GPU 数。下载前做磁盘预检，不够会直接告诉你该 `--group img` 还是该关机扩容。
@@ -80,4 +80,4 @@ python deploy.py run --no-nodes    # 只下模型
 ① 打开哪几条 → `custom_nodes/fxai-toolkit/js/fxai_default_workflow.js` 的 `TARGETS`（可列多条，第一条前台、其余标签；标签名=文件名）；
 ② 兜底不出官方默认图 → `assets/default-workflow/` 的 `fxai_default_workflow.py`（放 `/root/xgyscripts/`）+ `99-fxai-default-wf.sh`（放 `/scripts/start.d/`，开机自动跑）随镜像带上。
 
-规范、`?workflows=` 参数不适用的缘由、验收命令见 `references/03-装完与排障.md`「打开就是指定工作流」。
+规范、`?workflows=` 参数不适用的缘由、验收命令见 `scripts/load_fxai-xiangongyun-deploy_spec.py 03`「打开就是指定工作流」。

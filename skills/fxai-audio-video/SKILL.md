@@ -15,9 +15,9 @@ agent_created: true
 
 **确定本次要做什么之后，只读对应的那一两册，其余一律不读。**
 
-| references/01-提示词构造.md | 写 multiref 六段式 / single·multi 三段式提示词 |
-| references/02-分段与参数.md | 算分段数、备场景图、按段写提示词、查参数 |
-| references/03-函数与依赖.md | 查某函数在哪个文件、本件依赖哪些工作流 |
+| scripts/load_fxai-audio-video_spec.py 01 | 写 multiref 六段式 / single·multi 三段式提示词 |
+| scripts/load_fxai-audio-video_spec.py 02 | 算分段数、备场景图、按段写提示词、查参数 |
+| scripts/load_fxai-audio-video_spec.py 03 | 查某函数在哪个文件、本件依赖哪些工作流 |
 
 🔴 **烧字幕出字前必读 `fxai-standard/scripts/load_std_spec.py 06`**：字幕字体只从 06 白名单选（标题首选得意黑、正文/字幕首选 Noto Sans SC；微软雅黑随 Windows 预装可用），禁用商业字库。 <!-- std:allow -->
 
@@ -60,11 +60,11 @@ av.concat_videos([r["video"] for r in rs], "<输出目录>/口播_完整.mp4", t
 
 ## 提示词
 
-提示词构造函数与行数据格式见 references/01-提示词构造.md。
+提示词构造函数与行数据格式见 scripts/load_fxai-audio-video_spec.py 01
 
 ## 音频分段（精确公式，MV / 口播 / 短剧共用）
 
-分段精确公式、音频入参与参数表见 references/02-分段与参数.md。
+分段精确公式、音频入参与参数表见 scripts/load_fxai-audio-video_spec.py 02
 
 ## 音频入参
 
@@ -87,6 +87,6 @@ av.concat_videos([r["video"] for r in rs], "<输出目录>/口播_完整.mp4", t
 
 ## 文件
 
-模块函数清单与外部依赖见 references/03-函数与依赖.md。
+模块函数清单与外部依赖见 scripts/load_fxai-audio-video_spec.py 03
 
 **确定本次要做什么之后，只读对应的那一两册，其余一律不读。**

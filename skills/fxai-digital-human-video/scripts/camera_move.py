@@ -4,7 +4,7 @@
 
 为什么不用提示词做运镜：multiref 把背景逐段重算，一旦提示词要求平移 / 拉远 / 环绕，
 背景就被反复重算，表现为突然闪烁跳跃。后期是在成片像素上做变换，背景一次都不重算，
-所以**生成层锁机位、机位运动交给本脚本**（分工见 references/08-镜头语言.md 4.4）。
+所以**生成层锁机位、机位运动交给本脚本**（分工见 scripts/load_fxai-digital-human-video_spec.py 08 4.4）。
 
 用法：
   python scripts/camera_move.py --video 成片.mp4 --move pull-out --out 成片_move.mp4

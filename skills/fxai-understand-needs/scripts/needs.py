@@ -7,7 +7,7 @@
 
 封装成类供各创作技能与任务链统一复用，全管线共用这一份。
 程序即规则：本类实现"落盘/对话轮次/确认/门禁/系统提示词/链首节点"的判据；
-对话怎么问、理解对不对这类程序判不了的部分，交 references/01 手册。
+对话怎么问、理解对不对这类程序判不了的部分，交 scripts/load_fxai-understand-needs_spec.py 01 手册。
 
 命令行：
   python needs.py <项目> write   --brief <文本> [--theme <主题>] [--chars <角色,...>]   # 落盘 需求.md
@@ -510,7 +510,7 @@ class NeedsFlow:
         spec_cmd = read_cmd
         sp = []
         for s in (spec or []):
-            sp.append(spec_cmd if "fxai-understand-needs/references/01" in s else s)
+            sp.append(spec_cmd if "fxai-understand-needs/scripts/load_fxai-understand-needs_spec.py 01" in s else s)
         if not sp:
             sp = [spec_cmd]
         feeds = [{

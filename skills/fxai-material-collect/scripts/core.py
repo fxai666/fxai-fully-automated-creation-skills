@@ -412,7 +412,7 @@ def render_manual(data):
         f"# 站点采集手册 · {data.get('host', '')}",
         "",
         "> 本分册由运行时自动生成，属**使用层全局配置**，不在技能包内。",
-        "> 通用能力与步骤见技能包 `references/02-扩展解析.md`，本册不复写。",
+        "> 通用能力与步骤见技能包 `scripts/load_fxai-material-collect_spec.py 02`，本册不复写。",
         "",
         _AUTO_BEGIN,
         "",

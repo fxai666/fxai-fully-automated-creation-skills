@@ -164,7 +164,7 @@ def prompt_meta(src_dur, duration, max_side, seed, subdir, url):
 
 
 def validate_prompt(text, source=""):
-    """提交前校验六段式与占位符：缺段 / 带【】即拒收。程序即规则，见 references/06。"""
+    """提交前校验六段式与占位符：缺段 / 带【】即拒收。程序即规则，见 scripts/load_fxai-face-edit_spec.py 06。"""
     # 中英段名都认：英文别名先归一化成中文键，再逐段查缺。
     heads = set()
     for line in text.splitlines():

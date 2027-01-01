@@ -13,7 +13,7 @@ agent_created: true
 | `SKILL.md` | 本文件：约束/流水线/三道归一/自检 |
 | `scripts/gen_lyric_subtitle.py` | 提取+对齐+烧录实现（31.9KB）；按命令调，改行为才读 |
 | `scripts/subtitle_adapter.py` | **字幕生成唯一对外入口**：`render_subtitle(srt, video, out_dir, *, style=..., config=..., ...)`；所有产线只传样式名与参数，内部按样式黑箱分发 |
-| `references/01-对齐与自检.md` | 字幕错位、对齐失败、时间轴自检报错，或要查归一规则时 |
+| `scripts/load_fxai-lyric-subtitle_spec.py 01` | 字幕错位、对齐失败、时间轴自检报错，或要查归一规则时 |
 
 **确定要做什么后，只读对应那几册，其余不读。**
 
@@ -74,7 +74,7 @@ python "<技能>/scripts/srt2ass.py" in.srt out.ass --size 768x1280
 
 ### ★ 对齐与时间轴自检
 
-对齐靠逐字符顺序匹配，一处对不上后面全句错位；三道归一规则与时间轴自检判据见 `references/01-对齐与自检.md`。
+对齐靠逐字符顺序匹配，一处对不上后面全句错位；三道归一规则与时间轴自检判据见 `scripts/load_fxai-lyric-subtitle_spec.py 01`。
 
 🔴 **按字校准的唯一实现在本技能**：`gen_lyric_subtitle.align_chars_monotonic(target, source)`（全局单调编辑逐字对齐）与 `norm_for_match()`（繁转简 + 去标点）。MV 管线、歌词对齐、口播都调这一份，不得另写一套。 <!-- std:allow -->
 配套硬规则（2026-12-12 固化）：

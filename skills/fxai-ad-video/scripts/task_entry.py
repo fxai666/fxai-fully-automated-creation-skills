@@ -196,7 +196,7 @@ TASKS = {
 }
 
 # 链级叙事模式分流表（立项定死 narrative_mode 写进 制作.json 与 任务链.json）：
-# 声音三模式由 制作.json.sound_mode 决定（真源 fxai-ad-visual-design/references/04-声音三模式.md）；
+# 声音三模式由 制作.json.sound_mode 决定（真源 fxai-ad-visual-design/scripts/load_fxai-ad-visual-design_spec.py 04
 # 仅「外置配音」走外置 TTS，其余两模式不生成外置配音轨。
 NARRATIVE_TASKS = {
     "解说式": {

@@ -8,16 +8,16 @@
 | 文件 | 作用 |
 |------|------|
 | `SKILL.md` | 总入口：七域资料库、创作流程、交付结构、铁律速查 |
-| `references/01-创作卡与检索.md` | 创作卡提炼 + 检索命令与结果解读 + 命中规则 |
-| `references/02-场景与空间.md` | 场景抽取、空间锚点/路线/可交互物设计 |
-| `references/03-动作方案与招式门禁.md` | 动作方案选择与确认、招式检索、合理性门禁 |
-| `references/04-技能与条件门禁.md` | 技能范围召回、二级条件门禁、招式库互斥 |
-| `references/05-剧情与分镜.md` | 案例仿写、分镜表格式、成稿硬要求 |
-| `references/06-交付与验收.md` | 交付结构、连续性约束、验收清单、资料库维护 |
-| `references/07-与短剧集成.md` | 当短剧的打斗镜头模块用时读：分层、格式对照、调用时机 |
-| `references/08-招式术语字典.md` | 术语取词、档位规则、与触发词的关系 |
-| `references/09-被上层调用契约.md` | 被上层技能自动调用来取词时读：接口、命令、返回格式、边界 |
-| `references/10-打斗节奏与大招谱系.md` | 一场完整打戏的 8 拍节奏、缺口机制、绝招谱系、状态锁定 |
+| `scripts/load_fxai-combat-design_spec.py 01` | 创作卡提炼 + 检索命令与结果解读 + 命中规则 |
+| `scripts/load_fxai-combat-design_spec.py 02` | 场景抽取、空间锚点/路线/可交互物设计 |
+| `scripts/load_fxai-combat-design_spec.py 03` | 动作方案选择与确认、招式检索、合理性门禁 |
+| `scripts/load_fxai-combat-design_spec.py 04` | 技能范围召回、二级条件门禁、招式库互斥 |
+| `scripts/load_fxai-combat-design_spec.py 05` | 案例仿写、分镜表格式、成稿硬要求 |
+| `scripts/load_fxai-combat-design_spec.py 06` | 交付结构、连续性约束、验收清单、资料库维护 |
+| `scripts/load_fxai-combat-design_spec.py 07` | 当短剧的打斗镜头模块用时读：分层、格式对照、调用时机 |
+| `scripts/load_fxai-combat-design_spec.py 08` | 术语取词、档位规则、与触发词的关系 |
+| `scripts/load_fxai-combat-design_spec.py 09` | 被上层技能自动调用来取词时读：接口、命令、返回格式、边界 |
+| `scripts/load_fxai-combat-design_spec.py 10` | 一场完整打戏的 8 拍节奏、缺口机制、绝招谱系、状态锁定 |
 | `data/scenes.json` | 场景库（明文，可直接编辑） |
 | `data/designs.json` | 动作方案库（明文） |
 | `data/moves.json` | 招式库（明文，含推荐术语 `terms`） |

@@ -21,7 +21,7 @@ import re
 import sys
 
 # 第二人称敬称门禁（公共件）：正文里的「你 / 妳 / 你们」必须写「您 / 您们」。
-# 规范源 fxai-voiceover-script/references/02-流程与参数.md，2026-12-07 扩到全部文章。
+# 规范源 fxai-voiceover-script/specs/spec_02.py，2026-12-07 扩到全部文章。
 _COMMON = os.path.normpath(os.path.join(os.path.dirname(__file__), '..', '..', 'fxai-common'))
 if _COMMON not in sys.path:
     sys.path.insert(0, _COMMON)

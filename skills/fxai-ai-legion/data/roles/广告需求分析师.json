@@ -82,7 +82,7 @@
     },
     "工具掌握": [
       "NeedsFlow 通用类",
-      "对话澄清规范 references/01"
+      "对话澄清规范 scripts/load_fxai-ai-legion_spec.py 01"
     ]
   }
 }

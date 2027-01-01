@@ -281,7 +281,7 @@ def write_chain(path, gcfg, project, orientation, narrative="", sound_mode=""):
          # 下划线中间产物：声明 outputs 让产物契约非空；chain_run 的产物检查跳过 `_` 前缀，
          # gate 走 clean_project --verify 验净，不依赖产物存在。
          "outputs": ["_清理验收.json"],
-         "spec": ["fxai-project-clean/references/01-人工判断与例外.md"], "feeds": FEE("cleanup", "制片人"),
+         "spec": ["fxai-project-clean/scripts/load_fxai-project-clean_spec.py 01"], "feeds": FEE("cleanup", "制片人"),
          "gate": gate("收尾清理"), "role": "制片人"},
         {"id": "deliver", "name": "验收交付", "source": "generate", "run": run("验收交付"),
          "outputs": [V_FINAL, FN.DELIVERY_MD],

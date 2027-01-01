@@ -8,11 +8,11 @@
 | 文件 | 作用 |
 |------|------|
 | `SKILL.md` | 总入口：产出物与目录结构、六步流程、爆款结构硬规则、分镜固定格式、写作禁令、验收、设定变更 |
-| `references/storyformula.md` | **爆款公式查询表**：3 秒钩子 6 型、每集 10 镜结构模板、反转须埋线、结尾卡点 3 型、三条核心情报法、五幕与续季规划法、台词写法 |
-| `references/storyboard-template.md` | project_def.json / 剧集档案 / 角色库 / 场景库 / 单集分镜 全套模板 + 目录命名与服务端编号规则 |
-| `references/h3-link.md` | 分镜 → shots 的映射表、交接口（`check_episode_duration` / `render_episode`）、H3 防坑表（画不出汉字、参考图带字、群演糊脸…）、出片验收与单镜返修 |
+| `scripts/load_fxai-short-drama-script_spec.py 15` | **爆款公式查询表**：3 秒钩子 6 型、每集 10 镜结构模板、反转须埋线、结尾卡点 3 型、三条核心情报法、五幕与续季规划法、台词写法 |
+| `scripts/load_fxai-short-drama-script_spec.py 14` | project_def.json / 剧集档案 / 角色库 / 场景库 / 单集分镜 全套模板 + 目录命名与服务端编号规则 |
+| `scripts/load_fxai-short-drama-script_spec.py 13` | 分镜 → shots 的映射表、交接口（`check_episode_duration` / `render_episode`）、H3 防坑表（画不出汉字、参考图带字、群演糊脸…）、出片验收与单镜返修 |
 | `scripts/check_storyboard.py` | 通用分镜验收 CLI（**只用 Python 标准库**），换项目只改 `--root` |
-| `references/check-rules.md` | 技能自有规则（老写法清单、常驻误报、解析判据）。**与项目记忆完全隔离**：这里只写技能自己，某部剧写了什么一律写回那部剧项目的 `.workbuddy/memory/` |
+| `scripts/load_fxai-short-drama-script_spec.py 11` | 技能自有规则（老写法清单、常驻误报、解析判据）。**与项目记忆完全隔离**：这里只写技能自己，某部剧写了什么一律写回那部剧项目的 `.workbuddy/memory/` |
 
 ## 二、装到哪
 
@@ -58,5 +58,5 @@ python scripts/check_storyboard.py --root <项目根> --min-seconds 60 --pattern
 
 ## 六、三条硬规则（写之前先看）
 
-1. **不带 3 秒钩子别开写**：每集第 1 镜必须是危机/背刺/身份揭晓/数字冲击/物件指认/认知推翻之一，且不连续两集同型（查 `references/storyformula.md` 的表）。
+1. **不带 3 秒钩子别开写**：每集第 1 镜必须是危机/背刺/身份揭晓/数字冲击/物件指认/认知推翻之一，且不连续两集同型（查 `scripts/load_fxai-short-drama-script_spec.py 15` 的表）。
 2. **总时长先算后写**：单集 ≥60 秒，规划期就得凑够 8-10 镜 × 6-8 秒，别等成片再返工。

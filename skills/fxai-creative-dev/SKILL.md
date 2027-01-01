@@ -66,8 +66,8 @@ python "$S/load_creative_spec.py" --check-stamp "<项目>"
 - 广告策划、创意机制库、创意总监工作法 → `fxai-ad-video/scripts/load_ad_spec.py 07 08 10` 及 `--template 广告策划案`
 - 带货商品供料层（商品档案、卖点证据、主播与场景素材、带货分镜骨架） → `fxai-ecommerce-video`
 - 舞蹈动作编排与镜头设计公共供料层（11 册资料 + 5 份数据、13 种供料方式，全管线通用） → `fxai-dance-design`
-- 多图整合、故事弧、画面感判据 → `fxai-storyboard-previz/references/01`、`02`、`08`
-- 短剧爆款结构 → `fxai-short-drama-script/references/storyformula.md`
+- 多图整合、故事弧、画面感判据 → `fxai-storyboard-previz/scripts/load_fxai-storyboard-previz_spec.py 01`、`02`、`08`
+- 短剧爆款结构 → `fxai-short-drama-script/specs/spec_15.py`
 - 镜头语言与可拍规范 → `fxai-standard/scripts/load_film_spec.py 16`、`load_shootable.py public`
 - 导演与表演推理 → `fxai-directing-design/scripts/load_rules.py director`、`fxai-acting-design/scripts/load_acting.py full`
 - 下游产线 → `fxai-ad-video` / `fxai-short-drama`（含情景剧、兜底）/ `fxai-story-mv` / `fxai-singing-mv` / `fxai-digital-human-video` / `fxai-slide-video` / `fxai-dance-video`

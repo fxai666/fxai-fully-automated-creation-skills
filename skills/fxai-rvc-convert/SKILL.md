@@ -13,11 +13,11 @@ agent_created: true
 
 | 文件 | 什么时候读 |
 |---|---|
-| `references/01-环境与路由.md` | 开工第一步：全局配置怎么填、地址从哪来、服务没起怎么办、显存何时释放 |
-| `references/02-接口手册.md` | 自己写脚本调服务、查字段含义、对错误码 |
-| `references/03-换声与调参.md` | 选参数、调听感、判断该不该跳过分离、伴奏比例 |
-| `references/04-音色训练.md` | 练新音色：素材要求、epoch、耗时、底模、产物落点 |
-| `references/05-等结果与排障.md` | 任务卡住 / 失败 / 成品不对 / 显存不放 |
+| `scripts/load_fxai-rvc-convert_spec.py 01` | 开工第一步：全局配置怎么填、地址从哪来、服务没起怎么办、显存何时释放 |
+| `scripts/load_fxai-rvc-convert_spec.py 02` | 自己写脚本调服务、查字段含义、对错误码 |
+| `scripts/load_fxai-rvc-convert_spec.py 03` | 选参数、调听感、判断该不该跳过分离、伴奏比例 |
+| `scripts/load_fxai-rvc-convert_spec.py 04` | 练新音色：素材要求、epoch、耗时、底模、产物落点 |
+| `scripts/load_fxai-rvc-convert_spec.py 05` | 任务卡住 / 失败 / 成品不对 / 显存不放 |
 | `scripts/rvc_client.py` | 全部子命令的实现；改调用行为时才读对应函数 |
 
 **确定本次要做什么之后，只读对应的那一册，其余一律不读。**

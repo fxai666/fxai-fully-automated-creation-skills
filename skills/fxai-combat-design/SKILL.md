@@ -15,17 +15,17 @@ agent_created: true
 | 文件 | 什么时候读 |
 |------|-----------|
 | `SKILL.md` | 本文件：铁律、资料库、流程、交付结构 |
-| `references/01-创作卡与检索.md` | **开工必读**。创作卡、流程、七域字段、全量命令、读法 |
-| `references/02-场景与空间.md` | 定场景、设计空间锚点与路线时 |
-| `references/03-动作方案与招式门禁.md` | 选方案、检索招式、过合理性门禁时 |
-| `references/04-技能与条件门禁.md` | 需独立能力机制、过二级条件门禁时 |
-| `references/05-剧情与分镜.md` | 仿写案例结构、写分镜表时 |
-| `references/06-交付与验收.md` | 成稿自检、交付七项、连续性约束、验收清单、边界表 |
-| `references/07-与短剧集成.md` | **当 `fxai-short-drama` 的打斗镜头模块用时读**（只有打斗镜才读） |
-| `references/08-招式术语字典.md` | 招式命中后取词、写专业动作描述、查响应强度时 |
-| `references/09-被上层调用契约.md` | **上层技能自动调我取词时读** |
-| `references/10-打斗节奏与大招谱系.md` | 设计**一场完整打戏**时：8 拍节奏、缺口机制、绝招谱系、终结技 |
-| `references/11-战斗动作力学与一镜到底镜头范式.md` | **写打斗动作与连续战斗镜头时**：发力链 / 动作链拆解 / 收势与重心 / 动作—镜头—特效耦合 / 范本四段 / 一镜到底连续性；通用镜头描述不读本册，走公共规范 28 册 |
+| `scripts/load_fxai-combat-design_spec.py 01` | **开工必读**。创作卡、流程、七域字段、全量命令、读法 |
+| `scripts/load_fxai-combat-design_spec.py 02` | 定场景、设计空间锚点与路线时 |
+| `scripts/load_fxai-combat-design_spec.py 03` | 选方案、检索招式、过合理性门禁时 |
+| `scripts/load_fxai-combat-design_spec.py 04` | 需独立能力机制、过二级条件门禁时 |
+| `scripts/load_fxai-combat-design_spec.py 05` | 仿写案例结构、写分镜表时 |
+| `scripts/load_fxai-combat-design_spec.py 06` | 成稿自检、交付七项、连续性约束、验收清单、边界表 |
+| `scripts/load_fxai-combat-design_spec.py 07` | **当 `fxai-short-drama` 的打斗镜头模块用时读**（只有打斗镜才读） |
+| `scripts/load_fxai-combat-design_spec.py 08` | 招式命中后取词、写专业动作描述、查响应强度时 |
+| `scripts/load_fxai-combat-design_spec.py 09` | **上层技能自动调我取词时读** |
+| `scripts/load_fxai-combat-design_spec.py 10` | 设计**一场完整打戏**时：8 拍节奏、缺口机制、绝招谱系、终结技 |
+| `scripts/load_fxai-combat-design_spec.py 11` | **写打斗动作与连续战斗镜头时**：发力链 / 动作链拆解 / 收势与重心 / 动作—镜头—特效耦合 / 范本四段 / 一镜到底连续性；通用镜头描述不读本册，走公共规范 28 册 |
 | `data/*.json` | 七域资料本体（明文，可编辑维护）。`rules` 域存跨产线通用设计规则（五层层次/每击必有结果/五段受力/武器首现四拍/慢感三招/变身/无伤控制/跨产线落地/吸收边界），程序可检索、`refs` 可展开引用链——**任何视频产线做打斗镜都从这域取规则**，不另写 MD |
 | `scripts/combat_route.py` | 检索入口；只跑命令，不通读源码 |
 | `PACKAGE.md` | 打包清单 / 对外安装说明 |

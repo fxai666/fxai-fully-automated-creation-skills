@@ -9,17 +9,17 @@ description: 小说创作（短篇 / 长篇）与封面图。当用户要「写�
 
 ## 硬规则（不看分册也要守）
 
-1. 每本小说一个独立文件夹 `<工作区>/<书名>/`，全部产物落该文件夹内；立项先定**作品分类**（主 / 子分类、频道、平台分类），见 `references/05-作品分类.md`。
+1. 每本小说一个独立文件夹 `<工作区>/<书名>/`，全部产物落该文件夹内；立项先定**作品分类**（主 / 子分类、频道、平台分类），见 `scripts/load_fxai-novel-writing_spec.py 05`。
 2. 短篇小说正文写进**一个文件**，正文 ≥ 8000 汉字，章节标题独立成行分隔。
 3. 长篇小说先立**档案**（人物画像 / 创作思路 / 章节梗概 / 目录），再写正文；正文**每章一个文件**，**每章 ≥1000 汉字**、单章 ≤5 万字（番茄发布门槛）。
 4. 短篇与长篇**都写人物画像**，落 `<书名>/02-人物画像.md`。
 5. 封面图先出**封面提示词**（写明目标平台与尺寸），出图调 `fxai-comfyui-image-gen` 的 `generate_image`，成品按平台尺寸裁切为 JPG。
 6. 出封面图前先读 `fxai-comfyui-image-gen/SKILL.md` 的「开工前置」与「长期约定」。
-7. 封面提示词按 `fxai-poster/references/10` 的六段骨架写（文案进引号 + 位置 + 字号层级），平台尺寸与必备要素按 `08` 册，出图后跑 `qc.py post` 过门。
+7. 封面提示词按 `fxai-poster/scripts/load_fxai-poster_spec.py 10` 的六段骨架写（文案进引号 + 位置 + 字号层级），平台尺寸与必备要素按 `08` 册，出图后跑 `qc.py post` 过门。
 8. 写完跑 `python scripts/check_novel.py <书名目录>`，全绿才往下走。
-9. 交付前由**大模型通读终检**（错别字 / 语病 / 逻辑 / 设定一致性 / 签约质量维度），见 `references/06-模型终检.md`。
-10. 写正文前先读 `references/07-创作方法论.md`：开篇钩子型、章末钩子级、爽点节奏逐项达标才往下写。
-11. 投稿番茄前跑 `python scripts/check_signing.py <书名目录>`，再按 `references/08-签约验收.md` 做内容验收，结论落 `<书名>/签约验收报告.md`。
+9. 交付前由**大模型通读终检**（错别字 / 语病 / 逻辑 / 设定一致性 / 签约质量维度），见 `scripts/load_fxai-novel-writing_spec.py 06`。
+10. 写正文前先读 `scripts/load_fxai-novel-writing_spec.py 07`：开篇钩子型、章末钩子级、爽点节奏逐项达标才往下写。
+11. 投稿番茄前跑 `python scripts/check_signing.py <书名目录>`，再按 `scripts/load_fxai-novel-writing_spec.py 08` 做内容验收，结论落 `<书名>/签约验收报告.md`。
 12. **第一人称题材禁区**：主角以「我」自称时，不写主角父母的生病与死亡（全书内保持健在）；要「失去感」就写衰老与力不从心、分离与远行、代际隔膜。详见 `07-创作方法论.md` 第九节。
 13. **正文体例**：章标题独立成行不带标记；不插场景分隔符；不出现中英混排间距；引号只用中文弯引号。投稿前跑 `normalize_punct.py --apply` 统一（`08-签约验收.md` 第六节）。
 14. **签约质量评估标准是每一本小说的核心质量检测，不是投稿前才看的一次性门禁。** 平台质量评估的四条优质标准与五项低质红线（见 `08` 第四节、3.2 节）在立项、写梗概、写正文、模型终检四个阶段都要过一遍，短篇长篇一律适用，投不投番茄都一样。脚本查不出的「内容空洞」「立意不深」「结构失常」，全靠这四道人工关。
@@ -29,14 +29,14 @@ description: 小说创作（短篇 / 长篇）与封面图。当用户要「写�
 | 文件 | 什么时候读 |
 |------|-----------|
 | `SKILL.md` | 本文件：产出物结构 / 八步流程 / 硬规则 / 目录命名 |
-| `references/01-短篇小说规范.md` | 写短篇前读：单文件 / 章节标题 / 字数 / 结构 / MD 与 HTML |
-| `references/02-长篇小说规范.md` | 写长篇前读：目录 / 创作思路 / 逐章梗概 / 分章正文 |
-| `references/03-人物画像规范.md` | 写人物画像前读：字段模板 / 主角配角 / 人物弧光 |
-| `references/07-创作方法论.md` | 写正文前读：开篇钩子 / 章末钩子 / 爽点节奏 / 反转埋线 / 断章 |
-| `references/04-封面图与平台尺寸.md` | 做封面图前读：平台尺寸表 / 提示词规则 / 调用生图 |
-| `references/05-作品分类.md` | 定作品分类前读：主分类体系 / 平台映射 / 档案字段 |
-| `references/06-模型终检.md` | 交付前读：终检检测项 / 做法 |
-| `references/08-签约验收.md` | **每本小说必读（不只投稿前）**：四条优质标准 + 五项低质红线是核心质量检测，另含否决项 / 打分 / 流程门槛 / 验收报告 |
+| `scripts/load_fxai-novel-writing_spec.py 01` | 写短篇前读：单文件 / 章节标题 / 字数 / 结构 / MD 与 HTML |
+| `scripts/load_fxai-novel-writing_spec.py 02` | 写长篇前读：目录 / 创作思路 / 逐章梗概 / 分章正文 |
+| `scripts/load_fxai-novel-writing_spec.py 03` | 写人物画像前读：字段模板 / 主角配角 / 人物弧光 |
+| `scripts/load_fxai-novel-writing_spec.py 07` | 写正文前读：开篇钩子 / 章末钩子 / 爽点节奏 / 反转埋线 / 断章 |
+| `scripts/load_fxai-novel-writing_spec.py 04` | 做封面图前读：平台尺寸表 / 提示词规则 / 调用生图 |
+| `scripts/load_fxai-novel-writing_spec.py 05` | 定作品分类前读：主分类体系 / 平台映射 / 档案字段 |
+| `scripts/load_fxai-novel-writing_spec.py 06` | 交付前读：终检检测项 / 做法 |
+| `scripts/load_fxai-novel-writing_spec.py 08` | **每本小说必读（不只投稿前）**：四条优质标准 + 五项低质红线是核心质量检测，另含否决项 / 打分 / 流程门槛 / 验收报告 |
 | `scripts/check_novel.py` | 验收脚本；写完跑，不读源码 |
 | `scripts/check_signing.py` | 签约验收脚本；投稿番茄前跑，不读源码 |
 | `scripts/reflow_paragraphs.py` | 格式整改；单句成段 / 一句一个 `---` 时跑，不读源码 |
@@ -51,7 +51,7 @@ description: 小说创作（短篇 / 长篇）与封面图。当用户要「写�
 - 短篇：`<书名>/01-作品档案.md` + `<书名>/正文.md` + `<书名>/02-人物画像.md` + `<书名>/封面/`。
 - 长篇：`<书名>/00-目录.md`、`01-创作思路.md`、`02-人物画像.md`、`03-章节梗概.md`、`正文/第001章 章名.md`、`封面/`。
 
-- 番茄投稿：`<书名>/签约验收报告.md`（见 `references/08-签约验收.md`）。
+- 番茄投稿：`<书名>/签约验收报告.md`（见 `scripts/load_fxai-novel-writing_spec.py 08`）。
 
 ## 八步流程
 
@@ -62,7 +62,7 @@ description: 小说创作（短篇 / 长篇）与封面图。当用户要「写�
 5. **封面**：出提示词 → 调 `fxai-comfyui-image-gen` 出图 → 按平台尺寸裁切。
 6. **脚本验收**：`python scripts/check_novel.py <书名目录>`。
 7. **模型终检**：大模型通读全文与档案，见 `06-模型终检.md`；**必查 `08` 的五项低质红线（粗制滥造 / 逻辑混乱 / 结构失常 / 内容空洞 / 刻意注水），见 06 第三节**。
-8. **签约验收**（番茄平台做）：`python scripts/check_signing.py <书名目录>` → 过 A 类否决项、给 B 类五项打分 → 写 `签约验收报告.md`；格式缺陷按 `references/08-签约验收.md` 第六节跑 `reflow_paragraphs.py` / `normalize_punct.py` 整改后复验。
+8. **签约验收**（番茄平台做）：`python scripts/check_signing.py <书名目录>` → 过 A 类否决项、给 B 类五项打分 → 写 `签约验收报告.md`；格式缺陷按 `scripts/load_fxai-novel-writing_spec.py 08` 第六节跑 `reflow_paragraphs.py` / `normalize_punct.py` 整改后复验。
 
 ## 归位与打包
 

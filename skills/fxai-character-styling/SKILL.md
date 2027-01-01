@@ -13,10 +13,10 @@ agent_created: true
 | 文件 | 什么时候读 |
 |---|---|
 | `SKILL.md` | 本文件：命令速查、铁律、文件清单 |
-| `references/01-素材登记表规范.md` | 定字段含义、多级子目录命名、登记规则时 |
-| `references/02-提示词与风格写法.md` | 改提示词构建逻辑、加减风格预设、核对与仓库原文一致性时 |
-| `references/03-选图与出图接口.md` | 选人/选服装/选姿势、调工作流、路径传参、素材传到服务端时 |
-| `references/04-推荐站点与安装流程.md` | 用户说「安装知识库」、要拉素材、核对站点授权时 |
+| `scripts/load_fxai-character-styling_spec.py 01` | 定字段含义、多级子目录命名、登记规则时 |
+| `scripts/load_fxai-character-styling_spec.py 02` | 改提示词构建逻辑、加减风格预设、核对与仓库原文一致性时 |
+| `scripts/load_fxai-character-styling_spec.py 03` | 选人/选服装/选姿势、调工作流、路径传参、素材传到服务端时 |
+| `scripts/load_fxai-character-styling_spec.py 04` | 用户说「安装知识库」、要拉素材、核对站点授权时 |
 | `scripts/registry.py` | 素材登记：init / add / scan / catalog / check |
 | `scripts/prompt_builder.py` | 提示词构建器：`build_recipe_prompt()`，逐字对应仓库 TS 原文 |
 | `scripts/select.py` | 选图：按类型+用户自建子目录筛选，输出 `图片` 路径 |
@@ -71,11 +71,11 @@ python $S/styling_api.py --人物 avatar/000.png --服装 <服装路径> --姿�
 由智能体在用户提出「安装知识库」时**自行探测、自行实现**；实现留在本地项目里，不进包。
 
 - 站点名单：`data/sources.json`（机器可读）
-- 流程与授权：`references/04-推荐站点与安装流程.md`
+- 流程与授权：`scripts/load_fxai-character-styling_spec.py 04`
 
 **安装流程（智能体执行）**：
 
-1. 读 `data/sources.json` 选站点，读 `references/04` 核对授权与落点
+1. 读 `data/sources.json` 选站点，读 `scripts/load_fxai-character-styling_spec.py 04` 核对授权与落点
 2. 自行访问站点，判断数据结构（JSON 清单 / HTML 图集 / SPA 前端数据）
 3. 自行实现抓取（翻页、会话令牌、前端打包文件解析等），脚本放临时目录，**不进包**
 4. 落到姿势库（**图片**）：`fxai/image/<pose|clothes>/<一级分类>/<二级分类>/`

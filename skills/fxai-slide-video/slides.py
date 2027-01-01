@@ -32,7 +32,7 @@ try:
 except Exception:
     ml_trio = None
 
-# ---------- 动画库（页内元素进场方式，可命名选择；见 references/03-动画与录制.md） ----------
+# ---------- 动画库（页内元素进场方式，可命名选择；见 scripts/load_fxai-slide-video_spec.py 03 ----------
 # segments.json 每段 "anim": <名字> | true(默认) | false(静态)。
 ANIMS = ("分层弹入", "逐条错峰", "整体淡入", "缩放弹入", "上滑入",
          "左滑入", "右滑入", "下落弹入", "模糊聚焦")
@@ -128,7 +128,7 @@ def _font_face_css():
 # 基座 CSS 只留结构与变量占位（var(--ink) 这样），配色/圆角/阴影/描边全交给主题文件。
 # 主题文件：技能目录/themes/<样式名>.css，内容 = :root{变量表} + 可选附加样式（能覆盖任意细节）。
 # 选样式：slides.set_theme("樱花粉")，或命令行 --theme 樱花粉 / --theme-file 路径.css。
-# 变量表、选样式的行业对应、新增样式的规则 → references/07-样式集.md
+# 变量表、选样式的行业对应、新增样式的规则 → scripts/load_fxai-slide-video_spec.py 07
 THEME_DIR = pathlib.Path(__file__).parent / "themes"
 DEFAULT_THEME = "深夜蓝金"
 _current_theme = {"name": DEFAULT_THEME, "css": ""}
@@ -506,7 +506,7 @@ html.js-seq .fx-underline::after{scale:0 1}
 /* ================= 序列揭示（seq）：元素一个个出现，「等上一个播完再播下一个」 =================
    用法：给要依次出现的元素加 class="seq" 和 data-seq="1/2/3…"（序号小的先出）。
    仅「录制」引擎有效（--rec）：由 JS 按顺序逐个加 .on，等前一个动画结束再放下一个。
-   逐帧定格引擎请改用 --d 步进法（见 references/03-动画与录制.md「页面动效设计规范」）。 */
+   逐帧定格引擎请改用 --d 步进法（见 scripts/load_fxai-slide-video_spec.py 03 */
 html.js-seq .seq{opacity:0}
 .seq.on{animation-name:mkUp;animation-duration:.5s;animation-fill-mode:both}
 .seq[data-fx="pop"].on{animation-name:mkPop}
@@ -1261,7 +1261,7 @@ def frame_slide(fields, w=None, h=None):
     """版式 14 · 上中下分栏（转发公共件）。
 
     字段说明见 `fxai-mixed-layout/ml_frame.py`；规格与坑见
-    `fxai-mixed-layout/references/01-素材槽规格.md`。
+    `fxai-mixed-layout/specs/spec_01.py`。
     """
     return ml_frame.frame_slide(fields, w or CANVAS["w"], h or CANVAS["h"])
 
@@ -1286,7 +1286,7 @@ SPLIT_BRAND = ml_split.SPLIT_BRAND
 def split_slide(fields, w=None, h=None):
     """版式 15 · 分栏（转发公共件）。横屏左文右图，竖屏自动改上下分栏。
 
-    字段与坑见 `fxai-mixed-layout/references/03-分栏版式.md`。
+    字段与坑见 `fxai-mixed-layout/scripts/load_fxai-mixed-layout_spec.py 03`。
     """
     return ml_split.split_slide(fields, w or CANVAS["w"], h or CANVAS["h"])
 

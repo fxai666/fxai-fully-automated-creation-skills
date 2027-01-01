@@ -16,7 +16,7 @@ agent_created: true
 |---|---|
 | `SKILL.md` | 本文件：命令速查、铁律、边界 |
 | `scripts/relay_frame.py` | 调接口的命令行入口；按命令调用，不读源码 |
-| `references/01-返修续接流程.md` | 段号配对口径、完整流程、排错时 |
+| `scripts/load_fxai-video-relay-frame_spec.py 01` | 段号配对口径、完整流程、排错时 |
 
 **确定本次要做什么之后，只读对应的那一册，其余一律不读。**
 
@@ -54,7 +54,7 @@ python scripts/relay_frame.py status
 
 ## 指针
 
-- 段号配对与完整流程、排错：`references/01-返修续接流程.md`
+- 段号配对与完整流程、排错：`scripts/load_fxai-video-relay-frame_spec.py 01`
 - ComfyUI 地址与接口入口：`fxai-workflow/SKILL.md`（服务端模式铁律）；公共 HTTP 出口：`fxai-common`（`opener` / `norm_url` / `allow_local`）
 - 续接点由谁消费：短剧 `fxai-short-drama`（图生视频 V2 的「续接段序号」）、通用视频 `fxai-audio-video`
 - 短剧返修链路上已自动调用：指定场景(不连续)返修提交前，`submit_rework` / `rework_scenes` 会查 `status`、缺则 `ensure`（传 `relay_force=True` 强制重建）；连续区间 / 续跑 / 单镜不触发。手工造接点才直接用本技能命令。

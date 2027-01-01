@@ -13,7 +13,7 @@
     poster.gen_image() → fxai-scene-gen → fxai-workflow HTTP
 
 🔴 只有走「叠加层」路线时才出无字底图（`no_text=True`）；那是例外，不是默认。
-🔴 提示词写法只在 `references/10-千问2.1提示词规范.md` 定，本文件不另立规范。
+🔴 提示词写法只在 `scripts/load_fxai-poster_spec.py 10` 定，本文件不另立规范。
 🔴 技能包只管结构与版式，画面内容一律由项目 `封面.json` 的 `gen_brief` 提供。
 
 用法：

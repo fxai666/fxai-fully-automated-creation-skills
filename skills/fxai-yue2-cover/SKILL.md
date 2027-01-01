@@ -10,7 +10,7 @@ description: Yue2 音乐翻唱（中文）。给一段参考音频 + 新风格 +
 | 文件 | 什么时候读 |
 |---|---|
 | `SKILL.md` | 入口、开工前置与执行步骤 |
-| `references/01-写词与咬字规范.md` | 写词与歌词对齐时 |
+| `scripts/load_fxai-yue2-cover_spec.py 01` | 写词与歌词对齐时 |
 | `gen_cover.py` / `check_lyrics.py` | 生成与校验时调用 |
 
 只读对应的那一册，其余一律不读。
@@ -26,7 +26,7 @@ description: Yue2 音乐翻唱（中文）。给一段参考音频 + 新风格 +
 | 文件 | 什么时候读 |
 |------|-----------|
 | `SKILL.md` | 本文件：何时用 / 输入四件套 / 链路 / 执行 / 产物描述 |
-| `references/01-写词与咬字规范.md` | **写词前必读**：字数对齐六步法、**字数校验与 ±1 容差**、咬字基线、演唱问题对照表、`cfg_scale` 铁律、默认配置 |
+| `scripts/load_fxai-yue2-cover_spec.py 01` | **写词前必读**：字数对齐六步法、**字数校验与 ±1 容差**、咬字基线、演唱问题对照表、`cfg_scale` 铁律、默认配置 |
 | `gen_cover.py` | 调用实现；改行为才读 |
 | `check_lyrics.py` | 原词 vs 新词逐句字数校验；可单独跑，也被 `gen_cover.py --ref-lyrics` 调用 |
 | `fxai-workflow/music-yue2-cover-api.json` | API 工作流（共用目录，不在本技能内） |
@@ -50,7 +50,7 @@ description: Yue2 音乐翻唱（中文）。给一段参考音频 + 新风格 +
 3. **Style（风格）**：语言 + 流派 + 人声特征 + 速度 + 乐器 + 音乐特征，全部音乐性描述放这里。
    > 中文，内敛女声（温柔略带沧桑），当代流行融合民谣，约 80 BPM，木吉他与钢琴铺底、低调贝斯，咬字清晰
 4. **Lyrics（新歌词）**：只放要被唱出来的词，用 `[Verse]` / `[Chorus]` / `[Bridge]` / `[Outro]` 分段。长歌词走 `--lyrics-file`。
-   🔴 **写词先读 `references/01-写词与咬字规范.md`**，这里只留三条硬结论：
+   🔴 **写词先读 `scripts/load_fxai-yue2-cover_spec.py 01`**，这里只留三条硬结论：
    - **字数/断句必须对着原唱写**：ABC 的音符数与换气点是锁死的，塞不下就吞字、连读、重复。改词比换 seed 管用。
    - **改完必须过字数校验**：`--ref-lyrics 原词.md` 提交前逐句比对，容差 **±1 字/句**（0 最稳、±1 能挤进去、±2 以上必返工）；`--strict` 超差直接拒绝提交。看每句不看总数，一句多 2 字另一句少 2 字照样出问题。
    - **对齐后咬字基本可靠**：实测 5 句 50 字准 48（96%），4 句全对，1 处同音（晾→亮）+ 1 处吞字。一字不得错的场景出片后按 ASR 人工校一遍。 <!-- std:allow -->
@@ -98,7 +98,7 @@ python ~/.workbuddy/skills/fxai-yue2-cover/check_lyrics.py --ref 原歌词.md --
 
 ## 项目清单（页面按它显示进度）
 
-产物目录建好即建档、每完成一段更新；结构与全部子命令见 fxai-standard `references/01-产出铁律.md`。
+产物目录建好即建档、每完成一段更新；结构与全部子命令见 fxai-standard `scripts/load_fxai-yue2-cover_spec.py 01`。
 
 ```bash
 P=~/.workbuddy/skills/fxai-standard/scripts/fxai_project.py

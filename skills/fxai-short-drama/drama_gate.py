@@ -587,9 +587,7 @@ def gate_prompt(project, run=None, board=None):
 
 # ---------------------------------------------------------------- render
 def gate_render(project, master=None):
-    """渲染门禁：母版存在 + ffprobe 可解码 + 长边 ≤ 上限 + 时长 > 0。
-    母版是本环节产物；只验「渲染成功且规格合规」，不在此判交付码率（那是 deliver）。
-    """
+    """渲染门禁：原版存在 + ffprobe 可解码 + 长边 ≤ 上限 + 时长 > 0。"""
     import glob
     import subprocess
     if not master:
@@ -706,18 +704,11 @@ def gate_post(project):
 
 # ---------------------------------------------------------------- deliver
 def gate_deliver(project, master=None):
-    """验收交付门禁：最终交付成片存在 + 交付码率 ≤ 上限 + 目录无垃圾。
-
-    集目录的 `母版_*.mp4` 是 H3 原始合并片（中间产物，码率天然高于交付上限），
-    真正的交付物是后期压过的 `成片_*.mp4`，直接落集目录根（与母版同级）。
-    默认查找优先取成片；只有没跑后期、母版即交付的链路才退回母版；显式 --master 最优先。
-    """
+    """验收交付门禁：最终交付成片存在 + 交付码率 ≤ 上限 + 目录无垃圾。"""
     import glob
     if not master:
         finals = sorted(glob.glob(os.path.join(project, "成片_*.mp4")))
         if finals:
-            # 交付母版优先取「普通版」：带卡版/引导卡/合规版等是推广或上线衍生版，
-            # 码率高于交付上限且不作投放母版；按文件名排序会误取衍生版（如「仙宫云引导卡」排序在「普通版」前）。
             normal = [f for f in finals if "普通版" in os.path.basename(f)]
             master = normal[0] if normal else finals[0]
         else:

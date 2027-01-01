@@ -730,7 +730,7 @@ def build_parser():
     ap.add_argument("--force", action="store_true", help="已有该段视频也重渲（默认跳过）")
     ap.add_argument("--scene-only", action="store_true",
                     help="只出场景图、不渲染视频：先把 12 张图看对了再跑正片，返工不浪费 GPU")
-    ap.add_argument("--storyboard", help="分镜表 JSON（模型设计，见 references/09）。"
+    ap.add_argument("--storyboard", help="分镜表 JSON（模型设计，见 scripts/load_fxai-digital-human-video_spec.py 09）。"
                                         "给了就逐段按表里的景别/运镜/动作出提示词")
     ap.add_argument("--no-local", action="store_true",
                     help="跳过本机探测，强制走线上容器（不碰本机盘、不烧本机 GPU）")

@@ -12,9 +12,9 @@ SQLite 是唯一真相源，`经验库.md` 是它的只读投影。做：诊断�
 | 文件 | 什么时候读 |
 |---|---|
 | `SKILL.md` | 本文件：铁律/领域隔离/沉淀通路/复盘流程 |
-| `references/判据表.md` | 做两层诊断时（五维度判据 + 复盘六步） |
-| `references/计数口径与台账字段.md` | 入库前对指纹、受控词表、台账字段与硬约束 |
-| `references/命令与导出格式.md` | 敲命令、导出经验库、确认消费侧 |
+| `scripts/load_fxai-content-review_spec.py 01` | 做两层诊断时（五维度判据 + 复盘六步） |
+| `scripts/load_fxai-content-review_spec.py 03` | 入库前对指纹、受控词表、台账字段与硬约束 |
+| `scripts/load_fxai-content-review_spec.py 02` | 敲命令、导出经验库、确认消费侧 |
 | `scripts/db.py` | 台账后端（SQLite），按命令用，无需通读 |
 | `已沉淀规则.md` | exp promote 写 |
 | `经验库_{领域}.md` | 导出到 {data_dir} |

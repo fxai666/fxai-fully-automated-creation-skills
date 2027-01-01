@@ -24,7 +24,7 @@
                  节奏多拍（导演层）：act 用「；」分 2~4 拍（≥7s 至少 3 拍），每拍一个表演节拍、
                  每拍不同内容、用动态词、每拍有可拍动作、拍密度快慢对比≥1.5 倍；
                  镜头怎么切、景别/运镜/光影/切镜连贯由摄影指导门禁 story_cinematography_gate.py
-                 按 fxai-ai-legion/references/02 审，镜头切法与景别归摄影指导门禁；
+                 按 fxai-ai-legion/scripts/load_fxai-ai-legion_spec.py 02 审，镜头切法与景别归摄影指导门禁；
                  冲突与关系：按 制作.json story_genre 的类型强度档验收（不搞一刀切）。
                  分镜数、镜时长均由叙事决定，与音乐分段数无关；按戏分配。
                  退出码 0=通过，1=编排违规，2=项目错误。
@@ -139,7 +139,7 @@ SHOT_SIZES = ("大特写", "中近景", "中全景", "大远景", "特写", "近
 RHYTHM_MIN_RATIO = 1.5
 MIN_DURATION_RATIO = 1.3    # 镜时长最长/最短低于此值即视为平均分段（短剧管线按戏分配镜长）
 MIN_SHOT_SIZES = 3
-# 冲突设计（references/07 §七·五）：对抗/肢体动作与爆发级动作词表
+# 冲突设计（scripts/load_fxai-story-mv_spec.py 07 §七·五）：对抗/肢体动作与爆发级动作词表
 CONFLICT_WORDS = ("挡", "拦", "抓", "拽", "扯", "拉", "推", "抢", "夺", "甩", "挣", "摔", "砸",
                   "拍", "扑", "追", "跑", "冲", "踢", "掀", "撞", "攥", "扣住", "按住",
                   "扶住", "抵住", "退开", "蹭", "压住", "扭")
@@ -771,7 +771,7 @@ def cmd_check(project):
             run = 0
         prev_ref = rkey
 
-    # 镜头节奏与多节拍门禁（references/07）：act 用「；」分拍、用动态词、景别/运镜换挡、快慢对比
+    # 镜头节奏与多节拍门禁（scripts/load_fxai-story-mv_spec.py 07）：act 用「；」分拍、用动态词、景别/运镜换挡、快慢对比
     densities = []
     for i, s in enumerate(shots, 1):
         dur = (s["end"] - s["start"]) if (s["start"] is not None and s["end"] is not None) else 0.0

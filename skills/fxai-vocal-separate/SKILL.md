@@ -10,10 +10,10 @@ description: 人声分离（服务端 ComfyUI 模型工作流 · Mel-Band RoForm
 | 文件 | 什么时候读 |
 |------|-----------|
 | `SKILL.md` | 本文件：铁律/概述/调用方式/CLI |
-| `references/接口与路径.md` | 提交前对节点与占位符；查服务端状态、装依赖、等任务 |
-| `references/产物命名规则.md` | 下载与落地产物、核对产物名、MV 管线内的命名 |
-| `references/ffmpeg与模型位置.md` | 做二次去噪、配 ffmpeg 与 RNNoise 模型位置 |
-| `references/失败回退行为表.md` | 某步报错、要判断主流程是否受影响 |
+| `scripts/load_fxai-vocal-separate_spec.py 04` | 提交前对节点与占位符；查服务端状态、装依赖、等任务 |
+| `scripts/load_fxai-vocal-separate_spec.py 02` | 下载与落地产物、核对产物名、MV 管线内的命名 |
+| `scripts/load_fxai-vocal-separate_spec.py 01` | 做二次去噪、配 ffmpeg 与 RNNoise 模型位置 |
+| `scripts/load_fxai-vocal-separate_spec.py 03` | 某步报错、要判断主流程是否受影响 |
 | `separate_vocals.py` | vocal_separate() 实现；按 SKILL.md 调，改行为才读 |
 
 **确定本次要做什么之后，只读对应的那一两册，其余一律不读。**
@@ -64,11 +64,11 @@ python separate_vocals.py --denoise <音频> [输出路径] [mix]          # 只
 
 - `produce_song.py` 的 **1.4/6 步骤**：音乐生成完毕 → 分离人声 → 下载 → `arnndn` 去噪 → 用**去噪人声**跑 whisper 歌词识别（1.5/6）。
 - 开关：`fxai_global.json` 的 `vocal_separation`（默认 **true**；设 false 回到「直接用音乐对齐」）。
-- 交付物命名与中间件清理规则见 `references/产物命名规则.md`。
+- 交付物命名与中间件清理规则见 `scripts/load_fxai-vocal-separate_spec.py 02`。
 
 ## 项目清单（页面按它显示进度）
 
-产物目录建好即建档、每完成一段更新；结构与全部子命令见 fxai-standard `references/01-产出铁律.md`。
+产物目录建好即建档、每完成一段更新；结构与全部子命令见 fxai-standard `scripts/load_fxai-vocal-separate_spec.py 01`。
 
 ```bash
 P=~/.workbuddy/skills/fxai-standard/scripts/fxai_project.py
@@ -77,4 +77,4 @@ python "$P" stage "<项目>" --script 2 --image 0 --audio 0 --video 0
 python "$P" memory  "<项目>" --add "<一条结论>" --tag 决策
 ```
 
-记忆随建档生成，开工先读它；写法见 fxai-standard `references/01-产出铁律.md`「项目记忆」。
+记忆随建档生成，开工先读它；写法见 fxai-standard `scripts/load_fxai-vocal-separate_spec.py 01`「项目记忆」。

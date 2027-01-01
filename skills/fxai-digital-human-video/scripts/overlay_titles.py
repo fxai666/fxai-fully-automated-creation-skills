@@ -9,7 +9,7 @@
 
 ──── 封面段参数 ────
 🔴 封面段占几帧、音轨垫什么，**统一由
-`fxai-poster/references/05-封面模板库.md`「封面段时长」规定**。
+`fxai-poster/specs/spec_05.py`「封面段时长」规定**。
 本脚本只把帧数换算成本产线的秒数（24fps），不另立一套标准、不写第二份数值。
 · 音轨必须垫次声正弦，不得留空：全零采样会被视频号当「开头静音」做人声对齐，
   视频没裁、音频裁了 → 口型整体错位。垫法与电平映射见上面那册。
@@ -27,7 +27,7 @@ import video_encode as _venc
 # <<< 交付码率统一出口 <<<
 import argparse, json, os, re, subprocess, sys
 
-# 封面段帧数：定案在 fxai-poster/references/05-封面模板库.md「封面段时长」，此处只换算。
+# 封面段帧数：定案在 fxai-poster/specs/spec_05.py「封面段时长」，此处只换算。
 COVER_FRAMES = 10
 FPS = 24
 COVER_SEC = COVER_FRAMES / float(FPS)
@@ -126,7 +126,7 @@ def stitch_cover(project, with_titles, cover, out):
 
     🔴 封面段音频**不得留空**：anullsrc 出的是全零样本（-91dB 数字静音），视频号转码时
     会把它当「开头静音」做人声起点对齐——视频没裁、音频裁了，口型整体错位。
-    垫什么、垫多少，规则见 `fxai-poster/references/05-封面模板库.md`「音轨」节。
+    垫什么、垫多少，规则见 `fxai-poster/specs/spec_05.py`「音轨」节。
     这里只做换算与实测，不合格由 check_cover_noise() 报出来，不必靠耳朵调。
     """
     FF = ffmpeg_bin()

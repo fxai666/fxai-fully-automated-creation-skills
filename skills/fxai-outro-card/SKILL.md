@@ -19,8 +19,8 @@ agent_created: true
 
 | 文件 | 什么时候读 |
 |---|---|
-| `references/01-版式与内容.md` | 定变体、定版式参数、改文案与配色时 |
-| `references/02-生成与拼接.md` | 跑脚本、拼接成片、定帧数与音轨、验收时 |
+| `scripts/load_fxai-outro-card_spec.py 01` | 定变体、定版式参数、改文案与配色时 |
+| `scripts/load_fxai-outro-card_spec.py 02` | 跑脚本、拼接成片、定帧数与音轨、验收时 |
 
 **确定本次要做什么之后，只读对应的那一册，其余一律不读。**
 

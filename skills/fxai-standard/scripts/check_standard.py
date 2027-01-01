@@ -854,7 +854,7 @@ def check_general_spec_scope(errors):
     skills_root = os.path.dirname(os.path.dirname(std_scripts))
     data = os.path.join(std_scripts, "film_spec_data.py")
     combat_doc = os.path.join(skills_root, "fxai-combat-design",
-                              "references", "11-战斗动作力学与一镜到底镜头范式.md")
+                              "specs", "spec_11.py")
     spec03 = os.path.join(skills_root, "fxai-h3-video-prompt",
                           "scripts", "specs", "spec_03.py")
     h3_gate = os.path.join(skills_root, "fxai-h3-video-prompt", "h3_format_gate.py")
@@ -872,20 +872,20 @@ def check_general_spec_scope(errors):
             body = _md.SPEC.get(sid, "")
             for mark in combat_marks:
                 if mark in body:
-                    errors.append("公共规范 %s 册混入打斗专属条文「%s」，须迁至 fxai-combat-design/references/11" % (sid, mark))
+                    errors.append("公共规范 %s 册混入打斗专属条文「%s」，须迁至 fxai-combat-design/specs/spec_11.py" % (sid, mark))
     except Exception as exc:
         errors.append("公共规范边界检查读 film_spec_data.SPEC 失败：%s" % exc)
 
     # 打斗专属迁出落点必须在，且指向登记
     if not os.path.isfile(combat_doc):
-        errors.append("打斗专属范式缺失：fxai-combat-design/references/11-战斗动作力学与一镜到底镜头范式.md")
+        errors.append("打斗专属范式缺失：fxai-combat-design/specs/spec_11.py")
     else:
         body = _read_text(combat_doc)
         for mark in ("发力链", "范本四段", "动作—镜头—特效耦合"):
             if mark not in body:
                 errors.append("打斗专项 11 册缺迁出条文：%s" % mark)
         skill_md = os.path.join(skills_root, "fxai-combat-design", "SKILL.md")
-        if "references/11-战斗动作力学与一镜到底镜头范式.md" not in _read_text(skill_md):
+        if "load_fxai-combat-design_spec.py 11" not in _read_text(skill_md):
             errors.append("fxai-combat-design/SKILL.md 未登记 11 册")
 
     # 中文正文口径：英文四段旧口径不得回潮

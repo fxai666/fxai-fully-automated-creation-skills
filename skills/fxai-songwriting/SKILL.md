@@ -15,11 +15,11 @@ agent_created: true
 | 文件 | 什么时候读 |
 |---|---|
 | `SKILL.md` | 本文件：六阶段总览、路由、铁律、交接 |
-| `references/01-lyric-workflow.md` | 写词、填词、定立意、LYR-LINT 十条、词曲共享字段 |
-| `references/02-mandarin.md` | 中文歌选辙、平仄、字数与顿、开口音、倒字判定与改法 |
-| `references/03-arr-spec.md` | 出编曲方案、填 ARR-SPEC、20 条自查 |
-| `references/04-ai-tell.md` | 歌平、主副歌没变化、编制不变、结尾、AI 味十四条、照做率 |
-| `references/05-compile.md` | 规格单交接给下游各模型（YuE2 / Music3 / ACE-Step / Suno）、caption、段落标签、honors、降级 |
+| `scripts/load_fxai-songwriting_spec.py 01` | 写词、填词、定立意、LYR-LINT 十条、词曲共享字段 |
+| `scripts/load_fxai-songwriting_spec.py 02` | 中文歌选辙、平仄、字数与顿、开口音、倒字判定与改法 |
+| `scripts/load_fxai-songwriting_spec.py 03` | 出编曲方案、填 ARR-SPEC、20 条自查 |
+| `scripts/load_fxai-songwriting_spec.py 04` | 歌平、主副歌没变化、编制不变、结尾、AI 味十四条、照做率 |
+| `scripts/load_fxai-songwriting_spec.py 05` | 规格单交接给下游各模型（YuE2 / Music3 / ACE-Step / Suno）、caption、段落标签、honors、降级 |
 | `templates/lyr-spec.template.yaml` | 动笔写词前复制的空模板 |
 | `templates/arr-spec.template.yaml` | 动笔编曲前复制的空模板 |
 | `attribution.md` | 方法论来源与许可 |
@@ -70,7 +70,7 @@ agent_created: true
 
 ## 项目清单（页面按它显示进度）
 
-产物目录建好即建档、每完成一段更新；结构与全部子命令见 fxai-standard `references/01-产出铁律.md`。
+产物目录建好即建档、每完成一段更新；结构与全部子命令见 fxai-standard `scripts/load_fxai-songwriting_spec.py 01`。
 
 ```bash
 P=~/.workbuddy/skills/fxai-standard/scripts/fxai_project.py

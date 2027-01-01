@@ -11,8 +11,8 @@ description: 用 YuE2 生成歌曲的中文技能。当用户想「写歌 / 生�
 |------|-----------|
 | `SKILL.md` | 本文件：何时使用/流程/Style/Lyrics/ABC规划/Max Duration/请求结构/执行方式/常见故障 |
 | `gen_song.py` | 歌曲生成实现；按 SKILL.md 调，改行为才读 |
-| `references/01-执行与参数.md` | 查怎么跑 gen_song.py、参数默认值、占位符与节点号 |
-| `references/02-取产物与环境.md` | 产物取不回来、远端环境、报错排查 |
+| `scripts/load_fxai-yue2_spec.py 01` | 查怎么跑 gen_song.py、参数默认值、占位符与节点号 |
+| `scripts/load_fxai-yue2_spec.py 02` | 产物取不回来、远端环境、报错排查 |
 
 把一段音乐需求（写歌 / 改歌词 / 改风格 / 翻唱改编 / 风格加歌词产音乐）变成一首可听、可复现的歌曲。本技能所有说明、用法与产出描述**一律使用中文**。
 
@@ -118,7 +118,7 @@ Off 时歌曲由风格与歌词直接生成，没有可编辑的符号计划。
 
 ## 执行方式（gen_song.py）
 
-执行方式、参数表、工作流节点硬约束见 references/01-执行与参数.md。
+执行方式、参数表、工作流节点硬约束见 scripts/load_fxai-yue2_spec.py 01
 
 ### 工作流侧的硬约束（改代码前先看）
 
@@ -130,7 +130,7 @@ Off 时歌曲由风格与歌词直接生成，没有可编辑的符号计划。
 
 ### 常见故障
 
-取产物路径、前置条件、仙宫云环境与常见故障处置见 references/02-取产物与环境.md。
+取产物路径、前置条件、仙宫云环境与常见故障处置见 scripts/load_fxai-yue2_spec.py 02
 
 ## 参考资料
 
@@ -142,7 +142,7 @@ Off 时歌曲由风格与歌词直接生成，没有可编辑的符号计划。
 
 ## 项目清单（页面按它显示进度）
 
-产物目录建好即建档、每完成一段更新；结构与全部子命令见 fxai-standard `references/01-产出铁律.md`。
+产物目录建好即建档、每完成一段更新；结构与全部子命令见 fxai-standard `scripts/load_fxai-yue2_spec.py 01`。
 
 ```bash
 P=~/.workbuddy/skills/fxai-standard/scripts/fxai_project.py

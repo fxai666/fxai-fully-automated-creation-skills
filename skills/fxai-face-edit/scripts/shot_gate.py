@@ -2,7 +2,7 @@
 """换人链路门禁：按源片镜头数锁定生成链路。
 
 判定：
-    有效镜头数 >= 2 -> multi_shot，走逐镜切段链路（references/06 第十一节）
+    有效镜头数 >= 2 -> multi_shot，走逐镜切段链路（scripts/load_fxai-face-edit_spec.py 06 第十一节）
     有效镜头数 == 1 -> single_shot，走默认均分链路（char_swap.py 常规用法）
 
 用法：

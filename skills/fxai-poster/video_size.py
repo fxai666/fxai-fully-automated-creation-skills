@@ -10,7 +10,7 @@
     3. 生成后**只裁不缩**，居中裁回视频 w×h；全程不允许 scale/resize。
 
 本模块只做尺寸解析与换算，不生图、不拼视频。规范正文见
-`references/04-接入视频首帧.md`「片头卡必须按成片尺寸原生直出」。
+`scripts/load_fxai-poster_spec.py 04`「片头卡必须按成片尺寸原生直出」。
 """
 from __future__ import annotations
 

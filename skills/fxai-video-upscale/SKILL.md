@@ -16,10 +16,10 @@ agent_created: true
 | 文件 | 什么时候读 |
 |---|---|
 | `scripts/video_upscale.py` | 入口；改参数映射、换工作流时才读 |
-| `references/01-工作流与参数.md` | 查节点结构、占位符、分段口径、产物从哪取、改哪个参数 |
-| `references/02-耗时与显存.md` | 报预估时间、算显存、长片是否分段、4K 怎么切 |
-| `references/03-画质判据与取舍.md` | 判断素材适不适合超分、交片前怎么验 |
-| `references/04-排障.md` | 报错、成片时长/尺寸/帧数不对、显存炸了、要续跑 |
+| `scripts/load_fxai-video-upscale_spec.py 01` | 查节点结构、占位符、分段口径、产物从哪取、改哪个参数 |
+| `scripts/load_fxai-video-upscale_spec.py 02` | 报预估时间、算显存、长片是否分段、4K 怎么切 |
+| `scripts/load_fxai-video-upscale_spec.py 03` | 判断素材适不适合超分、交片前怎么验 |
+| `scripts/load_fxai-video-upscale_spec.py 04` | 报错、成片时长/尺寸/帧数不对、显存炸了、要续跑 |
 
 **确定本次要做什么之后，只读对应的那一册，其余一律不读。**
 
@@ -58,7 +58,7 @@ python "$U" 源视频.mp4 --width 1080 --height 1920  # ffprobe 读不到尺寸�
 
 ## 项目清单（页面按它显示进度）
 
-产物目录建好即建档、每完成一段更新；结构与全部子命令见 fxai-standard `references/01-产出铁律.md`。
+产物目录建好即建档、每完成一段更新；结构与全部子命令见 fxai-standard `scripts/load_fxai-video-upscale_spec.py 01`。
 对已有素材做二次加工（超分、转码）属「更新者」：先用 `fxai_project.py context <输入文件>` 定位项目，定位不到再 `init`。
 
 ```bash

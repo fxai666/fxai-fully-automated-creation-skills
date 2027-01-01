@@ -49,7 +49,8 @@ ENGINE_PORTS = {"cosyvoice": 8182, "qwen3tts": 8086, "ming3tts": 8192}
 # 引擎别名 → 配置 engines 里的正式键名
 ENGINE_ALIAS = {"cosy": "cosyvoice", "cosyvoice3": "cosyvoice", "cv3": "cosyvoice",
                 "qwen": "qwen3tts", "qwen3": "qwen3tts", "qwen-tts": "qwen3tts",
-                "ming": "ming3tts", "ming3": "ming3tts", "ming-tts": "ming3tts"}
+                "ming": "ming3tts", "ming3": "ming3tts", "ming-tts": "ming3tts",
+                "h3": "minimax-h3", "minimax": "minimax-h3", "minimaxh3": "minimax-h3"}
 
 norm_url = fxc.norm_url
 
@@ -89,12 +90,17 @@ def engines_list():
 
 
 def default_engine():
-    """默认引擎名：tts.default_engine，缺省取 engines 第一个，登记为空时用 cosyvoice。"""
+    """默认引擎名：tts.default_engine，缺省取 engines 第一个，全空缺省 MiniMax H3。
+
+    🔴 全链路默认引擎 = MiniMax H3（2027-01-01 用户定）：voice_gen 顶层封装按签名分发，
+    H3 由 scripts/tts_h3.py 自实现（ComfyUI 链）；CosyVoice3 / Qwen3-TTS / ming3tts
+    为显式 --engine 可选的本机 HTTP 引擎。
+    """
     name = norm_engine(tts_cfg().get("default_engine") or "")
     if name:
         return name
     lst = engines_list()
-    return lst[0] if lst else "cosyvoice"
+    return lst[0] if lst else "minimax-h3"
 
 
 def norm_engine(name):

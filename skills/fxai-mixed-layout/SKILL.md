@@ -11,7 +11,7 @@ agent_created: true
 
 | 层 | 管什么 | 文件 |
 |---|---|---|
-| **版式层**（layout） | 一块画布上怎么分区：整页、上下壳+中区、左右壳+中区、二分栏、全屏压字 | `ml_frame.py`（带壳：上中下固定带）<br>`ml_trio.py`（带壳：左中右，中槽满高贴边、宽度可调）<br>`ml_split.py`（二分栏：横屏左文右图 / 竖屏上文下图 + 背景底三档）<br>登记表见 `references/02-版式登记表.md` |
+| **版式层**（layout） | 一块画布上怎么分区：整页、上下壳+中区、左右壳+中区、二分栏、全屏压字 | `ml_frame.py`（带壳：上中下固定带）<br>`ml_trio.py`（带壳：左中右，中槽满高贴边、宽度可调）<br>`ml_split.py`（二分栏：横屏左文右图 / 竖屏上文下图 + 背景底三档）<br>登记表见 `scripts/load_fxai-mixed-layout_spec.py 02` |
 | **素材槽层**（slot） | 槽里填什么：单图 / 多图轮播 / 视频 / 网页，最后都是一条同尺寸无声 mp4 | `ml_slots.py`（轮播·填槽·时长对齐·填充器）<br>`ml_page.py`（槽内网页的 HTML） |
 
 🔴 **它不是一个技能**：没有触发条件，智能体不会主动"调用"它。它是被别的技能 `import` 的库，
@@ -29,10 +29,10 @@ agent_created: true
 | `ml_trio.py` | 左中右分栏那类「中间一槽 + 左右两栏」的壳（`trio_slide` / `trio_mask` / `trio_box` / `portrait_media_of`）。**槽形看槽里素材的方向**（不是画布方向）：竖素材 = 满高贴边竖条（上下零边距）、横素材 = 16:9 横带居中；宽度由 `media_w` 调（0.30~0.92）。默认槽宽四档：竖画布 0.62 / 横画布+横素材 0.70 / **横画布+竖素材 = 画布高×9/16÷画布宽**（1366×768 → 432×768）。改两翼竖排文字、槽宽时看 |
 | `ml_split.py` | 二分栏（`split_slide` / `split_mask` / `split_box` / `split_page`）：横屏左文右图、竖屏上文下图，背景底 `bg` 三档。改分栏比例、配色、字号基准时看 |
 | `ml_page.py` | 槽内网页的 HTML 生成（`page_html`）：文字卡 / 长图滚动 / 自定义 HTML。改文案版式、字号、动效时看 |
-| `references/01-素材槽规格.md` | 写 `segments.json` 的 `media` 字段前查：三种填法、转场名、`fit` 三档、四条踩过的坑 |
-| `references/02-版式登记表.md` | 加展示形式、判断某个版式归谁管时查：版式 → 展示形式 → 实现位置 → 状态 |
-| `references/03-二分栏版式.md` | 写二分栏文案、调背景底（静态 / 虚化图 / 虚化视频）、判断竖屏素材怎么放时读 |
-| `references/04-风格-上中下分栏.md` | 照这套风格做片子、判断「像不像」、定字号配色与换图节奏时读（含 9:16 竖屏铁律、上带 35.4% / 中区全宽 16:9 / 下带 31.7% 的实测比例） |
+| `scripts/load_fxai-mixed-layout_spec.py 01` | 写 `segments.json` 的 `media` 字段前查：三种填法、转场名、`fit` 三档、四条踩过的坑 |
+| `scripts/load_fxai-mixed-layout_spec.py 02` | 加展示形式、判断某个版式归谁管时查：版式 → 展示形式 → 实现位置 → 状态 |
+| `scripts/load_fxai-mixed-layout_spec.py 03` | 写二分栏文案、调背景底（静态 / 虚化图 / 虚化视频）、判断竖屏素材怎么放时读 |
+| `scripts/load_fxai-mixed-layout_spec.py 04` | 照这套风格做片子、判断「像不像」、定字号配色与换图节奏时读（含 9:16 竖屏铁律、上带 35.4% / 中区全宽 16:9 / 下带 31.7% 的实测比例） |
 
 ## 谁在依赖它
 
@@ -62,7 +62,7 @@ agent_created: true
    **方向与背景是参数，不进版式名**：横屏左中右、竖屏上中下由画布比例自动切；
    背景是 `bg`（static / blur / blurvideo），换背景只改字段，不新增版式。
 3. **登记**：把「版式名 → 展示形式 → 实现文件 → 槽尺寸 → 状态」写进
-   `references/02-版式登记表.md`，再在对应技能的 SKILL.md 里加一行指针。
+   `scripts/load_fxai-mixed-layout_spec.py 02`，再在对应技能的 SKILL.md 里加一行指针。
    **勿在第二个地方再抄一份 CSS 或转场表** —— 那就是要回归的重复。 <!-- std:allow -->
 
 ## 素材槽的一句话心智模型

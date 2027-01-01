@@ -333,7 +333,7 @@ def audit(png, prompt, ref_rel=None, ref_local=None, panels=None,
             warns.append("第 %d 格底边贴画幅（脚部可能被裁）" % (i + 1))
 
     # 跨格发长一致性：只看右三格（正/侧/背）。
-    # 左格是「锚脸特写」，工作流支路决定它照参考图原样走（见 references/01），
+    # 左格是「锚脸特写」，工作流支路决定它照参考图原样走（见 scripts/load_fxai-fourview-gen_spec.py 01），
     # 参考图与本次提示词的造型本就可能不同，把它算进跨度会每次都必然失败。
     body = [mt for mt in metrics if not mt["closeup"]]
     closeups = [mt for mt in metrics if mt["closeup"]]

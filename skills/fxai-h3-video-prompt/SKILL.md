@@ -1,6 +1,6 @@
 ---
 name: fxai-h3-video-prompt
-description: MiniMax Hailuo H3 视频提示词写作规范（用户级，通用）。覆盖我们用到的两条分支——【首尾帧 FL2VA + 音频参考】（单场景/多场景）与【全参考 Ref2VA + 音频参考】（多参考），并强调"音频=原音频、不另行设计音轨"、"提示词必须契合文案内容与场景（含道具）"；另有「对白镜头（短剧分镜）写法硬规范」，覆盖站位/距离/视线/谁对谁说话/台词归属/运镜顺序。需要为自建 MiniMax 数字人 MV / 数字人口播视频写或审 H3 提示词、写/审短剧分镜提示词、排查人物/场景不一致或镜头乱动时使用。MV 与数字人口播共用这一套规范；配合 fxai-audio-video / fxai-singing-mv / fxai-digital-human-video / fxai-short-drama 使用；**打斗镜另需先向 fxai-combat-design 取招式术语与物理短语**（取词契约见 `load_h3_spec.py 05` / `06` 与铁律 11）；**舞蹈镜另需先向 fxai-dance-design 取三段式骨架与卡点链**（契约见该技能 `references/06`，权重与触发词见本技能 `load_h3_spec.py 07`）；**🔴 当前公共口径：未挂 Camera Motion / Combat LoRA，全产线一律不写 `camera motion` / `prfight2` / `prfin1`（`TRIGGER_WORDS_ENABLED=False`，详见 07 册开头与铁律 13）**。不做：音频分段计算（→fxai-audio-video）、生成任务提交与等待（→fxai-workflow / fxai-comfyui-watcher）。
+description: MiniMax Hailuo H3 视频提示词写作规范（用户级，通用）。覆盖我们用到的两条分支——【首尾帧 FL2VA + 音频参考】（单场景/多场景）与【全参考 Ref2VA + 音频参考】（多参考），并强调"音频=原音频、不另行设计音轨"、"提示词必须契合文案内容与场景（含道具）"；另有「对白镜头（短剧分镜）写法硬规范」，覆盖站位/距离/视线/谁对谁说话/台词归属/运镜顺序。需要为自建 MiniMax 数字人 MV / 数字人口播视频写或审 H3 提示词、写/审短剧分镜提示词、排查人物/场景不一致或镜头乱动时使用。MV 与数字人口播共用这一套规范；配合 fxai-audio-video / fxai-singing-mv / fxai-digital-human-video / fxai-short-drama 使用；**打斗镜另需先向 fxai-combat-design 取招式术语与物理短语**（取词契约见 `load_h3_spec.py 05` / `06` 与铁律 11）；**舞蹈镜另需先向 fxai-dance-design 取三段式骨架与卡点链**（契约见该技能 `load_h3_spec.py 06`，权重与触发词见本技能 `load_h3_spec.py 07`）；**🔴 当前公共口径：未挂 Camera Motion / Combat LoRA，全产线一律不写 `camera motion` / `prfight2` / `prfin1`（`TRIGGER_WORDS_ENABLED=False`，详见 07 册开头与铁律 13）**。不做：音频分段计算（→fxai-audio-video）、生成任务提交与等待（→fxai-workflow / fxai-comfyui-watcher）。
 ---
 
 # MiniMax H3 视频提示词写作规范（我们管线专用）
@@ -76,7 +76,7 @@ description: MiniMax Hailuo H3 视频提示词写作规范（用户级，通用�
 
 🔴 **摘要唯一判据源**：`h3_format_gate._audit_summary_strict()`（已挂入口 `_audit_one()`，全片型执行）；规范册按 `load_h3_spec.py 03` 对齐，不另立骨架。
 
-🔴 **动作描述十条硬规矩**：写前按短剧 `references/01-提示词规范.md`，交前跑门禁。
+🔴 **动作描述十条硬规矩**：写前按短剧 `load_h3_spec.py 01`，交前跑门禁。
 
 🔴 **表演设计卡**：有人要演的镜头，写提示词前取 `fxai-acting-design` 设计卡；消费口径见 `load_h3_spec.py 04`。
 

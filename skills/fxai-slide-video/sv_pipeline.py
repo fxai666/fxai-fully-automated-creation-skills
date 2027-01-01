@@ -15,7 +15,7 @@ import sv_bgm
 import slide_spec
 import sv_layout          # 项目存储格式的唯一执行点：目录怎么分、清单怎么写，全在这里
 
-# 参考模板预设（名字见 references/02-模板库.md 的「模板登记表」）
+# 参考模板预设（名字见 scripts/load_fxai-slide-video_spec.py 02 的「模板登记表」）
 # 「按 <模板名> 做一套」= sv_pipeline.py --preset <模板名>，自动带上这组参数。
 # 上中下分栏（旧名「栏目图文」）的整套参数：字幕压进中区下沿、中区缓慢推近做呼吸感。
 # shell=True 标记「带壳版式」：sub_bottom 是竖屏画布算出来的值，横屏时由 sv_media 按中区槽位重算。
@@ -144,8 +144,8 @@ def main():
     ap.add_argument("--instruct-text", dest="instruct_text",
                     help="情感/方言语气指令（如 请用四川话表达。），透传给 voice_gen")
     ap.add_argument("--preset", choices=sorted(PRESETS.keys()),
-                    help="参考模板预设（见 references/02-模板库.md）：自动带上一组 --anim/--fade/--speed")
-    ap.add_argument("--theme", help="配图样式名（themes/<名>.css，默认 深夜蓝金）；见 references/07-样式集.md")
+                    help="参考模板预设（见 scripts/load_fxai-slide-video_spec.py 02 --anim/--fade/--speed")
+    ap.add_argument("--theme", help="配图样式名（themes/<名>.css，默认 深夜蓝金）；见 scripts/load_fxai-slide-video_spec.py 07")
     ap.add_argument("--theme-file", help="自定义样式 CSS 文件路径（优先于 --theme）")
     ap.add_argument("--dry-run", action="store_true", help="只打印将执行的命令")
     ap.add_argument("--mode", choices=["public", "private"], default="public",

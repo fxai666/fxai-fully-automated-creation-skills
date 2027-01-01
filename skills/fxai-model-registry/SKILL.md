@@ -10,8 +10,8 @@ agent_created: true
 
 | 文件 | 什么时候读 |
 |---|---|
-| `references/naming-rules.md` | 定规范名时读：去作者名/版本号、保留变体与规格标识 |
-| `references/schema.md` | 组装登记 item 时读：字段结构 |
+| `scripts/load_fxai-model-registry_spec.py 01` | 定规范名时读：去作者名/版本号、保留变体与规格标识 |
+| `scripts/load_fxai-model-registry_spec.py 02` | 组装登记 item 时读：字段结构 |
 | `scripts/inspect_model.py` | 验身份：输出 sha256/字节数/张量数/元数据 |
 | `scripts/registry.py` | 分册登记与校验：`list / get / add / verify` |
 
@@ -43,13 +43,13 @@ agent_created: true
 
 **第 1 步 · 验身份。** 运行 `scripts/inspect_model.py <文件绝对路径>`，拿到 sha256、字节数、张量数、`__metadata__`、键名前缀。元数据里的 `modelspec.title` / `ss_base_model_version` / `hybrid_preset` 是第一事实源。
 
-**第 2 步 · 定规范名。** 按 `references/naming-rules.md`：去上游作者名和版本号，保留变体与规格标识，落点用 `models/<文件夹>/`。不确定时先只给建议，让用户拍板。
+**第 2 步 · 定规范名。** 按 `scripts/load_fxai-model-registry_spec.py 01`：去上游作者名和版本号，保留变体与规格标识，落点用 `models/<文件夹>/`。不确定时先只给建议，让用户拍板。
 
 **第 3 步 · 查重名与旧名。** 用 `scripts/registry.py get <文件名>` 看是否已登记（含 `former_names`）。新名若已存在必须先停下询问，不覆盖。
 
 **第 4 步 · 改名并改引用。** `mv` 文件；全盘扫描 `user/default/workflows/*.json`、`fxai/loras/*.json`、测试脚本里的旧文件名并替换；确认改完后工作流能加载。
 
-**第 5 步 · 登记。** 组装 item（字段见 `references/schema.md`），用 `scripts/registry.py add <volume> <item.json>` 写入。旧文件名写进 `former_names`，别删记录。
+**第 5 步 · 登记。** 组装 item（字段见 `scripts/load_fxai-model-registry_spec.py 02`），用 `scripts/registry.py add <volume> <item.json>` 写入。旧文件名写进 `former_names`，别删记录。
 
 **第 6 步 · 校验。** `scripts/registry.py verify <文件名>` 确认磁盘文件的 sha256/字节数与登记一致。
 

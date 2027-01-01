@@ -12,18 +12,18 @@ agent_created: true
 
 | 文件 | 什么时候读 |
 |---|---|
-| `references/01-实现架构与技术路线.md` | 从零实现发布能力、判断通道选型、定状态机与闸门时 |
-| `references/02-实例目录与初始化.md` | 指定发布目录、生成骨架、配全局指针、判断数据归属时 |
-| `references/03-接入新站点的技术路线.md` | 接入新站点、校准选择器、页面改版时 |
-| `references/04-多账号与凭据隔离.md` | 加账号、切默认账号、扫码登录、排查串号时 |
-| `references/05-发布物料与发布单.md` | 拟标题/简介/标签、定封面、出发布单时（文案口径先跑加载器） |
-| `references/06-项目回执规范.md` | 发布后把平台、账号、地址、状态写回项目目录时 |
-| `references/07-合规与风险清单.md` | 发布前过合规、风控、回执闭环时 |
-| `references/08-确认后执行SOP.md` | 发布单确认后逐阶段执行、授权边界、中断回滚、落地核实时 |
-| `references/09-发布页直达规范.md` | 首次打通站点、记录发布页地址、判断地址是否失效时 |
-| `references/10-内容类型路由与登录兜底.md` | 按视频/图文/文章选渠道，或站点只有短信验证码登录时 |
-| `references/11-站点操作路径台账.md` | 打通一格后回写动作序列、手法与坑；照台账执行时 |
-| `references/12-文章类型发布链路.md` | 发文章（article）：正文注入、封面弹窗、直发口径时 |
+| `scripts/load_fxai-browser-publish_spec.py 01` | 从零实现发布能力、判断通道选型、定状态机与闸门时 |
+| `scripts/load_fxai-browser-publish_spec.py 02` | 指定发布目录、生成骨架、配全局指针、判断数据归属时 |
+| `scripts/load_fxai-browser-publish_spec.py 03` | 接入新站点、校准选择器、页面改版时 |
+| `scripts/load_fxai-browser-publish_spec.py 04` | 加账号、切默认账号、扫码登录、排查串号时 |
+| `scripts/load_fxai-browser-publish_spec.py 05` | 拟标题/简介/标签、定封面、出发布单时（文案口径先跑加载器） |
+| `scripts/load_fxai-browser-publish_spec.py 06` | 发布后把平台、账号、地址、状态写回项目目录时 |
+| `scripts/load_fxai-browser-publish_spec.py 07` | 发布前过合规、风控、回执闭环时 |
+| `scripts/load_fxai-browser-publish_spec.py 08` | 发布单确认后逐阶段执行、授权边界、中断回滚、落地核实时 |
+| `scripts/load_fxai-browser-publish_spec.py 09` | 首次打通站点、记录发布页地址、判断地址是否失效时 |
+| `scripts/load_fxai-browser-publish_spec.py 10` | 按视频/图文/文章选渠道，或站点只有短信验证码登录时 |
+| `scripts/load_fxai-browser-publish_spec.py 11` | 打通一格后回写动作序列、手法与坑；照台账执行时 |
+| `scripts/load_fxai-browser-publish_spec.py 12` | 发文章（article）：正文注入、封面弹窗、直发口径时 |
 | `scripts/init_hub.py` / `scripts/resolve_hub.py` | 浏览器通道首次初始化实例目录、自检指针时（物理链不用） |
 | `templates/实例骨架.json`、`发布单.md`、`发布材料清单.md`、`发布信息.md` | 出单、建项目台账、写回执时复制的模板 |
 | `config.example.json` | 共享规则模板：默认值与字段名，零站点零路径 |

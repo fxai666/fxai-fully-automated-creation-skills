@@ -220,7 +220,7 @@ def main():
     print("\n%s  %d 项通过，%d 项未过，%d 项待看\n"
           % (OK if bad == 0 else BAD, len(rows) - bad - warn, bad, warn))
     print("语义项（动作是否贴合内容 / 是否与场景实物对应 / 是否在技术边界内）"
-          "对照 references/09-分镜设计与验收.md 再读一遍。\n")
+          "对照 scripts/load_fxai-digital-human-video_spec.py 09 再读一遍。\n")
     sys.exit(1 if bad else 0)
 
 

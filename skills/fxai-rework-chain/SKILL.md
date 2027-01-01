@@ -25,7 +25,7 @@ agent_created: true
 |---|---|
 | `SKILL.md` | 本文件：铁律、入口、边界 |
 | `scripts/rework_chain.py` | 建链入口；按命令调，不读源码 |
-| `references/01-接入与参数契约.md` | 怎么挑起点、建链跑链、常见排障 |
+| `scripts/load_fxai-rework-chain_spec.py 01` | 怎么挑起点、建链跑链、常见排障 |
 
 **确定本次要做什么之后，只读对应那一册，其余不读。**
 

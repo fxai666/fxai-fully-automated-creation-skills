@@ -35,7 +35,7 @@ TEXT = r"""# 意图路由索引（78 技能）
 | 写歌词、作词、填词 | `fxai-songwriting` | 歌曲创作上游策划层（写词 + 编曲规格）。把「一个想法」变成可执行的词稿规格单 LY… | → fxai-yue2 / fxai-singing-mv |
 | 把这首歌换成 X 的声音、换个声音唱、音色转换 | `fxai-rvc-convert` | 音色转换 / 换声（SVC·RVC）：保留原曲伴奏、旋律、节奏，只把演唱者音色换成目… | → fxai-vocal-separate / fxai-voiceover / fxai-singing-mv |
 | 人声.wav | `fxai-vocal-separate` | 人声分离（服务端 ComfyUI 模型工作流 · Mel-Band RoFormer… | — |
-| 配音、口播稿配音、生成旁白 | `fxai-voiceover` | 数字人口播音频生成（文本转语音 TTS）。三引擎：CosyVoice3（8182）… | — |
+| 配音、口播稿配音、生成旁白 | `fxai-voiceover` | 数字人口播音频生成（文本转语音 TTS）。三引擎，默认 MiniMax H3（Com… | — |
 | — | `fxai-whisper-transcribe` | 本地离线语音转文本（STT）。把录音/视频音轨转成中文文案 | — |
 | 写歌、生成音乐、做一首中文歌 | `fxai-yue2` | 用 YuE2 生成歌曲的中文技能 | — |
 | 翻唱、套这个旋律重写一首、拿这首歌的调子换歌词 | `fxai-yue2-cover` | Yue2 音乐翻唱（中文）。给一段参考音频 + 新风格 + 新歌词，先把参考音频的旋… | — |

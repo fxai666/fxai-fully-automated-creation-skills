@@ -92,6 +92,7 @@ DRAMA_PUBLISH_BREAK_HEADS = (
     "原来", "你们", "我们", "他们", "这个", "那个", "怎么", "为什么", "有没有",
     "不是", "就是", "还是", "已经", "不要", "如果", "虽然", "而且", "接着",
     "马上", "立刻", "刚才", "毕竟", "只要", "只有", "就算", "林", "陆", "苏", "孟",
+    "不上", "不起", "不能", "不该", "不会", "不敢", "不止", "不够", "不对",
     "替", "把", "被", "让", "给", "拿", "跟", "对", "从", "去", "来",
 )
 
@@ -106,26 +107,28 @@ DRAMA_PUBLISH_NO_TAIL = (
 )
 
 
-def _semantic_cut(chunk, target, max_chars):
+def _semantic_cut(chunk, target, max_chars, heads=DRAMA_PUBLISH_BREAK_HEADS):
     lo, hi = max(2, target - 4), min(len(chunk) - 2, target + 4, max_chars)
     cands = []
     for i in range(lo, hi + 1):
         if chunk[i - 1] in DRAMA_PUBLISH_NO_TAIL:
             continue
-        if i >= 2 and (chunk[i - 2:i] in DRAMA_PUBLISH_BREAK_HEADS
-                       or chunk[i - 1:i + 1] in DRAMA_PUBLISH_BREAK_HEADS):
+        if i >= 2 and (chunk[i - 2:i] in heads
+                       or chunk[i - 1:i + 1] in heads
+                       or chunk[i:i + 2] in heads):
             continue
-        bonus = -1.5 if chunk[i:].startswith(DRAMA_PUBLISH_BREAK_HEADS) else 0.0
+        bonus = -1.5 if chunk[i:].startswith(tuple(heads)) else 0.0
         cands.append((abs(i - target) + bonus, i))
     if cands:
         return min(cands)[1]
     return min(target, max_chars, len(chunk) - 1)
 
 
-def split_drama_subtitle(text, max_chars=DRAMA_PUBLISH_MAX_CHARS):
+def split_drama_subtitle(text, max_chars=DRAMA_PUBLISH_MAX_CHARS, protect=()):
     s = re.sub(r"\s+", "", str(text or ""))
     if len(s) <= max_chars:
         return [s] if s else []
+    heads = set(DRAMA_PUBLISH_BREAK_HEADS) | {w for w in protect if w}
     parts = []
     for chunk in re.split(r"(?<=[，。！？、；：,.!?;:])", s):
         chunk = chunk.strip()
@@ -135,7 +138,7 @@ def split_drama_subtitle(text, max_chars=DRAMA_PUBLISH_MAX_CHARS):
             n = len(chunk)
             k = (n + max_chars - 1) // max_chars
             target = (n + k - 1) // k
-            cut = _semantic_cut(chunk, target, max_chars)
+            cut = _semantic_cut(chunk, target, max_chars, heads)
             parts.append(chunk[:cut])
             chunk = chunk[cut:]
         if chunk:

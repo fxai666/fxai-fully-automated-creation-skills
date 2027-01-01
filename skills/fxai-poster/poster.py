@@ -717,7 +717,7 @@ def cover_head_swap(png, video, out=None, frames=10, fps=None):
       - cover_head_swap：视频只换画面不延长，音频从 0 原样播，时长不变、零接缝
 
     代价：源片开头烧进去的字幕会随画面一起被盖掉（「有声无字幕」）。
-    封面段帧数的定案见 references/05-封面模板库.md「封面段时长」。
+    封面段帧数的定案见 scripts/load_fxai-poster_spec.py 05
     """
     import audio_video as av
     ffmpeg = av.ffmpeg_libass()

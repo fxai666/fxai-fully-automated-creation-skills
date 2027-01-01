@@ -108,7 +108,7 @@ TEXT = (
     '3. **提交时不带 `relay_force`**（带了会把刚删的接点重建回来，前功尽弃）。\n'
     '判据：返修前先用 ffmpeg 截上一镜末帧核对人物形象，错了才走这条「删接点」路；形象对、只是站位/台词错，才用 force 重建。\n'
     '\n'
-    '手工等价命令走独立技能 `fxai-video-relay-frame`：`relay_frame.py ensure|status --seg N`，段号配对、force、排错见该技能 `references/01-返修续接流程.md`。回本产线提交本段时，「续接段序号」填同一个 N（从 0 起），读端与写端同号。\n'
+    '手工等价命令走独立技能 `fxai-video-relay-frame`：`relay_frame.py ensure|status --seg N`，段号配对、force、排错见该技能 `scripts/load_fxai-short-drama_spec.py 01`。回本产线提交本段时，「续接段序号」填同一个 N（从 0 起），读端与写端同号。\n'
     '\n'
     '回归测试：`python test_relay_autofill.py`（mock HTTP，覆盖触发/跳过/force/不触发各跑法）。\n'
     '\n'

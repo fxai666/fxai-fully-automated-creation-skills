@@ -12,7 +12,7 @@
 - 生图带字（--gen-cover）：AI 照提示词画色带，本常量翻译进提示词；底图严禁
   写「深色/压暗/压黑落字区」，否则背景细节整片丢失、色带无法补救。
 - HTML 叠加（render_matrix）：本常量注入 CSS 的 veilL / tint，精确 alpha 生效。
-- still 剧照压底是例外（成片截帧压底），压暗口径见 references/03，不走本常量。
+- still 剧照压底是例外（成片截帧压底），压暗口径见 scripts/load_fxai-poster_spec.py 03，不走本常量。
 """
 
 # 文字主标/装饰线距画面贴边侧的固定像素（不随画幅宽度按比例浮动）
